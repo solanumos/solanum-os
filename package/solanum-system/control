@@ -1,0 +1,11 @@
+Package: solanum-system
+Architecture: all
+Maintainer: Ahmadlolbit <ahmadyassin714@gmail.com>
+Depends: linux-image-amd64, firmware-linux-nonfree, firmware-misc-nonfree, firmware-iwlwifi, firmware-realtek, firmware-atheros, firmware-mediatek, firmware-brcm80211, firmware-amd-graphics, firmware-intel-graphics, firmware-sof-signed, amd64-microcode, intel-microcode, grub-efi-amd64, cryptsetup, systemd-cryptsetup, dracut, plymouth, btrfs-progs
+Section: admin
+Priority: optional
+Homepage: https://github.com/solanumos/solanum-os
+Description: What makes Debian 13 Solanum's system
+ The kernel, every firmware and both microcodes, GRUB, disk encryption,
+ dracut for the boot image, the boot splash and btrfs. Only Solanum's image
+ installs it.
