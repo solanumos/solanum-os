@@ -1,0 +1,11 @@
+Package: src:linux src:linux-signed-amd64
+Pin: release n=trixie-backports
+Pin-Priority: 900
+
+Package: src:firmware-nonfree src:firmware-free src:firmware-sof
+Pin: release n=trixie-backports
+Pin-Priority: 900
+
+Package: src:nvidia-graphics-drivers src:nvidia-open-gpu-kernel-modules src:nvidia-settings src:nvidia-modprobe src:nvidia-persistenced src:egl-wayland src:nvidia-egl-gbm
+Pin: release n=trixie-backports
+Pin-Priority: 900
