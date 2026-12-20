@@ -1,14 +1,49 @@
 use std::env;
 use std::io;
 
-use solanum_common::paths;
 use solanum_common::run::{Limit, Output};
 use solanum_common::words::t;
+use solanum_common::{log, paths};
 
+const UNITS: &str = ".config/systemd/user/";
+const ENDS: [&str; 4] = [".service", ".timer", ".path", ".socket"];
 const SLOW: u64 = 60;
 
 fn ran(limit: u64, program: &str, args: &[&str]) -> io::Result<Output> {
     Limit::secs(limit).english().capture(program, args)
+}
+
+fn systemctl(args: &[&str]) -> bool {
+    let all = [&["--user"], args].concat();
+    ran(SLOW, "systemctl", &all).is_ok_and(|output| output.ok())
+}
+
+fn units(moved: &[String]) -> Vec<String> {
+    let unit = |path: &String| {
+        let name = path.strip_prefix(UNITS)?;
+        let whole = !name.contains('/') && ENDS.iter().any(|end| name.ends_with(end));
+        whole.then(|| name.to_string())
+    };
+    moved.iter().filter_map(unit).collect()
+}
+
+pub fn running(moved: &[String]) -> Vec<String> {
+    let active = |name: &String| systemctl(&["is-active", "--quiet", name]);
+    units(moved).into_iter().filter(active).collect()
+}
+
+pub fn tell_systemd(moved: &[String], action: &str, names: &[String]) {
+    if units(moved).is_empty() {
+        return;
+    }
+    if !systemctl(&["daemon-reload"]) {
+        log::warn("systemctl --user daemon-reload didn't work");
+    }
+    for name in names {
+        if !systemctl(&[action, name]) {
+            log::warn(format_args!("systemctl --user {action} {name} didn't work"));
+        }
+    }
 }
 
 fn reload(name: &str) -> Option<String> {

@@ -97,11 +97,13 @@ fn reset(names: &[&str], teller: &mut Teller) -> Done {
     }
     let kept = Kept::start(Record {
         tools: tools.iter().map(|tool| tool.name.clone()).collect(),
+        units: settle::running(&moved),
         moved,
         ..Record::default()
     })?;
     let yours: Vec<Vec<String>> = tools.iter().map(Tool::yours).collect();
     let problems = kept.take();
+    settle::tell_systemd(&kept.record.moved, "stop", &kept.record.units);
     for (tool, yours) in tools.iter().zip(&yours) {
         teller.say(Kind::Ok, &aside_words(&kept, tool, yours));
     }

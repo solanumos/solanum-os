@@ -23,6 +23,8 @@ pub struct Record {
     pub at: i64,
     pub tools: Vec<String>,
     pub moved: Vec<String>,
+    #[serde(default)]
+    pub units: Vec<String>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
