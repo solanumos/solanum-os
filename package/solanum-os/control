@@ -1,0 +1,11 @@
+Package: solanum-os
+Architecture: any
+Maintainer: Ahmadlolbit <ahmadyassin714@gmail.com>
+Depends: ${shlibs:Depends}, solanum-desktop, libglib2.0-bin
+Section: admin
+Priority: optional
+Homepage: https://github.com/solanumos/solanum-os
+Description: The tools that look after Solanum once it's installed
+ solanum-reset puts one tool, or all of them, back to the defaults. Your own
+ files for it move aside for 30 days, and one command puts them back. Your
+ documents, pictures, passwords and keys never move.

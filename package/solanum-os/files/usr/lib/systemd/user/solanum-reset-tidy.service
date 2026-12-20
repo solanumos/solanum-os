@@ -1,0 +1,12 @@
+[Unit]
+Description=Delete what a reset put aside more than 30 days ago
+ConditionPathIsDirectory=%h/.local/share/solanum/reset
+
+[Service]
+Type=oneshot
+Nice=19
+IOSchedulingClass=idle
+ExecStart=/usr/bin/solanum-reset tidy
+
+[Install]
+WantedBy=solanum-session.target
