@@ -5,7 +5,9 @@ use serde_json::{Value, json};
 use solanum_common::paths;
 use solanum_common::words::t;
 
+use crate::aside;
 use crate::lists::Tool;
+use crate::time;
 
 const DEPTH: usize = 32;
 
@@ -55,9 +57,21 @@ fn one(tool: &Tool) -> Value {
     })
 }
 
+fn undo() -> Value {
+    aside::last().map_or(Value::Null, |kept| {
+        let record = &kept.record;
+        json!({
+            "at": record.at,
+            "when": time::when(record.at),
+            "tools": record.tools,
+            "folder": kept.folder.display().to_string(),
+        })
+    })
+}
+
 pub fn json(tools: &[Tool]) {
     let listed: Vec<Value> = tools.iter().map(one).collect();
-    println!("{}", json!({"tools": listed}));
+    println!("{}", json!({"tools": listed, "undo": undo()}));
 }
 
 pub fn plain(tools: &[Tool]) {
@@ -72,5 +86,16 @@ pub fn plain(tools: &[Tool]) {
         for path in yours {
             println!("{:wide$}    ~/{path}", "");
         }
+    }
+    if let Some(kept) = aside::last() {
+        let names = kept.record.tools.join(", ");
+        let when = time::when(kept.record.at);
+        println!(
+            "{}",
+            t(
+                "solanum-reset undo puts back what was reset on %s: %s",
+                &[&when, &names]
+            )
+        );
     }
 }

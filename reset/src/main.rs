@@ -8,8 +8,8 @@ use std::env;
 use std::process::ExitCode;
 
 use solanum_common::events::{self, Event, Kind};
-use solanum_common::log;
 use solanum_common::words::{self, t};
+use solanum_common::{log, paths};
 
 use aside::{DAYS, Kept, Record};
 use lists::Tool;
@@ -17,12 +17,14 @@ use lists::Tool;
 const USAGE: &str = "usage: solanum-reset list [NAME...] [--json]
        solanum-reset NAME... [--events]
        solanum-reset all [--events]
+       solanum-reset undo [--events]
        solanum-reset tidy
 
 Puts a tool back to its defaults: your own files for it move aside, and the tool
 reads its settings again. list shows what each tool would put aside. all resets
 every tool, the theme, the fonts and the pointer. What moves is kept for 30 days
-in ~/.local/share/solanum/reset; tidy deletes what's older. Your documents, pictures, passwords and keys never move.";
+in ~/.local/share/solanum/reset, and undo puts the last reset back. tidy deletes
+what's older. Your documents, pictures, passwords and keys never move.";
 
 type Done = Result<ExitCode, String>;
 
@@ -127,8 +129,59 @@ fn reset(names: &[&str], teller: &mut Teller) -> Done {
     teller.say(
         Kind::Result,
         &t(
-            "Back to the defaults. What was yours is kept for %d days in ~/.local/share/solanum/reset",
+            "Back to the defaults. What was yours is kept for %d days: solanum-reset undo puts it back",
             &[&DAYS],
+        ),
+    );
+    Ok(teller.code())
+}
+
+fn undo(teller: &mut Teller) -> Done {
+    let _held = aside::lock()?;
+    aside::tidy();
+    let last = aside::last().ok_or_else(|| t("There's no reset to put back", &[]))?;
+    let home = paths::home();
+    let back = last.held();
+    let there = |path: &&String| home.join(path).symlink_metadata().is_ok();
+    let now: Vec<String> = back.iter().filter(there).cloned().collect();
+    if !now.is_empty() {
+        let record = Record {
+            tools: last.record.tools.clone(),
+            moved: now,
+            replaced: true,
+            ..Record::default()
+        };
+        let replaced = Kept::start(record)?;
+        teller.problems(&replaced.take());
+        let folder = replaced.folder.strip_prefix(&home);
+        let folder = folder.unwrap_or(&replaced.folder).display();
+        teller.say(
+            Kind::Note,
+            &t(
+                "What was there since is in ~/%s for %d days",
+                &[&folder, &DAYS],
+            ),
+        );
+    }
+    let problems = last.give();
+    settle::tell_systemd(&back, "start", &last.record.units);
+    teller.problems(&problems);
+    settle::give_settings(&last.record.settings);
+    let theme = Some(last.record.theme.as_str()).filter(|theme| !theme.is_empty());
+    teller.problems(&settle::tools(&last.record.tools, theme));
+    if last.held().is_empty() {
+        if let Err(error) = last.forget() {
+            log::warn(format_args!("{} stays: {error}", last.folder.display()));
+        }
+    }
+    let when = time::when(last.record.at);
+    let names = last.record.tools.join(", ");
+    log::info(format_args!("put back {names}"));
+    teller.say(
+        Kind::Result,
+        &t(
+            "Your settings are as they were before the reset of %s: %s",
+            &[&when, &names],
         ),
     );
     Ok(teller.code())
@@ -179,6 +232,7 @@ fn main() -> ExitCode {
         )),
         ["list", names @ ..] if options.is_empty() || json => list(names, json),
         ["tidy"] if options.is_empty() => tidy(),
+        ["undo"] if options.is_empty() || events => undo(&mut teller),
         ["all"] if options.is_empty() || events => reset(&[], &mut teller),
         [_, ..] if options.is_empty() || events => reset(&words, &mut teller),
         _ => return usage(),

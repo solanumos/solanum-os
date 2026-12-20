@@ -29,6 +29,8 @@ pub struct Record {
     pub theme: String,
     #[serde(default)]
     pub settings: Vec<[String; 3]>,
+    #[serde(default)]
+    pub replaced: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -76,6 +78,10 @@ pub fn kept() -> Vec<Kept> {
         .collect();
     all.sort_by(|a, b| (a.record.at, &a.folder).cmp(&(b.record.at, &b.folder)));
     all
+}
+
+pub fn last() -> Option<Kept> {
+    kept().into_iter().rfind(|kept| !kept.record.replaced)
 }
 
 fn renamed(from: &Path, to: &Path) -> io::Result<()> {
@@ -173,7 +179,13 @@ impl Kept {
         self.record.moved.iter().filter(here).cloned().collect()
     }
 
-    fn forget(&self) -> io::Result<()> {
+    pub fn give(&self) -> Vec<String> {
+        let home = paths::home();
+        let each = |path: &String| shift(&self.place(path), &home.join(path)).err();
+        self.held().iter().filter_map(each).collect()
+    }
+
+    pub fn forget(&self) -> io::Result<()> {
         fs::remove_dir_all(&self.folder)
     }
 

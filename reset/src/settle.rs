@@ -78,6 +78,16 @@ pub fn clear_settings() -> Option<String> {
     ))
 }
 
+pub fn give_settings(before: &[[String; 3]]) {
+    let now = settings();
+    for [schema, key, value] in before.iter().filter(|each| !now.contains(each)) {
+        let done = ran(QUICK, "gsettings", &["set", schema, key, value]);
+        if !done.is_ok_and(|output| output.ok()) {
+            log::warn(format_args!("gsettings didn't put {schema} {key} back"));
+        }
+    }
+}
+
 pub fn theme() -> String {
     let said = ran(QUICK, THEME, &["current"])
         .ok()
