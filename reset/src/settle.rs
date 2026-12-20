@@ -1,13 +1,20 @@
 use std::env;
 use std::io;
+use std::path::Path;
 
 use solanum_common::run::{Limit, Output};
 use solanum_common::words::t;
-use solanum_common::{log, paths};
+use solanum_common::{fs as files, log, paths};
 
+pub const THEMES: &str = "themes";
+pub const DEFAULT: &str = "Solanum Dark";
+const THEME: &str = "solanum-theme";
 const UNITS: &str = ".config/systemd/user/";
 const ENDS: [&str; 4] = [".service", ".timer", ".path", ".socket"];
+const SCHEMA: &str = "org.gnome.desktop.interface";
+const QUICK: u64 = 10;
 const SLOW: u64 = 60;
+const SWITCH: u64 = 180;
 
 fn ran(limit: u64, program: &str, args: &[&str]) -> io::Result<Output> {
     Limit::secs(limit).english().capture(program, args)
@@ -46,6 +53,60 @@ pub fn tell_systemd(moved: &[String], action: &str, names: &[String]) {
     }
 }
 
+pub fn settings() -> Vec<[String; 3]> {
+    let listed = ran(QUICK, "gsettings", &["list-recursively", SCHEMA]);
+    let text = listed.ok().filter(Output::ok).map(|output| output.text());
+    text.unwrap_or_default()
+        .lines()
+        .filter_map(|line| {
+            let mut words = line.splitn(3, ' ').map(str::to_string);
+            Some([words.next()?, words.next()?, words.next()?])
+        })
+        .collect()
+}
+
+pub fn clear_settings() -> Option<String> {
+    let done = ran(QUICK, "gsettings", &["reset-recursively", SCHEMA]);
+    let why = match done {
+        Ok(output) if output.ok() => return None,
+        Ok(output) => output.errors().trim().to_string(),
+        Err(error) => error.to_string(),
+    };
+    Some(t(
+        "The fonts, the pointer and the text size stay as they are: %s",
+        &[&why],
+    ))
+}
+
+pub fn theme() -> String {
+    let said = ran(QUICK, THEME, &["current"])
+        .ok()
+        .filter(Output::ok)
+        .map(|output| output.text());
+    said.unwrap_or_default().trim().to_string()
+}
+
+fn plain_theme() -> io::Result<()> {
+    let link = paths::state().join("theme");
+    std::fs::create_dir_all(paths::state())?;
+    files::link(&Path::new(paths::SHARE).join("theme"), &link)
+}
+
+fn switch(name: &str) -> Result<bool, String> {
+    let why = match ran(SWITCH, THEME, &["set", name]) {
+        Ok(output) if output.ok() => return Ok(true),
+        Ok(output) if output.timed_out => t("solanum-theme took longer than three minutes", &[]),
+        Ok(output) => output.errors().trim().to_string(),
+        Err(error) if error.kind() == io::ErrorKind::NotFound && name == DEFAULT => {
+            return plain_theme()
+                .map(|()| false)
+                .map_err(|error| t("The theme stays as it is: %s", &[&error]));
+        }
+        Err(error) => error.to_string(),
+    };
+    Err(t("The theme stays as it is: %s", &[&why]))
+}
+
 fn reload(name: &str) -> Option<String> {
     let path = paths::reload_d().join(name);
     let session = ["WAYLAND_DISPLAY", "SWAYSOCK"]
@@ -62,6 +123,18 @@ fn reload(name: &str) -> Option<String> {
     Some(t("%s follows at your next login: %s", &[&name, &why]))
 }
 
-pub fn tools(names: &[String]) -> Vec<String> {
-    names.iter().filter_map(|name| reload(name)).collect()
+pub fn tools(names: &[String], theme: Option<&str>) -> Vec<String> {
+    let mut problems = Vec::new();
+    let reloaded = match theme.map(switch) {
+        Some(Ok(reloaded)) => reloaded,
+        Some(Err(why)) => {
+            problems.push(why);
+            false
+        }
+        None => false,
+    };
+    if !reloaded {
+        problems.extend(names.iter().filter_map(|name| reload(name)));
+    }
+    problems
 }

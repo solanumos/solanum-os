@@ -25,6 +25,10 @@ pub struct Record {
     pub moved: Vec<String>,
     #[serde(default)]
     pub units: Vec<String>,
+    #[serde(default)]
+    pub theme: String,
+    #[serde(default)]
+    pub settings: Vec<[String; 3]>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]

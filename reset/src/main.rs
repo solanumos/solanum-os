@@ -16,10 +16,12 @@ use lists::Tool;
 
 const USAGE: &str = "usage: solanum-reset list [NAME...] [--json]
        solanum-reset NAME... [--events]
+       solanum-reset all [--events]
        solanum-reset tidy
 
 Puts a tool back to its defaults: your own files for it move aside, and the tool
-reads its settings again. list shows what each tool would put aside. What moves is kept for 30 days
+reads its settings again. list shows what each tool would put aside. all resets
+every tool, the theme, the fonts and the pointer. What moves is kept for 30 days
 in ~/.local/share/solanum/reset; tidy deletes what's older. Your documents, pictures, passwords and keys never move.";
 
 type Done = Result<ExitCode, String>;
@@ -85,10 +87,16 @@ fn aside_words(kept: &Kept, tool: &Tool, yours: &[String]) -> String {
 
 fn reset(names: &[&str], teller: &mut Teller) -> Done {
     let tools = picked(names)?;
+    let all = names.is_empty();
     let _held = aside::lock()?;
     aside::tidy();
     let moved = lists::apart(tools.iter().flat_map(Tool::yours).collect());
-    if moved.is_empty() {
+    let themed = all || names.contains(&settle::THEMES);
+    let theme = match themed {
+        true => settle::theme(),
+        false => String::new(),
+    };
+    if moved.is_empty() && !all && (!themed || theme == settle::DEFAULT) {
         teller.say(
             Kind::Skip,
             &t("Nothing of yours is there, so nothing changed", &[]),
@@ -98,7 +106,9 @@ fn reset(names: &[&str], teller: &mut Teller) -> Done {
     let kept = Kept::start(Record {
         tools: tools.iter().map(|tool| tool.name.clone()).collect(),
         units: settle::running(&moved),
+        settings: if all { settle::settings() } else { Vec::new() },
         moved,
+        theme,
         ..Record::default()
     })?;
     let yours: Vec<Vec<String>> = tools.iter().map(Tool::yours).collect();
@@ -108,7 +118,11 @@ fn reset(names: &[&str], teller: &mut Teller) -> Done {
         teller.say(Kind::Ok, &aside_words(&kept, tool, yours));
     }
     teller.problems(&problems);
-    teller.problems(&settle::tools(&kept.record.tools));
+    if all {
+        teller.problems(&settle::clear_settings().into_iter().collect::<Vec<_>>());
+    }
+    let theme = themed.then_some(settle::DEFAULT);
+    teller.problems(&settle::tools(&kept.record.tools, theme));
     log::info(format_args!("reset {}", kept.record.tools.join(", ")));
     teller.say(
         Kind::Result,
@@ -165,6 +179,7 @@ fn main() -> ExitCode {
         )),
         ["list", names @ ..] if options.is_empty() || json => list(names, json),
         ["tidy"] if options.is_empty() => tidy(),
+        ["all"] if options.is_empty() || events => reset(&[], &mut teller),
         [_, ..] if options.is_empty() || events => reset(&words, &mut teller),
         _ => return usage(),
     };
