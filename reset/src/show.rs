@@ -27,11 +27,15 @@ fn counted(paths: &[String], home: &Path) -> u64 {
         .sum()
 }
 
-fn many(count: u64) -> String {
+pub fn many(count: u64) -> String {
     match count {
         1 => t("1 file", &[]),
         _ => t("%d files", &[&count]),
     }
+}
+
+pub fn count(paths: &[String], home: &Path) -> String {
+    many(counted(paths, home))
 }
 
 fn one(tool: &Tool) -> Value {
@@ -62,7 +66,7 @@ pub fn plain(tools: &[Tool]) {
         let yours = tool.yours();
         let count = match yours.as_slice() {
             [] => t("nothing of yours", &[]),
-            _ => many(counted(&yours, &paths::home())),
+            _ => count(&yours, &paths::home()),
         };
         println!("{:wide$}  {count}", tool.name);
         for path in yours {

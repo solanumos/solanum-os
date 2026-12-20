@@ -62,7 +62,7 @@ fn plain(path: &str) -> bool {
             .all(|part| !part.is_empty() && part != "." && part != "..")
 }
 
-fn within(path: &str, folder: &str) -> bool {
+pub fn within(path: &str, folder: &str) -> bool {
     path.strip_prefix(folder)
         .is_some_and(|rest| rest.is_empty() || rest.starts_with('/'))
 }
@@ -150,7 +150,7 @@ fn found(home: &Path, path: &str, stays: &[String]) -> Vec<String> {
         .collect()
 }
 
-fn apart(mut all: Vec<String>) -> Vec<String> {
+pub fn apart(mut all: Vec<String>) -> Vec<String> {
     all.sort();
     all.dedup();
     let inside = |path: &String| all.iter().any(|other| other != path && within(path, other));
