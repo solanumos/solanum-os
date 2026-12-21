@@ -176,8 +176,11 @@ fn fonts(places: &Places, runs: &mut dyn Runs, again: bool) -> Result<(), String
             args: args.map(str::to_string).to_vec(),
             input: Input::Nothing,
         };
-        ran(runs, &command, &[])?;
-        fs::rename(&fresh, &font).map_err(failed)?;
+        let made = ran(runs, &command, &[]).and_then(|_| fs::rename(&fresh, &font).map_err(failed));
+        if made.is_err() {
+            let _ = fs::remove_file(&fresh);
+        }
+        made?;
     }
     Ok(())
 }
@@ -294,7 +297,7 @@ impl Paint<'_> {
         };
         self.talks.say(Kind::Ok, &t(done, &[&colours]));
         if !themed {
-            let words = "GRUB's menu keeps its look: GRUB_THEME in /etc/default/grub or a file in /etc/default/grub.d names another theme";
+            let words = "GRUB's menu keeps its look: /etc/default/grub or a file in /etc/default/grub.d names another theme, or plain text";
             self.talks.say(Kind::Note, &t(words, &[]));
         }
         if !ours {
