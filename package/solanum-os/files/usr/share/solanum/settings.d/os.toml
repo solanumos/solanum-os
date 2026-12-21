@@ -63,6 +63,46 @@ value = "no"
 run = ["solanum-boot", "splash", "off", "--events"]
 
 [[row]]
+name = "startup.theme"
+page = "startup"
+section = "Splash"
+after = "startup.splash"
+label = "Use this theme when the computer starts"
+help = "The boot menu and the splash take the colours of the theme you have now, and keep them when you change it. The boot image is built again, which takes a minute or two"
+keywords = ["theme", "colours", "boot", "grub", "splash", "plymouth", "menu", "start"]
+kind = "toggle"
+whose = "computer"
+get = ["solanum-boot", "status", "--json"]
+field = "theme.on"
+why = "theme.why"
+events = true
+needs = ["/boot/grub/grub.cfg", "/usr/share/plymouth/themes/solanum/solanum.plymouth"]
+
+[[row.choice]]
+value = "yes"
+run = ["solanum-boot", "theme", "on", "--events"]
+
+[[row.choice]]
+value = "no"
+run = ["solanum-boot", "theme", "off", "--events"]
+
+[[row]]
+name = "startup.theme-again"
+page = "startup"
+section = "Splash"
+after = "startup.theme"
+label = "Take the theme's colours again"
+help = "For the boot menu and the splash, after you've changed the theme"
+keywords = ["theme", "colours", "boot", "splash", "again"]
+kind = "button"
+whose = "computer"
+press = "Take them"
+run = ["solanum-boot", "theme", "on", "--events"]
+events = true
+when = ["startup.theme=yes"]
+needs = ["/boot/grub/grub.cfg", "/usr/share/plymouth/themes/solanum/solanum.plymouth"]
+
+[[row]]
 name = "startup.menu"
 page = "startup"
 section = "Boot menu"
