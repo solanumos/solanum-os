@@ -14,6 +14,7 @@ use crate::root::Root;
 use crate::runs::{Runs, Talks};
 
 const TRIES: usize = 3;
+const SLOTS: usize = 32;
 const COPY: &str = "header";
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -294,6 +295,19 @@ impl Disk<'_> {
         Ok(())
     }
 
+    fn shut(&mut self, secret: &str, proof: &Proof) -> Done<()> {
+        for _ in 0..SLOTS {
+            match self.test(secret) {
+                Ok(still) => self.wiped(&[still.slot()], proof)?,
+                Err(Unproven::Wrong) => return Ok(()),
+                Err(Unproven::Unchecked(why)) => {
+                    return Err(failed("The disk couldn't be tried: %s", &why));
+                }
+            }
+        }
+        Err(Stop::Failed(t("The old password still opens it", &[])))
+    }
+
     pub fn password(&mut self) -> Done<()> {
         let before = self.settled()?;
         let old = self.opened(&t("The disk password you have, or the recovery key", &[]))?;
@@ -306,6 +320,9 @@ impl Disk<'_> {
             disk.ran(&add, &[&old.secret, &new])?;
             let proof = disk.proved(&new)?;
             disk.wiped(&gone, &proof)?;
+            if gone.contains(&old.proof.slot()) {
+                disk.shut(&old.secret, &proof)?;
+            }
             disk.proved(&new).map(drop)
         })?;
         let done = "The new disk password opens the disk from the next start";
