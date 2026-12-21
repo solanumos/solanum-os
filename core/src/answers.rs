@@ -36,21 +36,28 @@ const TAKEN: [&str; 21] = [
     "polkitd",
 ];
 
-#[derive(Clone, PartialEq, Eq, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
 #[serde(default)]
-pub struct Answers {
+pub struct Wishes {
     pub disk: String,
-    pub password: String,
+    pub disk_id: String,
     pub user: String,
     pub name: String,
-    pub secret: String,
     pub host: String,
     pub zone: String,
     pub keyboard: String,
     pub locale: String,
-    pub disk_id: String,
     #[serde(rename = "recovery_key")]
     pub key: bool,
+}
+
+#[derive(Clone, Default, PartialEq, Eq, Deserialize)]
+#[serde(default)]
+pub struct Answers {
+    pub password: String,
+    pub secret: String,
+    #[serde(flatten)]
+    pub wishes: Wishes,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -232,9 +239,10 @@ pub fn you_fault(answers: &Answers, again: &str) -> Option<Fault> {
         let differ = "The two passwords differ: type the second again";
         return fault(Field::Again, &t(differ, &[]));
     }
-    user_fault(&answers.user)
-        .or_else(|| name_fault(&answers.name))
-        .or_else(|| host_fault(&answers.host))
+    let wishes = &answers.wishes;
+    user_fault(&wishes.user)
+        .or_else(|| name_fault(&wishes.name))
+        .or_else(|| host_fault(&wishes.host))
 }
 
 pub fn time_fault(zone: &str) -> Option<Fault> {
@@ -246,21 +254,48 @@ pub fn time_fault(zone: &str) -> Option<Fault> {
     })
 }
 
-impl Default for Answers {
-    fn default() -> Answers {
-        Answers {
+pub fn locale_fault(locale: &str) -> Option<Fault> {
+    if fits(|shapes| &shapes.locale, locale) {
+        return None;
+    }
+    let shape = "The language isn't one like en_US.UTF-8";
+    fault(Field::Locale, &t(shape, &[]))
+}
+
+impl Default for Wishes {
+    fn default() -> Wishes {
+        Wishes {
             disk: String::new(),
-            password: String::new(),
+            disk_id: String::new(),
             user: String::new(),
             name: String::new(),
-            secret: String::new(),
             host: String::new(),
             zone: String::new(),
             keyboard: String::new(),
             locale: String::new(),
-            disk_id: String::new(),
             key: true,
         }
+    }
+}
+
+impl Wishes {
+    fn disk_fault(&self) -> Option<Fault> {
+        match self.disk.starts_with("/dev/") {
+            true => None,
+            false => fault(Field::Disk, &t("Pick a disk first", &[])),
+        }
+    }
+
+    pub fn faults(&self) -> Vec<Fault> {
+        let all = [
+            self.disk_fault(),
+            user_fault(&self.user),
+            name_fault(&self.name),
+            host_fault(&self.host),
+            time_fault(&self.zone),
+            locale_fault(&self.locale),
+        ];
+        all.into_iter().flatten().collect()
     }
 }
 
@@ -282,26 +317,25 @@ impl Answers {
         }
     }
 
-    fn places_fault(&self) -> Option<Fault> {
-        if !fits(|shapes| &shapes.zone, &self.zone) {
-            let zone = "The time zone isn't one like Europe/Istanbul";
-            return fault(Field::Zone, &t(zone, &[]));
-        }
-        if !fits(|shapes| &shapes.locale, &self.locale) {
-            let locale = "The language isn't one like en_US.UTF-8";
-            return fault(Field::Locale, &t(locale, &[]));
-        }
-        None
-    }
-
     pub fn fault(&self) -> Option<Fault> {
-        if !self.disk.starts_with("/dev/") {
-            return fault(Field::Disk, &t("Pick a disk first", &[]));
+        let passwords = self.passwords_fault();
+        passwords.or_else(|| self.wishes.faults().into_iter().next())
+    }
+}
+
+impl Field {
+    pub fn word(self) -> &'static str {
+        match self {
+            Field::Disk => "disk",
+            Field::Password => "password",
+            Field::Twice => "twice",
+            Field::Secret => "secret",
+            Field::Again => "again",
+            Field::User => "user",
+            Field::Name => "name",
+            Field::Host => "host",
+            Field::Zone => "zone",
+            Field::Locale => "locale",
         }
-        self.passwords_fault()
-            .or_else(|| user_fault(&self.user))
-            .or_else(|| name_fault(&self.name))
-            .or_else(|| host_fault(&self.host))
-            .or_else(|| self.places_fault())
     }
 }
