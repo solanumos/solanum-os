@@ -148,23 +148,26 @@ fn reset(names: &[&str], teller: &mut Teller) -> Done {
     let all = names.is_empty();
     let _held = aside::lock()?;
     aside::tidy(None);
-    let moved = lists::apart(tools.iter().flat_map(Tool::yours).collect());
     let mut problems = Vec::new();
-    let theme = recorded(
-        all || names.contains(&settle::THEMES),
-        settle::theme,
-        &mut problems,
-    );
+    let asked = all || names.contains(&settle::THEMES);
+    let theme = recorded(asked, settle::theme, &mut problems);
     let settings = recorded(all, settle::settings, &mut problems);
+    let unthemed = asked && theme.is_none();
+    let tools: Vec<Tool> = tools
+        .into_iter()
+        .filter(|tool| !unthemed || tool.name != settle::THEMES)
+        .collect();
+    let moved = lists::apart(tools.iter().flat_map(Tool::yours).collect());
     let plain = theme
         .as_deref()
         .is_none_or(|theme| theme == settle::DEFAULT);
     if moved.is_empty() && !all && plain {
+        let words = match problems.is_empty() {
+            true => t("Nothing of yours is there, so nothing changed", &[]),
+            false => t("Nothing changed", &[]),
+        };
         teller.problems(&problems);
-        teller.say(
-            Kind::Skip,
-            &t("Nothing of yours is there, so nothing changed", &[]),
-        );
+        teller.say(Kind::Skip, &words);
         return Ok(teller.code());
     }
     let (themed, cleared) = (theme.is_some(), settings.is_some());
