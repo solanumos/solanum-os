@@ -9,7 +9,7 @@ const NVIDIA: u16 = 0x10de;
 const FIRST_SUPPORTED: u16 = 0x1340;
 const FIRST_OPEN: u16 = 0x1e00;
 const DISPLAYS: [&str; 3] = ["0300", "0302", "0380"];
-const LINE: &str = r"^\S+ [^\[]*\[([0-9a-f]{4})\]: .*\[([0-9a-f]{4}):([0-9a-f]{4})\]";
+const LINE: &str = r"^\S+ [^\[]*\[([0-9a-f]{4})\]: (.*)\[([0-9a-f]{4}):([0-9a-f]{4})\]";
 const DEVICES: &str = "/sys/bus/pci/devices";
 const SECONDS: u64 = 10;
 
@@ -31,8 +31,9 @@ const CLOSED: [&str; 6] = [
     "nvidia-vaapi-driver",
 ];
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Card {
+    pub name: String,
     pub vendor: u16,
     pub device: u16,
 }
@@ -46,11 +47,12 @@ pub enum Driver {
 }
 
 impl Card {
-    fn of(class: &str, vendor: &str, device: &str) -> Option<Card> {
+    fn of(class: &str, name: &str, vendor: &str, device: &str) -> Option<Card> {
         if !DISPLAYS.contains(&class) {
             return None;
         }
         Some(Card {
+            name: name.trim().to_string(),
             vendor: u16::from_str_radix(vendor, 16).ok()?,
             device: u16::from_str_radix(device, 16).ok()?,
         })
@@ -77,6 +79,23 @@ impl Driver {
             Driver::InImage | Driver::Nouveau => &[],
         }
     }
+
+    pub fn module(self) -> Option<&'static str> {
+        match self {
+            Driver::Open => Some("nvidia-current-open"),
+            Driver::Closed => Some("nvidia-current"),
+            Driver::InImage | Driver::Nouveau => None,
+        }
+    }
+
+    pub fn word(self) -> &'static str {
+        match self {
+            Driver::Open => "nvidia-open",
+            Driver::Closed => "nvidia",
+            Driver::Nouveau => "nouveau",
+            Driver::InImage => "in-image",
+        }
+    }
 }
 
 fn shape() -> Option<&'static Regex> {
@@ -91,7 +110,7 @@ pub fn listed(lspci: &str) -> Vec<Card> {
     lspci
         .lines()
         .filter_map(|line| shape.captures(line))
-        .filter_map(|found| Card::of(&found[1], &found[2], &found[3]))
+        .filter_map(|found| Card::of(&found[1], &found[2], &found[3], &found[4]))
         .collect()
 }
 
@@ -104,6 +123,7 @@ fn on_bus(device: &Path) -> Option<Card> {
     let class = field(device, "class");
     Card::of(
         class.get(..4)?,
+        "",
         &field(device, "vendor"),
         &field(device, "device"),
     )
@@ -139,4 +159,10 @@ pub fn driver(cards: &[Card]) -> Driver {
     } else {
         Driver::InImage
     }
+}
+
+pub fn two_makers(cards: &[Card]) -> bool {
+    cards
+        .iter()
+        .any(|card| cards.iter().any(|other| other.vendor != card.vendor))
 }
