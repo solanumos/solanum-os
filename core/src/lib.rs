@@ -5,6 +5,7 @@ pub mod disks;
 pub mod drivers;
 pub mod groups;
 pub mod hands;
+pub mod here;
 pub mod kernels;
 pub mod keyboards;
 pub mod layout;
