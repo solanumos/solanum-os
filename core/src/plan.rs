@@ -16,6 +16,23 @@ use crate::layout::{Ids, MAPPER};
 use crate::texts;
 
 pub const LOG: &str = "/target/var/log/solanum/install";
+const TITLES: [&str; 15] = [
+    "Let go of the disk",
+    "Make the partitions",
+    "Encrypt the disk",
+    "Make the filesystem",
+    "Copy the system",
+    "Write fstab and crypttab",
+    "Give the computer its own identity",
+    "Make your account",
+    "Set the name, time zone, keyboard and language",
+    "Install the graphics driver",
+    "Build the boot image",
+    "Install the boot loader",
+    "Take the first restore point",
+    "Keep the log",
+    "Close the new system",
+];
 const LISTS_DISKS: &str = "lsblk";
 const LISTS_IMAGE: &str = "lsinitrd";
 const BOOT_ORDER: &str = "efibootmgr";
@@ -167,10 +184,14 @@ fn remove(folder: &str, start: &str) -> Work {
     }
 }
 
-fn step(title: &str, work: Vec<Work>) -> Step {
+pub fn titles() -> Vec<String> {
+    TITLES.iter().map(|title| t(title, &[])).collect()
+}
+
+fn step(work: Vec<Work>) -> Step {
     Step {
         number: 0,
-        title: t(title, &[]),
+        title: String::new(),
         without: None,
         work,
         instead: Vec::new(),
@@ -262,18 +283,18 @@ fn let_go(disk: &Device, holds: &Holds) -> Step {
     work.push(Work::Unused {
         path: disk.path.clone(),
     });
-    step("Let go of the disk", work)
+    step(work)
 }
 
 fn partitions(disk: &Device, ids: &Ids) -> Step {
     let mut all = vec![commands::wipe(disk)];
     all.extend(commands::divide(disk, ids));
     all.extend(commands::start_partitions(ids));
-    step("Make the partitions", run(all))
+    step(run(all))
 }
 
 fn encryption(ids: &Ids, wishes: &Wishes) -> Step {
-    let mut encrypt = step("Encrypt the disk", run(commands::encrypt(ids, wishes.key)));
+    let mut encrypt = step(run(commands::encrypt(ids, wishes.key)));
     encrypt.undo = run(vec![commands::close_disk()]);
     encrypt
 }
@@ -281,7 +302,7 @@ fn encryption(ids: &Ids, wishes: &Wishes) -> Step {
 fn system(ids: &Ids) -> Step {
     let mut all = commands::make_system(ids);
     all.extend(commands::mount_system(ids));
-    let mut system = step("Make the filesystem", run(all));
+    let mut system = step(run(all));
     system.undo = run(vec![commands::unmount_system()]);
     system
 }
@@ -291,7 +312,7 @@ fn tables(ids: &Ids) -> Step {
         write("/etc/fstab", ids.fstab()),
         write("/etc/crypttab", ids.crypttab()),
     ];
-    step("Write fstab and crypttab", work)
+    step(work)
 }
 
 fn identity(machine: &Machine) -> Step {
@@ -309,12 +330,12 @@ fn identity(machine: &Machine) -> Step {
     if machine.ssh {
         work.push(Work::Run(commands::new_host_keys()));
     }
-    step("Give the computer its own identity", work)
+    step(work)
 }
 
 fn account(wishes: &Wishes, machine: &Machine) -> Step {
     let all = commands::make_account(&wishes.user, &wishes.name, &machine.groups);
-    step("Make your account", run(all))
+    step(run(all))
 }
 
 fn words(wishes: &Wishes, machine: &Machine) -> Step {
@@ -342,12 +363,12 @@ fn words(wishes: &Wishes, machine: &Machine) -> Step {
         });
         work.push(Work::Run(commands::make_languages()));
     }
-    step("Set the name, time zone, keyboard and language", work)
+    step(work)
 }
 
 fn graphics(wishes: &Wishes, machine: &Machine) -> Step {
     let driver = machine.driver(wishes);
-    let mut graphics = step("Install the graphics driver", Vec::new());
+    let mut graphics = step(Vec::new());
     graphics.without = Some(t(NO_DRIVER, &[]));
     if driver.packages().is_empty() {
         return graphics;
@@ -391,7 +412,7 @@ fn boot_image(wishes: &Wishes, ids: &Ids, machine: &Machine) -> Step {
         },
         Work::Run(commands::put_boot_image(rebuild)),
     ];
-    step("Build the boot image", work)
+    step(work)
 }
 
 fn boot_loader() -> Step {
@@ -405,21 +426,21 @@ fn boot_loader() -> Step {
         Work::KeepBootOrder,
     ];
     work.extend(run(commands::install_boot_loader()));
-    let mut loader = step("Install the boot loader", work);
+    let mut loader = step(work);
     loader.undo = vec![Work::PutBootOrderBack];
     loader
 }
 
 fn restore_point() -> Step {
     let take = commands::take_restore_point(&t("Fresh install", &[]));
-    let mut point = step("Take the first restore point", run(vec![take]));
+    let mut point = step(run(vec![take]));
     point.without = Some(t(NO_POINT, &[]));
     point
 }
 
 fn log() -> Step {
     let folder = LOG.to_string();
-    let mut log = step("Keep the log", vec![Work::KeepLog { folder }]);
+    let mut log = step(vec![Work::KeepLog { folder }]);
     log.without = Some(t(NO_LOG, &[]));
     log
 }
@@ -435,7 +456,7 @@ fn closing(disk: &Device, ids: &Ids) -> Step {
         root: ids.root.clone(),
         run: commands::finish(disk),
     });
-    step("Close the new system", work)
+    step(work)
 }
 
 pub fn whole(wishes: &Wishes, disk: &Device, holds: &Holds, ids: &Ids, machine: &Machine) -> Plan {
@@ -444,7 +465,7 @@ pub fn whole(wishes: &Wishes, disk: &Device, holds: &Holds, ids: &Ids, machine: 
         partitions(disk, ids),
         encryption(ids, wishes),
         system(ids),
-        step("Copy the system", run(vec![commands::copy()])),
+        step(run(vec![commands::copy()])),
         tables(ids),
         identity(machine),
         account(wishes, machine),
@@ -456,8 +477,9 @@ pub fn whole(wishes: &Wishes, disk: &Device, holds: &Holds, ids: &Ids, machine: 
         log(),
         closing(disk, ids),
     ];
-    for (at, step) in steps.iter_mut().enumerate() {
+    for (at, (step, title)) in steps.iter_mut().zip(titles()).enumerate() {
         step.number = at + 1;
+        step.title = title;
     }
     Plan {
         ids: ids.clone(),

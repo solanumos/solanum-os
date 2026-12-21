@@ -18,6 +18,7 @@ pub mod live;
 pub mod log;
 pub mod luks;
 pub mod plan;
+pub mod progress;
 pub mod recovery;
 pub mod report;
 pub mod request;
