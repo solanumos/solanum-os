@@ -254,7 +254,10 @@ impl Desk {
 
     pub fn looked(&mut self, asked: &Wishes, found: Result<Report, String>) -> Then {
         self.looks = self.looks.saturating_sub(1);
-        let same = |wishes: &Wishes| wishes.disk == asked.disk && wishes.disk_id == asked.disk_id;
+        let same = |wishes: &Wishes| {
+            (&wishes.disk, &wishes.disk_id, wishes.free_driver)
+                == (&asked.disk, &asked.disk_id, asked.free_driver)
+        };
         if !same(self.wishes()) {
             return match self.looks {
                 0 => Then::Look,
