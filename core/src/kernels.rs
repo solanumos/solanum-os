@@ -13,8 +13,7 @@ use crate::places::Places;
 
 pub const BOOT: &str = "/boot";
 pub const RELEASE: &str = "[0-9][0-9A-Za-z.+_-]{0,63}";
-pub const MENU: &str = "/boot/grub/grub.cfg";
-pub const KEPT: &str = "/etc/default/grub.d/solanum-kernel.cfg";
+pub const KEPT: &str = "solanum-kernel.cfg";
 const RUNNING: &str = "/proc/sys/kernel/osrelease";
 const PREFIX: &str = "vmlinuz-";
 const IMAGE: &str = "linux-image-";

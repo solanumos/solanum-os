@@ -63,7 +63,10 @@ pub fn said(output: &Output) -> String {
     if output.timed_out {
         return t("it took too long", &[]);
     }
-    luks::reason(&format!("{}\n{}", output.text(), output.errors()))
+    match luks::reason(&format!("{}\n{}", output.text(), output.errors())) {
+        why if why.is_empty() => t("it didn't say why", &[]),
+        why => why,
+    }
 }
 
 impl Disk<'_> {

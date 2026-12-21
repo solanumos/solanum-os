@@ -3,10 +3,11 @@ use std::fs;
 use std::io;
 use std::path::Path;
 
-use os_core::kernels::{self, KEPT, MENU};
+use os_core::grub::Grub;
+use os_core::kernels;
 use os_core::places::Places;
+use os_core::runs::{Here, Runs};
 use solanum_common::events::{self, Event, Kind};
-use solanum_common::lock;
 use solanum_common::log;
 use solanum_common::privilege::Call;
 use solanum_common::run::Limit;
@@ -14,11 +15,9 @@ use solanum_common::words::t;
 
 type Done = Result<(), Box<dyn Error>>;
 
-pub const UPDATE_GRUB: &str = "update-grub";
-pub const GRUB_TIME: u64 = 600;
 const MARKED: &str = "/var/lib/solanum/os/kernels-marked";
 
-pub fn ran(program: &str, args: &[&str], seconds: u64) -> Done {
+fn ran(program: &str, args: &[&str], seconds: u64) -> Done {
     let output = Limit::secs(seconds)
         .english()
         .capture(program, args)
@@ -33,76 +32,6 @@ pub fn ran(program: &str, args: &[&str], seconds: u64) -> Done {
         &[&program, &last.unwrap_or_default().trim()],
     )
     .into())
-}
-
-pub fn menu() -> String {
-    kernels::text(Path::new(MENU)).unwrap_or_default()
-}
-
-fn plain(id: &str) -> bool {
-    let fits = |letter: char| letter.is_ascii_alphanumeric() || "._+>-".contains(letter);
-    !id.is_empty() && id.chars().all(fits)
-}
-
-fn entry(release: &str) -> Result<String, Box<dyn Error>> {
-    let found = match kernels::entry(&menu(), release) {
-        Some(id) => id,
-        None => {
-            ran(UPDATE_GRUB, &[], GRUB_TIME)?;
-            kernels::entry(&menu(), release)
-                .ok_or_else(|| t("GRUB's menu has no entry for %s", &[&release]))?
-        }
-    };
-    match plain(&found) {
-        true => Ok(found),
-        false => Err(t(
-            "GRUB's entry for %s isn't one this can write: %s",
-            &[&release, &found],
-        )
-        .into()),
-    }
-}
-
-fn starts(id: &str) -> Done {
-    if kernels::menu_default(&menu()).as_deref() == Some(id) {
-        return Ok(());
-    }
-    let later =
-        "GRUB still starts another kernel: a file in /etc/default/grub.d after %s chooses it";
-    Err(t(later, &[&KEPT]).into())
-}
-
-pub fn put_back(before: Option<Vec<u8>>) -> Result<(), String> {
-    let restored = match before {
-        Some(data) => solanum_common::fs::install(Path::new(KEPT), &data, 0o644),
-        None => fs::remove_file(KEPT).or_else(|error| match error.kind() {
-            io::ErrorKind::NotFound => Ok(()),
-            _ => Err(error),
-        }),
-    };
-    if let Err(error) = restored {
-        let failed = "Putting %s back failed too: %s, so GRUB's settings may still hold the change";
-        return Err(t(failed, &[&KEPT, &error]));
-    }
-    ran(UPDATE_GRUB, &[], GRUB_TIME).map_err(|error| {
-        let again = "%s is back as it was, but %s, so grub.cfg may still hold the change";
-        t(again, &[&KEPT, &error])
-    })
-}
-
-pub fn told(why: Box<dyn Error>, left: Result<(), String>) -> Box<dyn Error> {
-    match left {
-        Ok(()) => why,
-        Err(left) => format!("{why}. {left}").into(),
-    }
-}
-
-pub fn kept_now() -> Result<Option<Vec<u8>>, Box<dyn Error>> {
-    match fs::read(KEPT) {
-        Ok(data) => Ok(Some(data)),
-        Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(None),
-        Err(error) => Err(t("Can't read %s: %s", &[&KEPT, &error]).into()),
-    }
 }
 
 pub fn marked() -> Result<Vec<String>, Box<dyn Error>> {
@@ -178,19 +107,9 @@ pub fn unmark(packages: &[String]) -> Done {
     Ok(())
 }
 
-fn apply(id: &str) -> Done {
-    if let Some(folder) = Path::new(KEPT).parent() {
-        fs::create_dir_all(folder)?;
-    }
-    let line = format!("GRUB_DEFAULT='{id}'\n");
-    solanum_common::fs::install(Path::new(KEPT), line.as_bytes(), 0o644)?;
-    ran(UPDATE_GRUB, &[], GRUB_TIME)?;
-    starts(id)
-}
-
 pub fn run(call: &Call) -> Done {
-    let _held = lock::changing("solanum-os")?;
-    let places = Places::default();
+    let (places, mut here) = (Places::default(), Here::default());
+    here.begin()?;
     let release = call.args.first().map(String::as_str).unwrap_or_default();
     if !kernels::releases(&places.boot())
         .iter()
@@ -200,15 +119,21 @@ pub fn run(call: &Call) -> Done {
     }
     let package = kernels::package(&places, release)?;
     kernels::startable(&places, release, package.as_deref())?;
-    let id = entry(release)?;
-    let before = kept_now()?;
+    let mut grub = Grub {
+        places: &places,
+        runs: &mut here,
+    };
+    let id = grub.entry(release)?;
     let owned = package.is_some();
     let switched = mark_manual(package)?;
-    if let Err(why) = apply(&id) {
-        let why = told(why, put_back(before));
+    if let Err(why) = grub.start(&id) {
         let marks = unmark(&switched.into_iter().collect::<Vec<_>>());
         let still = |error: Box<dyn Error>| t("apt's mark stays manual: %s", &[&error]);
-        return Err(told(why, marks.map_err(still)));
+        return Err(match marks.map_err(still) {
+            Ok(()) => why,
+            Err(left) => format!("{why}. {left}"),
+        }
+        .into());
     }
     let kept = match owned {
         true => "The computer starts %s from now on, and apt keeps it installed",

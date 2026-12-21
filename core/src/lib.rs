@@ -2,6 +2,7 @@ pub mod answers;
 pub mod bootimage;
 pub mod disk;
 pub mod drivers;
+pub mod grub;
 pub mod kernels;
 pub mod keyboards;
 pub mod look;

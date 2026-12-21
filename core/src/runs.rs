@@ -10,6 +10,7 @@ use solanum_common::lock::{self, Held};
 use solanum_common::run::{Limit, Output};
 use solanum_common::words::t;
 
+use crate::grub::UPDATE;
 use crate::luks::{Command, Input};
 use crate::places::Places;
 use crate::tpm::CREDENTIAL;
@@ -17,6 +18,7 @@ use crate::tpm::CREDENTIAL;
 pub const PINS: &str = "pin-";
 const BUILDER: &str = "dracut";
 const BUILD_TIME: u64 = 1800;
+const GRUB_TIME: u64 = 600;
 const TIME: u64 = 300;
 const MOST: usize = 32 << 20;
 const QUIET: [libc::c_int; 8] = [
@@ -61,9 +63,14 @@ fn limit(command: &Command, secrets: &[&str]) -> Result<Limit, String> {
     let input = command.fed(secrets)?;
     let time = match command.program {
         BUILDER => BUILD_TIME,
+        UPDATE => GRUB_TIME,
         _ => TIME,
     };
-    let limit = Limit::secs(time).most(MOST).english();
+    let limit = Limit::secs(time).most(MOST);
+    let limit = match command.program {
+        UPDATE => limit,
+        _ => limit.english(),
+    };
     Ok(match command.input {
         Input::Nothing => limit,
         _ => limit.feed(input),
