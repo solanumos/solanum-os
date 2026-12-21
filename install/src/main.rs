@@ -90,7 +90,12 @@ fn apply() -> Result<u8, String> {
         "apply on {:?} begins",
         request.answers.wishes.disk
     ));
-    let code = apply::apply(&request, &mut Here, &mut Caller, &Places::default());
+    let code = apply::apply(
+        &request,
+        &mut Here::default(),
+        &mut Caller,
+        &Places::default(),
+    );
     log::info(format_args!("apply ends with code {code}"));
     Ok(code)
 }

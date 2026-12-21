@@ -1,5 +1,5 @@
 use std::collections::BTreeSet;
-use std::fs::{self, DirBuilder};
+use std::fs::{self, DirBuilder, File};
 use std::io::{self, ErrorKind};
 use std::os::unix::fs::{DirBuilderExt, PermissionsExt, chown};
 use std::path::Path;
@@ -30,7 +30,10 @@ const USUAL: Duration = Duration::from_secs(30 * 60);
 const LONG: Duration = Duration::from_secs(2 * 60 * 60);
 const SLOW: [&str; 3] = ["unsquashfs", "apt-get", "dracut"];
 
-pub struct Here;
+#[derive(Default)]
+pub struct Here {
+    pinned: Option<File>,
+}
 
 pub fn group(table: &str, name: &str) -> Option<u32> {
     table.lines().find_map(|line| {
@@ -86,6 +89,11 @@ impl Hands for Here {
 
     fn missing(&mut self, programs: &BTreeSet<String>) -> Vec<String> {
         missing(programs, PROGRAMS)
+    }
+
+    fn pin(&mut self, device: &str) -> io::Result<()> {
+        self.pinned = Some(File::open(device)?);
+        Ok(())
     }
 
     fn free(&mut self, device: &str) -> io::Result<()> {

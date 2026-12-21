@@ -18,6 +18,8 @@ pub trait Hands {
 
     fn missing(&mut self, programs: &BTreeSet<String>) -> Vec<String>;
 
+    fn pin(&mut self, device: &str) -> io::Result<()>;
+
     fn free(&mut self, device: &str) -> io::Result<()>;
 
     fn mounted(&mut self, place: &str) -> bool;

@@ -336,6 +336,8 @@ impl Install<'_> {
     }
 
     fn same(&mut self, same: &Same) -> Done {
+        let closed = |error| t("Can't open %s: %s", &[&same.path, &error]);
+        self.hands.pin(&same.path).map_err(closed)?;
         let wishes = &self.request.answers.wishes;
         let seen = self.hands.look(wishes)?;
         let found = seen.disks.find(&same.path, &same.id);
