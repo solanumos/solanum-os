@@ -1,4 +1,4 @@
-use std::sync::mpsc::Sender;
+use std::sync::mpsc::{self, Sender};
 use std::thread;
 
 use os_core::answers::Wishes;
@@ -8,6 +8,7 @@ use os_core::keymap::{self, Keymap};
 use os_core::report::Report;
 use os_core::sticks::{self, Save};
 use os_core::talk::{self, Heard, Talk};
+use solanum_common::words::t;
 
 use super::screen::Bell;
 use super::text::console;
@@ -45,6 +46,7 @@ pub struct Teller {
 pub struct Worker {
     teller: Teller,
     talk: Option<Talk>,
+    layouts: Sender<String>,
 }
 
 impl Teller {
@@ -67,7 +69,14 @@ fn mapped(id: String) -> Told {
 
 impl Worker {
     pub fn new(teller: Teller) -> Worker {
-        Worker { teller, talk: None }
+        let (layouts, asked) = mpsc::channel();
+        let loader = teller.clone();
+        thread::spawn(move || asked.iter().for_each(|id| loader.tell(mapped(id))));
+        Worker {
+            teller,
+            talk: None,
+            layouts,
+        }
     }
 
     fn aside(&self, work: impl FnOnce() -> Told + Send + 'static) {
@@ -92,7 +101,15 @@ impl Outside for Worker {
                 let found = talk::look(&wishes);
                 Told::Looked(Box::new((wishes, found)))
             }),
-            Work::Keyboard(id) => self.aside(move || mapped(id)),
+            Work::Keyboard(id) => {
+                if let Err(lost) = self.layouts.send(id) {
+                    let why = t(
+                        "The keyboard layout %s can't be loaded: %s",
+                        &[&lost.0, &lost],
+                    );
+                    self.teller.tell(Told::Mapped(lost.0, Err(why), None));
+                }
+            }
             Work::Install(request) => self.install(&request),
             Work::Stop => {
                 if let Some(talk) = &mut self.talk {
