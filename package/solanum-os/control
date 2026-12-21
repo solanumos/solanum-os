@@ -1,7 +1,7 @@
 Package: solanum-os
 Architecture: any
 Maintainer: Ahmadlolbit <ahmadyassin714@gmail.com>
-Depends: ${shlibs:Depends}, pkexec, grub2-common, apt, solanum-desktop, libglib2.0-bin
+Depends: ${shlibs:Depends}, pkexec, grub2-common, apt, cryptsetup-bin, systemd-cryptsetup, dracut-core, tpm2-tools, solanum-desktop, libglib2.0-bin
 Section: admin
 Priority: optional
 Homepage: https://github.com/solanumos/solanum-os
@@ -11,6 +11,11 @@ Description: The tools that look after Solanum once it's installed
  only. It keeps the one you choose: GRUB starts it from then on, and apt
  keeps it installed. Then it lets it go again: GRUB starts the newest, and
  apt may take it away once it's no longer needed.
+ .
+ solanum-disk looks after the encrypted disk the system runs from. It
+ changes the disk password, makes, checks and removes the recovery key, and
+ unlocks the disk with the TPM and a PIN. Nothing that opens the disk goes
+ before something else has just been shown to open it.
  .
  solanum-reset puts one tool, or all of them, back to the defaults. Your own
  files for it move aside for 30 days, and one command puts them back. Your
