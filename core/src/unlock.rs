@@ -93,6 +93,7 @@ impl Disk<'_> {
             let other = "The boot images here aren't made by dracut";
             return Err(Stop::Failed(t(other, &[])));
         }
+        self.runs.without_apt()?;
         let words = t("Building the boot image for %s", &[&release]);
         self.talks.say(Kind::Busy, &words);
         let needs = needs(&self.places, &self.root, release, tpm)?;
@@ -103,8 +104,8 @@ impl Disk<'_> {
     }
 
     pub fn rebuilt(&mut self, release: &str) -> Done<()> {
+        self.runs.without_apt()?;
         let tpm = tpm::unlocks(&self.crypttab()?, &self.root.mapper);
-        self.runs.begin()?;
         self.image(release, tpm)?;
         let done = "The boot image for %s is built again, and holds what the start needs";
         self.talks.say(Kind::Ok, &t(done, &[&release]));
@@ -180,6 +181,7 @@ impl Disk<'_> {
         }
         let old = self.opened(&t("The disk password", &[]))?;
         let pin = self.fresh_pin()?;
+        self.runs.without_apt()?;
         self.talks
             .say(Kind::Busy, &t("Giving the TPM a key to the disk", &[]));
         self.guarded(&before, &old, |disk| {
@@ -211,6 +213,7 @@ impl Disk<'_> {
             return Ok(());
         }
         let old = self.opened(&t("The disk password", &[]))?;
+        self.runs.without_apt()?;
         self.talks
             .say(Kind::Busy, &t("Taking the TPM's key away", &[]));
         self.guarded(&before, &old, |disk| {
