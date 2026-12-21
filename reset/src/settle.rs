@@ -65,16 +65,25 @@ pub fn tell_systemd(moved: &[String], action: &str, names: &[String]) -> Vec<Str
     problems
 }
 
-pub fn settings() -> Vec<[String; 3]> {
-    let listed = ran(QUICK, "gsettings", &["list-recursively", SCHEMA]);
-    let text = listed.ok().filter(Output::ok).map(|output| output.text());
-    text.unwrap_or_default()
-        .lines()
-        .filter_map(|line| {
-            let mut words = line.splitn(3, ' ').map(str::to_string);
-            Some([words.next()?, words.next()?, words.next()?])
-        })
-        .collect()
+fn listed(text: &str) -> Vec<[String; 3]> {
+    let each = |line: &str| {
+        let mut words = line.splitn(3, ' ').map(str::to_string);
+        Some([words.next()?, words.next()?, words.next()?])
+    };
+    text.lines().filter_map(each).collect()
+}
+
+pub fn settings() -> Result<Vec<[String; 3]>, String> {
+    let why = match ran(QUICK, "gsettings", &["list-recursively", SCHEMA]) {
+        Ok(output) if output.ok() => return Ok(listed(&output.text())),
+        Ok(output) if output.timed_out => t("gsettings took longer than ten seconds", &[]),
+        Ok(output) => output.errors().trim().to_string(),
+        Err(error) => error.to_string(),
+    };
+    Err(t(
+        "The fonts, the pointer and the text size stay as they are: %s",
+        &[&why],
+    ))
 }
 
 pub fn clear_settings() -> Option<String> {
@@ -91,7 +100,7 @@ pub fn clear_settings() -> Option<String> {
 }
 
 pub fn give_settings(before: &[[String; 3]]) -> Vec<String> {
-    let now = settings();
+    let now = settings().unwrap_or_default();
     let refused = |[schema, key, value]: &&[String; 3]| {
         let done = ran(QUICK, "gsettings", &["set", schema, key, value]);
         !done.is_ok_and(|output| output.ok())
@@ -102,12 +111,18 @@ pub fn give_settings(before: &[[String; 3]]) -> Vec<String> {
     changed.filter(refused).map(failed).collect()
 }
 
-pub fn theme() -> String {
-    let said = ran(QUICK, THEME, &["current"])
-        .ok()
-        .filter(Output::ok)
-        .map(|output| output.text());
-    said.unwrap_or_default().trim().to_string()
+pub fn theme() -> Result<String, String> {
+    let why = match ran(QUICK, THEME, &["current"]) {
+        Ok(output) if output.ok() && !output.text().trim().is_empty() => {
+            return Ok(output.text().trim().to_string());
+        }
+        Ok(output) if output.ok() => t("solanum-theme didn't say which theme you have", &[]),
+        Ok(output) if output.timed_out => t("solanum-theme took longer than ten seconds", &[]),
+        Ok(output) => output.errors().trim().to_string(),
+        Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(String::new()),
+        Err(error) => error.to_string(),
+    };
+    Err(t("The theme stays as it is: %s", &[&why]))
 }
 
 fn plain_theme() -> io::Result<()> {

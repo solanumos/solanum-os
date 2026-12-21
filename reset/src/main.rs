@@ -116,40 +116,22 @@ fn put_aside(kept: &Kept, tools: &[Tool], teller: &mut Teller) {
     teller.problems(&stopped);
 }
 
-fn reset(names: &[&str], teller: &mut Teller) -> Done {
-    let tools = picked(names)?;
-    let all = names.is_empty();
-    let _held = aside::lock()?;
-    aside::tidy(None);
-    let moved = lists::apart(tools.iter().flat_map(Tool::yours).collect());
-    let themed = all || names.contains(&settle::THEMES);
-    let theme = match themed {
-        true => settle::theme(),
-        false => String::new(),
-    };
-    if moved.is_empty() && !all && (!themed || theme == settle::DEFAULT) {
-        teller.say(
-            Kind::Skip,
-            &t("Nothing of yours is there, so nothing changed", &[]),
-        );
-        return Ok(ExitCode::SUCCESS);
+fn recorded<T>(
+    wanted: bool,
+    read: fn() -> Result<T, String>,
+    problems: &mut Vec<String>,
+) -> Option<T> {
+    match wanted.then(read)? {
+        Ok(value) => Some(value),
+        Err(why) => {
+            problems.push(why);
+            None
+        }
     }
-    let kept = Kept::start(Record {
-        tools: tools.iter().map(|tool| tool.name.clone()).collect(),
-        units: settle::running(&moved),
-        settings: if all { settle::settings() } else { Vec::new() },
-        moved,
-        theme,
-        ..Record::default()
-    })?;
-    put_aside(&kept, &tools, teller);
-    if all {
-        teller.problems(&settle::clear_settings().into_iter().collect::<Vec<_>>());
-    }
-    let theme = themed.then_some(settle::DEFAULT);
-    teller.problems(&settle::tools(&kept.record.tools, theme));
-    log::info(format_args!("reset {}", kept.record.tools.join(", ")));
-    let words = match teller.failed {
+}
+
+fn reset_words(failed: bool) -> String {
+    match failed {
         false => t(
             "Back to the defaults. What was yours is kept for %d days: solanum-reset undo puts it back",
             &[&DAYS],
@@ -158,8 +140,51 @@ fn reset(names: &[&str], teller: &mut Teller) -> Done {
             "Not all of it is back to the defaults, as said above. What moved is kept for %d days: solanum-reset undo puts it back",
             &[&DAYS],
         ),
-    };
-    teller.say(Kind::Result, &words);
+    }
+}
+
+fn reset(names: &[&str], teller: &mut Teller) -> Done {
+    let tools = picked(names)?;
+    let all = names.is_empty();
+    let _held = aside::lock()?;
+    aside::tidy(None);
+    let moved = lists::apart(tools.iter().flat_map(Tool::yours).collect());
+    let mut problems = Vec::new();
+    let theme = recorded(
+        all || names.contains(&settle::THEMES),
+        settle::theme,
+        &mut problems,
+    );
+    let settings = recorded(all, settle::settings, &mut problems);
+    let plain = theme
+        .as_deref()
+        .is_none_or(|theme| theme == settle::DEFAULT);
+    if moved.is_empty() && !all && plain {
+        teller.problems(&problems);
+        teller.say(
+            Kind::Skip,
+            &t("Nothing of yours is there, so nothing changed", &[]),
+        );
+        return Ok(teller.code());
+    }
+    let (themed, cleared) = (theme.is_some(), settings.is_some());
+    let kept = Kept::start(Record {
+        tools: tools.iter().map(|tool| tool.name.clone()).collect(),
+        units: settle::running(&moved),
+        settings: settings.unwrap_or_default(),
+        moved,
+        theme: theme.unwrap_or_default(),
+        ..Record::default()
+    })?;
+    put_aside(&kept, &tools, teller);
+    teller.problems(&problems);
+    if cleared {
+        teller.problems(&settle::clear_settings().into_iter().collect::<Vec<_>>());
+    }
+    let theme = themed.then_some(settle::DEFAULT);
+    teller.problems(&settle::tools(&kept.record.tools, theme));
+    log::info(format_args!("reset {}", kept.record.tools.join(", ")));
+    teller.say(Kind::Result, &reset_words(teller.failed));
     Ok(teller.code())
 }
 
