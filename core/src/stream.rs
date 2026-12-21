@@ -25,6 +25,17 @@ struct Piece {
     data: Vec<u8>,
 }
 
+struct Group(Child);
+
+impl Drop for Group {
+    fn drop(&mut self) {
+        if matches!(self.0.try_wait(), Ok(None)) {
+            signal(&self.0, libc::SIGKILL);
+            let _ = self.0.wait();
+        }
+    }
+}
+
 #[derive(Default)]
 struct Lines {
     all: Vec<u8>,
@@ -142,7 +153,8 @@ pub fn run(
     limit: Duration,
     heard: &mut dyn FnMut(&str),
 ) -> io::Result<Output> {
-    let mut child = started(program, args, input)?;
+    let mut group = Group(started(program, args, input)?);
+    let child = &mut group.0;
     let (to, pieces) = mpsc::channel();
     if let Some(pipe) = child.stdout.take() {
         listen(pipe, false, to.clone())?;
@@ -156,7 +168,7 @@ pub fn run(
         true => errors.feed(&piece.data, heard),
         false => said.feed(&piece.data, heard),
     };
-    let (status, late) = follow(&mut child, &pieces, limit, &mut each)?;
+    let (status, late) = follow(child, &pieces, limit, &mut each)?;
     said.end(heard);
     errors.end(heard);
     Ok(Output {

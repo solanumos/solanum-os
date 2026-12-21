@@ -193,6 +193,11 @@ fn reason(command: &Command, output: &Output) -> String {
     }
 }
 
+fn broke() -> Done {
+    let words = "The installer itself failed at this step";
+    Err(Halt::Failed(t(words, &[])))
+}
+
 impl Install<'_> {
     fn whole(&mut self, plan: &Plan, places: &Places) -> u8 {
         facts::before(self.request, self.hands, &mut self.log);
@@ -233,13 +238,8 @@ impl Install<'_> {
         }
         let last = step.number == total;
         let work = AssertUnwindSafe(|| self.each(&step.work, last));
-        let broke = |_| {
-            Err(Halt::Failed(t(
-                "The installer itself failed at this step",
-                &[],
-            )))
-        };
-        match (catch_unwind(work).unwrap_or_else(broke), &step.without) {
+        let done = catch_unwind(work).unwrap_or_else(|_| broke());
+        match (done, &step.without) {
             (Ok(()), _) => {
                 self.say(Kind::Ok, &step.title, &[&number]);
                 Ok(())
@@ -267,7 +267,8 @@ impl Install<'_> {
 
     fn go_on(&mut self, work: &[Work]) {
         for one in work {
-            if let Err(Halt::Failed(why)) = self.one(one) {
+            let done = catch_unwind(AssertUnwindSafe(|| self.one(one)));
+            if let Err(Halt::Failed(why)) = done.unwrap_or_else(|_| broke()) {
                 self.told(Kind::Note, &why);
             }
         }
