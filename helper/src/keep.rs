@@ -5,6 +5,7 @@ use std::path::Path;
 
 use os_core::kernels::{self, BOOT, KEPT, MENU};
 use solanum_common::events::{self, Event, Kind};
+use solanum_common::lock;
 use solanum_common::log;
 use solanum_common::privilege::Call;
 use solanum_common::run::Limit;
@@ -187,6 +188,7 @@ fn apply(id: &str) -> Done {
 }
 
 pub fn run(call: &Call) -> Done {
+    let _held = lock::changing("solanum-os")?;
     let release = call.args.first().map(String::as_str).unwrap_or_default();
     if !kernels::releases(Path::new(BOOT))
         .iter()

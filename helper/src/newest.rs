@@ -4,6 +4,7 @@ use std::path::Path;
 
 use os_core::kernels::{self, BOOT, KEPT, Start};
 use solanum_common::events::{self, Event, Kind};
+use solanum_common::lock;
 use solanum_common::privilege::Call;
 use solanum_common::words::t;
 
@@ -21,6 +22,7 @@ fn newest_starts() -> Done {
 }
 
 pub fn run(_call: &Call) -> Done {
+    let _held = lock::changing("solanum-os")?;
     let before = keep::kept_now()?;
     let marks = keep::marked()?;
     if before.is_some() {
