@@ -8,6 +8,9 @@ use regex::Regex;
 use solanum_common::run::Limit;
 
 pub const BOOT: &str = "/boot";
+pub const RELEASE: &str = "[0-9][0-9A-Za-z.+_-]{0,63}";
+pub const MENU: &str = "/boot/grub/grub.cfg";
+pub const KEPT: &str = "/etc/default/grub.d/solanum-kernel.cfg";
 const SETTINGS: &str = "/etc/default/grub";
 const MORE_SETTINGS: &str = "/etc/default/grub.d";
 const ENVIRONMENT: &str = "/boot/grub/grubenv";
@@ -148,6 +151,10 @@ fn versions(packages: &[&String]) -> HashMap<String, String> {
     found
 }
 
+pub fn package(release: &str) -> Option<String> {
+    owners(Path::new(BOOT), &[release.to_string()]).remove(release)
+}
+
 pub fn installed(boot: &Path) -> Vec<Kernel> {
     let releases = releases(boot);
     let owners = owners(boot, &releases);
@@ -226,6 +233,45 @@ fn entry_release(entry: &str) -> Option<String> {
     let last = entry.rsplit('>').next().unwrap_or(entry);
     let found = pattern.captures(last)?;
     Some(found[1].to_string())
+}
+
+fn menu_line() -> Option<&'static Regex> {
+    static LINE: OnceLock<Option<Regex>> = OnceLock::new();
+    LINE.get_or_init(|| {
+        Regex::new(r"^\s*(menuentry|submenu) .*\$menuentry_id_option '([^']*)'").ok()
+    })
+    .as_ref()
+}
+
+pub fn entry(menu: &str, release: &str) -> Option<String> {
+    let pattern = menu_line()?;
+    let mut submenu = String::new();
+    for line in menu.lines() {
+        let Some(found) = pattern.captures(line) else {
+            continue;
+        };
+        let id = &found[2];
+        if &found[1] == "submenu" && id.starts_with("gnulinux-advanced-") {
+            submenu = id.to_string();
+        } else if &found[1] == "menuentry"
+            && id.contains("-advanced-")
+            && entry_release(id).as_deref() == Some(release)
+        {
+            return Some(match submenu.is_empty() {
+                true => id.to_string(),
+                false => format!("{submenu}>{id}"),
+            });
+        }
+    }
+    None
+}
+
+pub fn menu_default(menu: &str) -> Option<String> {
+    menu.lines()
+        .filter_map(|line| line.trim().strip_prefix("set default=\""))
+        .filter_map(|rest| rest.strip_suffix('"'))
+        .find(|value| !value.contains('$'))
+        .map(str::to_string)
 }
 
 pub fn start(entry: &str) -> Start {
