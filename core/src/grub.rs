@@ -15,6 +15,12 @@ use crate::runs::Runs;
 pub const UPDATE: &str = "update-grub";
 const SETTINGS: u32 = 0o644;
 const MENU: u32 = 0o600;
+const ENVIRONMENT: u32 = 0o644;
+const ONCE: &str = "next_entry";
+const NO_WRITES_ON: [&str; 2] = ["diskfilter", "lvm"];
+const NO_WRITES_IN: [&str; 8] = [
+    "btrfs", "cpiofs", "newc", "odc", "romfs", "squash4", "tarfs", "zfs",
+];
 
 pub struct Grub<'a> {
     pub places: &'a Places,
@@ -100,17 +106,33 @@ impl Grub<'_> {
         kernels::text(&self.places.grub_menu()).unwrap_or_default()
     }
 
-    pub fn update(&mut self) -> Result<(), String> {
+    fn ran(&mut self, program: &'static str, args: &[&str]) -> Result<String, String> {
         let command = Command {
-            program: UPDATE,
-            args: Vec::new(),
+            program,
+            args: args.iter().map(|arg| arg.to_string()).collect(),
             input: Input::Nothing,
         };
         let output = self.runs.run(&command, &[])?;
         match output.ok() {
-            true => Ok(()),
-            false => Err(t("%s failed: %s", &[&UPDATE, &said(&output)])),
+            true => Ok(output.text()),
+            false => Err(t("%s failed: %s", &[&program, &said(&output)])),
         }
+    }
+
+    pub fn update(&mut self) -> Result<(), String> {
+        self.ran(UPDATE, &[]).map(drop)
+    }
+
+    fn writable(&mut self) -> Result<bool, String> {
+        let folder = self.places.boot().join("grub");
+        let folder = folder.to_string_lossy();
+        let on = self.ran("grub-probe", &["--target=abstraction", &folder])?;
+        let within = self.ran("grub-probe", &["--target=fs", &folder])?;
+        let within = within.trim();
+        let apart = on
+            .split_whitespace()
+            .any(|each| NO_WRITES_ON.contains(&each));
+        Ok(!apart && !within.is_empty() && !NO_WRITES_IN.contains(&within))
     }
 
     pub fn entry(&mut self, release: &str) -> Result<String, String> {
@@ -202,5 +224,29 @@ impl Grub<'_> {
                 false => Err(t(other, &[])),
             }
         })
+    }
+
+    pub fn once(&mut self, release: &str) -> Result<(), String> {
+        if !self.writable()? {
+            let by_hand = "GRUB can't write to this /boot, so it would start %s every time, not once. Choose it yourself: restart, press Esc right after the computer's logo, open Advanced options and pick %s";
+            return Err(t(by_hand, &[&release, &release]));
+        }
+        let id = self.entry(release)?;
+        let place = self.places.grub_environment();
+        let before = held(&place)?;
+        let done = self.ran("grub-reboot", &[&id]).and_then(|_| {
+            match kernels::environment(self.places).get(ONCE) == Some(&id) {
+                true => Ok(()),
+                false => Err(t("%s didn't take the choice", &[&place.display()])),
+            }
+        });
+        let Err(why) = done else {
+            return Ok(());
+        };
+        let failed =
+            "%s. Putting %s back failed too: %s, so the next start may be another kernel's";
+        put(&place, before.as_deref(), ENVIRONMENT)
+            .map_err(|error| t(failed, &[&why, &place.display(), &error]))?;
+        Err(why)
     }
 }
