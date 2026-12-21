@@ -109,9 +109,6 @@ pub fn tpm_off(_call: &Call) -> Changed {
 }
 
 pub fn image(_call: &Call) -> Changed {
-    if !Places::default().dracut() {
-        return Err(t("The boot images here aren't made by dracut", &[]).into());
-    }
     let release = starting()?;
     with(|disk| disk.rebuilt(&release))
 }

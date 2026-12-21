@@ -48,7 +48,7 @@ impl From<Refusal> for Stop {
     }
 }
 
-fn failed(what: &str, why: &str) -> Stop {
+pub fn failed(what: &str, why: &str) -> Stop {
     let why = match why.is_empty() {
         true => t("it didn't say why", &[]),
         false => why.to_string(),
@@ -56,7 +56,7 @@ fn failed(what: &str, why: &str) -> Stop {
     Stop::Failed(t(what, &[&why]))
 }
 
-fn said(output: &Output) -> String {
+pub fn said(output: &Output) -> String {
     if output.timed_out {
         return t("it took too long", &[]);
     }
@@ -246,6 +246,8 @@ impl Disk<'_> {
     }
 
     fn fresh_password(&mut self, old: &str) -> Done<String> {
+        let rule = "It needs at least 12 characters, with a capital letter and a sign, in letters your keyboard has before the desktop starts";
+        self.talks.say(Kind::Note, &t(rule, &[]));
         for _ in 0..TRIES {
             let first = self.talks.secret(&t("The new disk password", &[]));
             let first = first.filter(|text| !text.is_empty()).ok_or(Stop::Left)?;

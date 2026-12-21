@@ -5,7 +5,7 @@ use solanum_common::events::Kind;
 use solanum_common::words::t;
 
 use crate::bootimage::{self, CRYPT, Image, Lock, Needs};
-use crate::disk::{Disk, Done, Stop};
+use crate::disk::{Disk, Done, Stop, failed, said};
 use crate::luks::{Header, Kind as Way};
 use crate::places::Places;
 use crate::root::{self, Root};
@@ -75,6 +75,10 @@ impl Disk<'_> {
     }
 
     pub fn image(&mut self, release: &str, tpm: bool) -> Done<()> {
+        if !self.places.dracut() {
+            let other = "The boot images here aren't made by dracut";
+            return Err(Stop::Failed(t(other, &[])));
+        }
         let words = t("Building the boot image for %s", &[&release]);
         self.talks.say(Kind::Busy, &words);
         let needs = needs(&self.places, &self.root, release, tpm)?;
@@ -107,6 +111,8 @@ impl Disk<'_> {
     }
 
     fn fresh_pin(&mut self) -> Done<String> {
+        let advice = "With Secure Boot off, the PIN alone keeps out whoever has this computer: use words rather than a short number";
+        self.talks.say(Kind::Note, &t(advice, &[]));
         for _ in 0..TRIES {
             let first = self.talks.secret(&t("A new PIN for the start", &[]));
             let first = first.filter(|text| !text.is_empty()).ok_or(Stop::Left)?;
@@ -130,11 +136,8 @@ impl Disk<'_> {
         let enrol = tpm::enrol(&self.device());
         let output = self.runs.enrol(&enrol, secret, pin)?;
         if !output.ok() {
-            let why = crate::luks::reason(&output.errors());
-            return Err(Stop::Failed(t(
-                "The TPM didn't take the disk's key: %s",
-                &[&why],
-            )));
+            let words = "The TPM didn't take a key to the disk: %s";
+            return Err(failed(words, &said(&output)));
         }
         let now = self.header()?;
         let added = now.added(before);
