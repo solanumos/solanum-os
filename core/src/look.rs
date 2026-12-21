@@ -1,0 +1,168 @@
+use std::collections::BTreeMap;
+use std::fs;
+use std::io;
+use std::os::unix::fs::MetadataExt;
+use std::path::Path;
+
+use serde::de::DeserializeOwned;
+use serde::{Deserialize, Serialize};
+use solanum_common::words::t;
+
+use crate::bootimage;
+use crate::kernels;
+use crate::luks::{self, Header};
+use crate::places::Places;
+use crate::root::{self, Absent, Root};
+use crate::runs::Runs;
+use crate::unlock;
+
+const KEYS: &str = "disk.json";
+const IMAGES: &str = "boot-images.json";
+const MOST: u64 = 1 << 20;
+
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Keys {
+    pub uuid: String,
+    pub passwords: usize,
+    pub recovery: usize,
+    pub tpm: usize,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Seen {
+    pub size: u64,
+    pub changed: i64,
+    pub lacks: String,
+    pub pin: bool,
+}
+
+pub type Images = BTreeMap<String, Seen>;
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Fit {
+    Starts { pin: bool },
+    Lacks(String),
+    Unseen,
+    Missing,
+}
+
+fn noted<T: DeserializeOwned>(places: &Places, name: &str) -> Option<T> {
+    let text = solanum_common::fs::read_text(&places.seen().join(name), MOST).ok()?;
+    serde_json::from_str(&text).ok()
+}
+
+fn note<T: Serialize>(places: &Places, name: &str, seen: &T) -> Result<(), String> {
+    let place = places.seen().join(name);
+    let failed = |error: io::Error| t("Can't write %s: %s", &[&place.display(), &error]);
+    let text = serde_json::to_string(seen).map_err(|error| failed(error.into()))?;
+    fs::create_dir_all(places.seen()).map_err(failed)?;
+    solanum_common::fs::install(&place, format!("{text}\n").as_bytes(), 0o644).map_err(failed)
+}
+
+fn forget(places: &Places, name: &str) {
+    let _ = fs::remove_file(places.seen().join(name));
+}
+
+pub fn keys(places: &Places, root: &Root) -> Option<Keys> {
+    noted::<Keys>(places, KEYS).filter(|keys| keys.uuid == root.uuid)
+}
+
+fn stamp(image: &Path) -> Option<(u64, i64)> {
+    let info = fs::metadata(image).ok().filter(fs::Metadata::is_file)?;
+    Some((info.size(), info.mtime()))
+}
+
+pub fn fit(places: &Places, release: &str) -> Fit {
+    let Some((size, changed)) = stamp(&bootimage::path(&places.boot(), release)) else {
+        return Fit::Missing;
+    };
+    let images: Images = noted(places, IMAGES).unwrap_or_default();
+    let seen = images
+        .get(release)
+        .filter(|seen| (seen.size, seen.changed) == (size, changed));
+    match seen {
+        None => Fit::Unseen,
+        Some(seen) if seen.lacks.is_empty() => Fit::Starts { pin: seen.pin },
+        Some(seen) => Fit::Lacks(seen.lacks.clone()),
+    }
+}
+
+fn header(runs: &mut dyn Runs, root: &Root) -> Result<Header, String> {
+    let output = runs.run(&luks::dump(&root.device), &[])?;
+    match output.ok() {
+        true => Header::read(&output.text()),
+        false => Err(luks::reason(&output.errors())),
+    }
+}
+
+fn look_at_keys(places: &Places, runs: &mut dyn Runs, root: &Root) -> Result<(), String> {
+    let header = header(runs, root)?;
+    let keys = Keys {
+        uuid: root.uuid.clone(),
+        passwords: header.passwords().len(),
+        recovery: header.recovery().len(),
+        tpm: header.tpm().len(),
+    };
+    note(places, KEYS, &keys)
+}
+
+fn judged(
+    places: &Places,
+    runs: &mut dyn Runs,
+    root: &Root,
+    release: &str,
+) -> Result<(String, bool), String> {
+    let image = unlock::read(runs, &bootimage::path(&places.boot(), release))?;
+    let lacks = |tpm: bool| match unlock::needs(places, root, release, tpm) {
+        Ok(needs) => match image.problems(&needs) {
+            problems if problems.is_empty() => String::new(),
+            problems => bootimage::lacks(release, &problems),
+        },
+        Err(why) => why,
+    };
+    Ok((lacks(false), lacks(true).is_empty()))
+}
+
+fn look_at_images(places: &Places, runs: &mut dyn Runs, root: &Root) -> Result<(), String> {
+    let before: Images = noted(places, IMAGES).unwrap_or_default();
+    let mut images = Images::new();
+    for release in kernels::releases(&places.boot()) {
+        let Some((size, changed)) = stamp(&bootimage::path(&places.boot(), &release)) else {
+            continue;
+        };
+        let known = |seen: &&Seen| (seen.size, seen.changed) == (size, changed);
+        let seen = match before.get(&release).filter(known) {
+            Some(seen) => seen.clone(),
+            None => {
+                let (lacks, pin) = judged(places, runs, root, &release)?;
+                Seen {
+                    size,
+                    changed,
+                    lacks,
+                    pin,
+                }
+            }
+        };
+        images.insert(release, seen);
+    }
+    note(places, IMAGES, &images)
+}
+
+pub fn look(places: &Places, runs: &mut dyn Runs) -> Result<(), String> {
+    let root = match root::find(places) {
+        Ok(root) => root,
+        Err(Absent::Unknown(what)) => return Err(Absent::Unknown(what).to_string()),
+        Err(_) => {
+            forget(places, KEYS);
+            forget(places, IMAGES);
+            return Ok(());
+        }
+    };
+    let keys = look_at_keys(places, runs, &root);
+    if places.dracut() {
+        look_at_images(places, runs, &root)?;
+    } else {
+        forget(places, IMAGES);
+    }
+    keys
+}

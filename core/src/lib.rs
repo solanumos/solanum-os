@@ -4,6 +4,7 @@ pub mod disk;
 pub mod drivers;
 pub mod kernels;
 pub mod keyboards;
+pub mod look;
 pub mod luks;
 pub mod places;
 pub mod recovery;

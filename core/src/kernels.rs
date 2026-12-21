@@ -372,6 +372,11 @@ impl Kernels {
         }
     }
 
+    pub fn starting(&self) -> Option<String> {
+        let chosen = self.named(&self.starts).filter(|release| self.has(release));
+        chosen.or_else(|| self.newest().map(str::to_string))
+    }
+
     pub fn has(&self, release: &str) -> bool {
         self.kernels.iter().any(|kernel| kernel.release == release)
     }

@@ -83,6 +83,15 @@ impl Disk<'_> {
         made
     }
 
+    pub fn rebuilt(&mut self, release: &str) -> Done<()> {
+        let tpm = tpm::unlocks(&self.crypttab()?, &self.root.mapper);
+        self.runs.begin()?;
+        self.image(release, tpm)?;
+        let done = "The boot image for %s is built again, and holds what the start needs";
+        self.talks.say(Kind::Ok, &t(done, &[&release]));
+        Ok(())
+    }
+
     fn crypttab(&self) -> Done<String> {
         let place = self.places.crypttab();
         let text = fs::read_to_string(&place)
