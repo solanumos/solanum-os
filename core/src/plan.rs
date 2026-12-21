@@ -66,6 +66,10 @@ pub enum Work {
         path: String,
         line: String,
     },
+    Remove {
+        folder: String,
+        start: String,
+    },
     SameDisk(Same),
     Unused {
         path: String,
@@ -128,6 +132,13 @@ fn link(path: &str, to: &str) -> Work {
     Work::Link {
         path: inside(path),
         to: to.to_string(),
+    }
+}
+
+fn remove(folder: &str, start: &str) -> Work {
+    Work::Remove {
+        folder: inside(folder),
+        start: start.to_string(),
     }
 }
 
@@ -249,12 +260,14 @@ fn tables(ids: &Ids) -> Step {
 
 fn identity(machine: &Machine) -> Step {
     let mut work = run(commands::enter());
+    work.push(remove("/var/lib/dbus", "machine-id"));
     work.push(Work::Write {
         path: inside("/etc/machine-id"),
         mode: 0o444,
         text: String::new(),
     });
     work.push(Work::Run(commands::new_machine_id()));
+    work.push(remove("/etc/ssh", "ssh_host_"));
     if machine.ssh {
         work.push(Work::Run(commands::new_host_keys()));
     }

@@ -338,7 +338,11 @@ pub fn make_account(user: &str, name: &str, groups: &[String]) -> Vec<Command> {
     args.push(user);
     let mut password = inside("chpasswd", &[]);
     password.input = Some(Secret::Login);
-    vec![inside("useradd", &args), password]
+    vec![
+        inside("useradd", &args),
+        password,
+        inside("usermod", &["--lock", "root"]),
+    ]
 }
 
 pub fn make_languages() -> Command {
