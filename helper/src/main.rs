@@ -9,12 +9,14 @@ use std::time::Duration;
 
 use os_core::kernels::RELEASE;
 use os_core::options::WORD;
+use os_core::paint::PAIR;
 use solanum_common::privilege::Helper;
 use solanum_common::words::{self, t};
 
 const MENU: &str = "hidden|shown|same";
 const SECONDS: &str = "[1-9]|[12][0-9]|30";
 const MOST: usize = 20;
+const COLOURS: usize = 4;
 const ASKS: Duration = Duration::from_secs(30 * 60);
 
 fn main() -> ExitCode {
@@ -55,6 +57,15 @@ fn main() -> ExitCode {
         .describe(
             &t("Turn the splash on or off", &[]),
             &t("Turning the splash on or off needs an administrator", &[]),
+        )
+        .verb("boot-theme", PAIR, boot::theme)
+        .takes(0..=COLOURS)
+        .describe(
+            &t("Change the colours of the boot menu and the splash", &[]),
+            &t(
+                "Changing the colours of the boot menu and the splash needs an administrator",
+                &[],
+            ),
         )
         .verb("boot-options-add", WORD, boot::add)
         .takes(1..=MOST)

@@ -1,11 +1,12 @@
 use std::error::Error;
 
+use os_core::paint::{Colours, Paint};
 use os_core::places::Places;
 use os_core::runs::Here;
 use os_core::startup::Boot;
 use solanum_common::privilege::Call;
 
-use crate::disk::Person;
+use crate::disk::{self, Person};
 
 type Changed = Result<(), Box<dyn Error>>;
 
@@ -32,6 +33,22 @@ pub fn menu(call: &Call) -> Changed {
 pub fn splash(call: &Call) -> Changed {
     let on = call.args.first().is_some_and(|arg| arg == "on");
     with(|boot| boot.splash(on))
+}
+
+pub fn theme(call: &Call) -> Changed {
+    let colours = match call.args.is_empty() {
+        true => None,
+        false => Some(Colours::read(&call.args)?),
+    };
+    let (places, mut here, mut person) = (Places::default(), Here::default(), Person);
+    let release = disk::starting(&places)?;
+    let mut paint = Paint {
+        places: &places,
+        runs: &mut here,
+        talks: &mut person,
+    };
+    paint.change(colours, &release)?;
+    Ok(())
 }
 
 pub fn add(call: &Call) -> Changed {

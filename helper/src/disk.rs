@@ -37,7 +37,7 @@ impl Talks for Person {
     }
 }
 
-fn starting(places: &Places) -> Result<String, String> {
+pub fn starting(places: &Places) -> Result<String, String> {
     kernels::read(places)?
         .starting()
         .ok_or_else(|| t("There's no kernel in /boot", &[]))
