@@ -1,3 +1,4 @@
+mod boot;
 mod disk;
 mod keep;
 mod newest;
@@ -7,9 +8,13 @@ use std::process::ExitCode;
 use std::time::Duration;
 
 use os_core::kernels::RELEASE;
+use os_core::options::WORD;
 use solanum_common::privilege::Helper;
 use solanum_common::words::{self, t};
 
+const MENU: &str = "hidden|shown|same";
+const SECONDS: &str = "[1-9]|[12][0-9]|30";
+const MOST: usize = 20;
 const ASKS: Duration = Duration::from_secs(30 * 60);
 
 fn main() -> ExitCode {
@@ -38,6 +43,30 @@ fn main() -> ExitCode {
                 "Choosing the kernel for the next start needs an administrator",
                 &[],
             ),
+        )
+        .verb("boot-menu", MENU, boot::menu)
+        .then(SECONDS)
+        .takes(1..=2)
+        .describe(
+            &t("Show or hide GRUB's menu", &[]),
+            &t("Changing GRUB's menu needs an administrator", &[]),
+        )
+        .verb("boot-splash", "on|off", boot::splash)
+        .describe(
+            &t("Turn the splash on or off", &[]),
+            &t("Turning the splash on or off needs an administrator", &[]),
+        )
+        .verb("boot-options-add", WORD, boot::add)
+        .takes(1..=MOST)
+        .describe(
+            &t("Add kernel options", &[]),
+            &t("Adding kernel options needs an administrator", &[]),
+        )
+        .verb("boot-options-remove", WORD, boot::remove)
+        .takes(1..=MOST)
+        .describe(
+            &t("Remove kernel options", &[]),
+            &t("Removing kernel options needs an administrator", &[]),
         )
         .verb("disk-password", "", disk::password)
         .within(ASKS)

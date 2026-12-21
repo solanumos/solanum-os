@@ -1,0 +1,43 @@
+use std::error::Error;
+
+use os_core::places::Places;
+use os_core::runs::Here;
+use os_core::startup::Boot;
+use solanum_common::privilege::Call;
+
+use crate::disk::Person;
+
+type Changed = Result<(), Box<dyn Error>>;
+
+fn with(change: impl FnOnce(&mut Boot) -> Result<(), String>) -> Changed {
+    let (places, mut here, mut person) = (Places::default(), Here::default(), Person);
+    change(&mut Boot {
+        places: &places,
+        runs: &mut here,
+        talks: &mut person,
+    })?;
+    Ok(())
+}
+
+pub fn menu(call: &Call) -> Changed {
+    let shown = match call.args.first().map(String::as_str) {
+        Some("shown") => Some(true),
+        Some("hidden") => Some(false),
+        _ => None,
+    };
+    let seconds = call.args.get(1).map(|text| text.parse()).transpose()?;
+    with(|boot| boot.menu(shown, seconds))
+}
+
+pub fn splash(call: &Call) -> Changed {
+    let on = call.args.first().is_some_and(|arg| arg == "on");
+    with(|boot| boot.splash(on))
+}
+
+pub fn add(call: &Call) -> Changed {
+    with(|boot| boot.add(&call.args))
+}
+
+pub fn remove(call: &Call) -> Changed {
+    with(|boot| boot.remove(&call.args))
+}

@@ -14,7 +14,7 @@ use solanum_common::words::t;
 
 type Changed = Result<(), Box<dyn Error>>;
 
-struct Person;
+pub struct Person;
 
 fn ask(kind: Kind, question: &str) -> Option<String> {
     match events::ask(&Event::new(kind, question)) {
