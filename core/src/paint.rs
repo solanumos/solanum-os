@@ -218,6 +218,13 @@ fn plymouth(places: &Places) -> String {
     text.lines().find_map(theme).unwrap_or_default()
 }
 
+pub fn pieces(places: &Places) -> &'static [&'static str] {
+    match plymouth(places) == OURS {
+        true => &PIECES,
+        false => &[],
+    }
+}
+
 fn older(places: &Places, release: &str) -> bool {
     let changed = |file: &Path| file.metadata().and_then(|info| info.modified()).ok();
     let image = changed(&bootimage::path(&places.boot(), release));
@@ -239,7 +246,7 @@ impl Paint<'_> {
         let words = t("Building the boot image for %s", &[&release]);
         self.talks.say(Kind::Busy, &words);
         let needs = images::needs(self.places, release)?;
-        images::build(self.places, self.runs, &needs, &PIECES)
+        images::build(self.places, self.runs, &needs)
     }
 
     fn painted(&mut self, fresh: &[Fresh], ours: bool) -> Result<(Before, bool), String> {

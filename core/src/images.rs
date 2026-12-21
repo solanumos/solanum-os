@@ -8,7 +8,7 @@ use crate::disk::ran;
 use crate::places::Places;
 use crate::root;
 use crate::runs::Runs;
-use crate::{tpm, unlock};
+use crate::{paint, tpm, unlock};
 
 pub fn read(runs: &mut dyn Runs, image: &Path) -> Result<Image, String> {
     let listed = runs.run(&bootimage::list(image), &[])?;
@@ -27,18 +27,13 @@ fn renamed(fresh: &Path, image: &Path) -> Result<(), String> {
     Ok(())
 }
 
-fn made(
-    places: &Places,
-    runs: &mut dyn Runs,
-    needs: &Needs,
-    pieces: &[&'static str],
-) -> Result<(), String> {
+fn made(places: &Places, runs: &mut dyn Runs, needs: &Needs) -> Result<(), String> {
     let build = bootimage::rebuild(&places.boot(), &needs.release);
     ran(runs, &build.make, &[])?;
     let image = read(runs, &build.fresh)?;
     let mut problems = image.problems(needs);
     if problems.is_empty() {
-        problems = image.without(pieces);
+        problems = image.without(paint::pieces(places));
     }
     match problems.is_empty() {
         true => renamed(&build.fresh, &build.image),
@@ -52,19 +47,14 @@ fn sweep(places: &Places) {
     }
 }
 
-pub fn build(
-    places: &Places,
-    runs: &mut dyn Runs,
-    needs: &Needs,
-    pieces: &[&'static str],
-) -> Result<(), String> {
+pub fn build(places: &Places, runs: &mut dyn Runs, needs: &Needs) -> Result<(), String> {
     if !places.dracut() {
         let other = "The boot images here aren't made by dracut";
         return Err(t(other, &[]));
     }
     runs.without_apt()?;
     sweep(places);
-    let made = made(places, runs, needs, pieces);
+    let made = made(places, runs, needs);
     sweep(places);
     made
 }
