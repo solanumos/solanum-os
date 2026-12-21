@@ -436,6 +436,7 @@ impl Disks {
 
     fn keeps_files(&self, disk: &Device, target: &str) -> bool {
         disk.external()
+            && !disk.id().is_empty()
             && !disk.read_only
             && disk.path != target
             && !self.holds_medium(disk)
