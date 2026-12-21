@@ -305,6 +305,20 @@ impl Paint<'_> {
     }
 }
 
+pub fn line(places: &Places, theme: &Theme) -> Option<String> {
+    if missing(places).is_some() {
+        return None;
+    }
+    let words = match chosen(places).map(|colours| colours == Colours::of(theme)) {
+        None => "The boot menu and the splash have Solanum's own colours",
+        Some(true) => "The boot menu and the splash have your theme's colours",
+        Some(false) => {
+            "The boot menu and the splash have the colours of a theme you had before: solanum-boot theme on takes those of the one you have now"
+        }
+    };
+    Some(t(words, &[]))
+}
+
 pub fn json(places: &Places, theme: &Theme) -> Value {
     let chosen = chosen(places);
     let same = chosen.is_some_and(|colours| colours == Colours::of(theme));

@@ -1,10 +1,13 @@
 use std::env;
 use std::process::ExitCode;
 
+use os_core::grub;
 use os_core::modules;
+use os_core::paint::{self, Colours};
 use os_core::places::Places;
 use os_core::startup::{LONGEST, State};
 use os_core::tool::{self, Asked};
+use solanum_common::theme::Theme;
 use solanum_common::words::{self, t};
 
 const SECONDS: &str = "--seconds";
@@ -14,7 +17,7 @@ fn usage() -> ExitCode {
     eprintln!(
         "{}",
         t(
-            "usage: solanum-boot [status [--json] | menu [hidden|shown] [--seconds N] [--events] | splash on|off [--events] | options [list [--json] | add WORD... [--events] | remove WORD... [--events]]]",
+            "usage: solanum-boot [status [--json] | menu [hidden|shown] [--seconds N] [--events] | splash on|off [--events] | theme on|off [--events] | options [list [--json] | add WORD... [--events] | remove WORD... [--events]]]",
             &[]
         )
     );
@@ -55,10 +58,19 @@ fn list(state: &State) {
 }
 
 fn show(json: bool, all: bool) -> Result<ExitCode, String> {
-    let state = State::read(&Places::default())?;
+    let places = Places::default();
+    let state = State::read(&places)?;
     match (json, all) {
-        (true, _) => println!("{}", state.json()),
-        (false, true) => state.lines().iter().for_each(|line| println!("{line}")),
+        (true, _) => {
+            let mut shown = state.json();
+            shown["theme"] = paint::json(&places, &Theme::current());
+            println!("{shown}");
+        }
+        (false, true) => {
+            let look = paint::line(&places, &Theme::current());
+            let lines = state.lines().into_iter().chain(look);
+            lines.for_each(|line| println!("{line}"));
+        }
         (false, false) => list(&state),
     }
     Ok(ExitCode::SUCCESS)
@@ -67,6 +79,19 @@ fn show(json: bool, all: bool) -> Result<ExitCode, String> {
 fn change(verb: &str, args: &[&str], events: bool) -> Result<ExitCode, String> {
     State::read(&Places::default())?.yours()?;
     tool::run(verb, args, events, tool::silent)
+}
+
+fn theme(on: bool, events: bool) -> Result<ExitCode, String> {
+    let places = Places::default();
+    if let Some(why) = paint::missing(&places).or_else(|| grub::missing(&places)) {
+        return Err(why);
+    }
+    let pairs = match on {
+        true => Colours::of(&Theme::current()).pairs(),
+        false => Vec::new(),
+    };
+    let pairs: Vec<&str> = pairs.iter().map(String::as_str).collect();
+    tool::run("boot-theme", &pairs, events, tool::silent)
 }
 
 fn add(words: &[&str], events: bool) -> Result<ExitCode, String> {
@@ -124,6 +149,7 @@ fn main() -> ExitCode {
             change("boot-menu", &given(shown, seconds.as_deref()), events)
         }
         ["splash", on @ ("on" | "off")] => change("boot-splash", &[on], events),
+        ["theme", on @ ("on" | "off")] => theme(*on == "on", events),
         ["options", "add", rest @ ..] if !split(rest).is_empty() => add(&split(rest), events),
         ["options", "remove", rest @ ..] if !split(rest).is_empty() => remove(&split(rest), events),
         _ => return usage(),
