@@ -34,6 +34,8 @@ const TPM: [&str; 5] = [
     "libtss2-tcti-device.so.0",
 ];
 
+pub type Look = fn(&Path) -> Command;
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Lock {
     pub mapper: String,

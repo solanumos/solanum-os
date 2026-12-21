@@ -339,7 +339,7 @@ fn graphics(wishes: &Wishes, machine: &Machine) -> Step {
 fn boot_image(wishes: &Wishes, ids: &Ids, machine: &Machine) -> Step {
     let rebuild = &bootimage::rebuild(Path::new(BOOT), &machine.release);
     let work = vec![
-        Work::Run(commands::build_boot_image(rebuild)),
+        Work::Run(commands::within(&rebuild.make)),
         Work::BootImage {
             release: machine.release.clone(),
             mapper: MAPPER.to_string(),

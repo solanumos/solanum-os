@@ -1,4 +1,5 @@
 use std::collections::HashSet;
+use std::fmt;
 use std::path::Path;
 
 use serde::Serialize;
@@ -36,6 +37,9 @@ const DRIVER_STAYS: &str = "Parts of NVIDIA's driver couldn't be taken out again
 const STILL_USED: &str = "Something still uses the new system, so it closes once that ends";
 const STAYS_OPEN: &str = "The encrypted disk stays open until the restart";
 pub const NAME_STAYS: &str = "The new partition keeps the name solanum-unfinished, so the installer would take this for an install that stopped partway";
+const SHOWN: &str = "NAME,SIZE,TYPE,FSTYPE,LABEL,PARTLABEL,MOUNTPOINTS,MODEL,TRAN,RM,RO";
+const JOURNAL_LINES: &str = "--lines=50000";
+const ERASES: &str = "wipefs";
 const LEFT_OUT: &str = "?and(?installed,?name(nvidia),?not(?name(^firmware-nvidia-graphics$)))";
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
@@ -59,6 +63,7 @@ pub struct Command {
     pub args: Vec<String>,
     pub input: Option<Secret>,
     pub shows_key: bool,
+    pub counts: bool,
     pub may_fail: Option<String>,
     pub fine_once_gone: Option<Gone>,
     pub otherwise: Option<Box<Fallback>>,
@@ -130,6 +135,10 @@ impl Command {
         }
     }
 
+    pub fn erases(&self) -> bool {
+        self.program == ERASES
+    }
+
     fn may_fail(mut self, words: &str) -> Command {
         self.may_fail = Some(t(words, &[]));
         self
@@ -144,6 +153,24 @@ impl Command {
         let words = t(words, &[]);
         self.otherwise = Some(Box::new(Fallback { words, run }));
         self
+    }
+}
+
+fn quoted(arg: &str) -> String {
+    let plain = |letter: char| letter.is_ascii_alphanumeric() || "/-_.,:=+@~".contains(letter);
+    match !arg.is_empty() && arg.chars().all(plain) {
+        true => arg.to_string(),
+        false => format!("'{}'", arg.replace('\'', "'\\''")),
+    }
+}
+
+impl fmt::Display for Command {
+    fn fmt(&self, formatter: &mut fmt::Formatter) -> fmt::Result {
+        formatter.write_str(&self.program)?;
+        for arg in &self.args {
+            write!(formatter, " {}", quoted(arg))?;
+        }
+        Ok(())
     }
 }
 
@@ -208,7 +235,7 @@ pub fn wipe(disk: &Device) -> Command {
         .filter(|each| !each.extended());
     args.extend(old.map(|each| each.path.as_str()));
     args.push(&disk.path);
-    command("wipefs", &args)
+    command(ERASES, &args)
 }
 
 pub fn divide(disk: &Device, ids: &Ids) -> Vec<Command> {
@@ -315,10 +342,10 @@ pub fn mount_system(ids: &Ids) -> Vec<Command> {
 }
 
 pub fn copy() -> Command {
-    command(
-        "unsquashfs",
-        &["-force", "-quiet", "-percentage", "-dest", TARGET, IMAGE],
-    )
+    let args = ["-force", "-quiet", "-percentage", "-dest", TARGET, IMAGE];
+    let mut copy = command("unsquashfs", &args);
+    copy.counts = true;
+    copy
 }
 
 fn bind(from: &str, to: &str) -> Command {
@@ -415,9 +442,9 @@ pub fn take_driver_out() -> Vec<Command> {
     ]
 }
 
-pub fn build_boot_image(rebuild: &Rebuild) -> Command {
-    let args: Vec<&str> = rebuild.make.args.iter().map(String::as_str).collect();
-    inside(rebuild.make.program, &args)
+pub fn within(command: &luks::Command) -> Command {
+    let args: Vec<&str> = command.args.iter().map(String::as_str).collect();
+    inside(command.program, &args)
 }
 
 pub fn put_boot_image(rebuild: &Rebuild) -> Command {
@@ -481,6 +508,23 @@ pub fn unmount_system() -> Command {
 
 pub fn close_disk() -> Command {
     close(MAPPER).may_fail(STAYS_OPEN)
+}
+
+pub fn disks_now() -> Command {
+    command("lsblk", &["--output", SHOWN])
+}
+
+pub fn cards_now() -> Command {
+    command("lspci", &["-nn"])
+}
+
+pub fn journal(kernel: bool) -> Command {
+    let mut args = vec!["--boot", "--no-pager", "--no-hostname", JOURNAL_LINES];
+    args.push(match kernel {
+        true => "--dmesg",
+        false => "--output=short-iso",
+    });
+    command("journalctl", &args)
 }
 
 pub fn finish(disk: &Device) -> Command {
