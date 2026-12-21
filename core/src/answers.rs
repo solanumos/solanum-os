@@ -6,6 +6,7 @@ use regex::Regex;
 use serde::Deserialize;
 use solanum_common::words::t;
 
+use crate::choices::{self, LANGUAGES};
 use crate::keyboards;
 
 const LONGEST_USER: usize = 32;
@@ -13,7 +14,6 @@ const LONGEST_HOST: usize = 63;
 const STRONG: usize = 12;
 const ACCOUNTS: [&str; 2] = ["/etc/passwd", "/etc/group"];
 const ZONES: &str = "/usr/share/zoneinfo";
-const LANGUAGES: &str = "/usr/share/i18n/SUPPORTED";
 const TAKEN: [&str; 22] = [
     "root",
     "daemon",
@@ -288,8 +288,7 @@ pub fn locale_fault(locale: &str) -> Option<Fault> {
         return fault(Field::Locale, &t(shape, &[]));
     }
     let list = fs::read_to_string(LANGUAGES).ok()?;
-    let line = format!("{locale} UTF-8");
-    if list.lines().any(|known| known.trim() == line) {
+    if choices::locales(&list).contains(locale) {
         return None;
     }
     fault(Field::Locale, &t("There's no language %s", &[&locale]))
