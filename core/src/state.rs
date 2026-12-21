@@ -33,7 +33,7 @@ pub fn read(places: &Places) -> State {
 
 fn unseen() -> String {
     t(
-        "Its keys haven't been looked at yet. Checking the recovery key looks",
+        "Its keys haven't been looked at yet: solanum-disk key check looks at them",
         &[],
     )
 }
