@@ -30,5 +30,6 @@ pub mod rows;
 pub mod sticks;
 pub mod stream;
 pub mod table;
+pub mod talk;
 pub mod texts;
 pub mod turn;
