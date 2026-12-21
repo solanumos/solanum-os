@@ -30,3 +30,98 @@ whole = true
 run = ["solanum-kernel", "newest", "--events"]
 events = true
 needs = ["/etc/default/grub.d/solanum-kernel.cfg"]
+
+[[row]]
+name = "privacy.disk-password"
+page = "privacy"
+section = "Disk encryption"
+after = "heading"
+label = "Disk password"
+help = "Opens the encrypted disk when the computer starts. The recovery key and the PIN stay as they are"
+keywords = ["encryption", "luks", "passphrase", "disk", "start", "unlock"]
+kind = "button"
+whose = "computer"
+press = "Change"
+run = ["solanum-disk", "password", "--events"]
+events = true
+needs = ["/var/lib/solanum/os/disk.json"]
+
+[[row]]
+name = "privacy.recovery-key"
+page = "privacy"
+section = "Disk encryption"
+after = "privacy.disk-password"
+label = "Recovery key"
+help = "Opens the disk when the password is forgotten, or when the TPM refuses. Turning it on shows the key once: keep it on paper or on your phone"
+keywords = ["encryption", "luks", "recovery", "forgotten password", "backup key", "disk"]
+kind = "toggle"
+whose = "computer"
+get = ["solanum-disk", "status", "--json"]
+field = "recovery_key.on"
+why = "recovery_key.why"
+events = true
+needs = ["/var/lib/solanum/os/disk.json"]
+
+[[row.choice]]
+value = "yes"
+run = ["solanum-disk", "key", "make", "--events"]
+
+[[row.choice]]
+value = "no"
+run = ["solanum-disk", "key", "remove", "--events"]
+
+[[row]]
+name = "privacy.recovery-check"
+page = "privacy"
+section = "Disk encryption"
+after = "privacy.recovery-key"
+label = "Check the recovery key"
+help = "Type the key you kept, and see whether it opens the disk"
+keywords = ["encryption", "recovery", "test", "disk"]
+kind = "button"
+whose = "computer"
+press = "Check"
+run = ["solanum-disk", "key", "check", "--events"]
+events = true
+when = ["privacy.recovery-key=yes"]
+needs = ["/var/lib/solanum/os/disk.json"]
+
+[[row]]
+name = "privacy.recovery-new"
+page = "privacy"
+section = "Disk encryption"
+after = "privacy.recovery-check"
+label = "Make a new recovery key"
+help = "The one you have works until you've typed back the new one"
+keywords = ["encryption", "recovery", "lost key", "replace", "disk"]
+kind = "button"
+whose = "computer"
+press = "Make"
+run = ["solanum-disk", "key", "make", "--events"]
+events = true
+when = ["privacy.recovery-key=yes"]
+needs = ["/var/lib/solanum/os/disk.json"]
+
+[[row]]
+name = "privacy.tpm"
+page = "privacy"
+section = "Disk encryption"
+after = "privacy.recovery-new"
+label = "Unlock with the TPM and a PIN"
+help = "The start asks for a PIN instead of the disk password, which still works. With Secure Boot off, the PIN alone keeps out whoever has the computer"
+keywords = ["encryption", "tpm", "pin", "chip", "disk", "start", "unlock"]
+kind = "toggle"
+whose = "computer"
+get = ["solanum-disk", "status", "--json"]
+field = "tpm.on"
+why = "tpm.why"
+events = true
+needs = ["/var/lib/solanum/os/disk.json"]
+
+[[row.choice]]
+value = "yes"
+run = ["solanum-disk", "tpm", "on", "--events"]
+
+[[row.choice]]
+value = "no"
+run = ["solanum-disk", "tpm", "off", "--events"]
