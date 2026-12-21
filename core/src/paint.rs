@@ -185,19 +185,22 @@ fn fonts(places: &Places, runs: &mut dyn Runs, again: bool) -> Result<(), String
     Ok(())
 }
 
-pub fn afresh(places: &Places, runs: &mut dyn Runs) -> Result<(), String> {
-    let colours = chosen(places).unwrap_or_default();
-    let (mut splash, mut menu) = (splash(places, &colours)?, menu(places, &colours)?);
-    splash.retain(differs);
-    menu.retain(differs);
-    for (file, data) in splash.iter().chain(&menu) {
+fn put(files: &[Fresh]) -> Result<(), String> {
+    for (file, data) in files.iter().filter(|fresh| differs(fresh)) {
         let folder = file.parent().unwrap_or(file);
         let data = data.as_deref().unwrap_or_default();
         fs::create_dir_all(folder)
             .and_then(|()| solanum_common::fs::install(file, data, 0o644))
             .map_err(|error| t("Can't write %s: %s", &[&file.display(), &error]))?;
     }
-    fonts(places, runs, true)
+    Ok(())
+}
+
+pub fn afresh(places: &Places, runs: &mut dyn Runs) -> Result<(), String> {
+    let colours = chosen(places).unwrap_or_default();
+    put(&splash(places, &colours)?)?;
+    fonts(places, runs, true)?;
+    put(&menu(places, &colours)?)
 }
 
 fn plymouth(places: &Places) -> String {
