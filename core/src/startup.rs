@@ -230,11 +230,11 @@ impl State {
         self.plymouth && options::splash(&self.now.words)
     }
 
-    fn others(&self) -> Vec<&String> {
+    pub fn others(&self) -> Vec<String> {
         let ours = |word: &&String| !self.choices.options.contains(word);
         let known = |word: &str| [SPLASH, NO_SPLASH].contains(&word);
         let words = self.now.words.iter().filter(ours);
-        words.filter(|word| !known(word)).collect()
+        words.filter(|word| !known(word)).cloned().collect()
     }
 
     pub fn lines(&self) -> Vec<String> {
@@ -244,21 +244,17 @@ impl State {
             (false, true) => t("The splash is off: the start shows its messages", &[]),
             (false, false) => t("The splash is off: it needs the package plymouth", &[]),
         });
-        let joined = |words: Vec<&String>| {
-            let words: Vec<&str> = words.into_iter().map(String::as_str).collect();
-            words.join(" ")
-        };
         lines.push(match self.choices.options.is_empty() {
             true => t("You added no kernel options", &[]),
             false => {
-                let yours = joined(self.choices.options.iter().collect());
+                let yours = self.choices.options.join(" ");
                 t("Your kernel options: %s", &[&yours])
             }
         });
         let others = self.others();
         if !others.is_empty() {
             let words = "Also there, from GRUB's other settings: %s";
-            lines.push(t(words, &[&joined(others)]));
+            lines.push(t(words, &[&others.join(" ")]));
         }
         if self.waits {
             let words =

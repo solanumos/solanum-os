@@ -180,6 +180,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "solanum-boot"
+version = "0.1.0"
+dependencies = [
+ "os-core",
+ "serde_json",
+ "solanum-common",
+]
+
+[[package]]
 name = "solanum-common"
 version = "0.4.3"
 dependencies = [
