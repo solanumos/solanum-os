@@ -2,6 +2,7 @@ use crate::keyboards::MOST;
 
 const SWITCH: &str = "grp:alt_shift_toggle";
 const ENGLISH: &str = "us";
+const LAYOUT: &str = "XKBLAYOUT";
 const OTHER_LETTERS: [&str; 38] = [
     "af", "am", "ara", "bd", "bg", "brai", "bt", "by", "eg", "et", "ge", "gn", "gr", "il", "in",
     "iq", "ir", "kg", "kh", "kz", "la", "lk", "ma", "mk", "mm", "mn", "mv", "my", "np", "pk", "rs",
@@ -27,13 +28,24 @@ pub fn keyboard(id: &str) -> String {
     };
     let lines = [
         ("XKBMODEL", "pc105"),
-        ("XKBLAYOUT", &layouts.join(",")),
+        (LAYOUT, &layouts.join(",")),
         ("XKBVARIANT", &variants),
         ("XKBOPTIONS", options),
         ("BACKSPACE", "guess"),
     ];
     let line = |(key, value): (&str, &str)| format!("{key}=\"{value}\"\n");
     lines.into_iter().map(line).collect()
+}
+
+pub fn value<'a>(text: &'a str, key: &str) -> &'a str {
+    let given = |line: &'a str| line.strip_prefix(key)?.strip_prefix('=');
+    let found = text.lines().rev().find_map(given).unwrap_or_default();
+    found.trim().trim_matches('"')
+}
+
+pub fn layouts(keyboard: &str) -> Vec<&str> {
+    let all = value(keyboard, LAYOUT).split(',');
+    all.filter(|layout| !layout.is_empty()).collect()
 }
 
 pub fn hosts(host: &str) -> String {

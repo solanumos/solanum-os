@@ -7,11 +7,12 @@ use solanum_common::run::Output;
 use solanum_common::words::t;
 
 use crate::answers::Wishes;
-use crate::bootimage::{self, Image, Lock, Needs};
+use crate::bootimage::{self, Image, Lock, Needs, Problem};
 use crate::commands::{self, Command, Gone, NAME_STAYS, TARGET};
 use crate::disks::{Device, Refusal};
 use crate::facts;
 use crate::hands::{Face, Hands};
+use crate::keymap::{self, Keymap};
 use crate::layout::MAPPER;
 use crate::log::{FOLDER, Log, PACKED};
 use crate::plan::{Plan, Same, Step, Work};
@@ -44,6 +45,7 @@ type Done = Result<(), Halt>;
 struct Ready {
     plan: Plan,
     picked: Device,
+    keymap: Keymap,
 }
 
 struct Install<'a> {
@@ -52,6 +54,7 @@ struct Install<'a> {
     face: &'a mut dyn Face,
     log: Log,
     picked: Device,
+    keymap: Keymap,
     title: String,
     key: String,
     order: Option<String>,
@@ -86,6 +89,15 @@ fn named(wishes: &Wishes, typed: &str) -> bool {
     !typed.is_empty() && wishes.disk.strip_prefix("/dev/") == Some(typed)
 }
 
+fn typed_on(request: &Request, hands: &mut dyn Hands) -> Result<Keymap, String> {
+    let answers = &request.answers;
+    let keymap = keymap::of(hands, &answers.wishes.keyboard)?;
+    match keymap.lacks(&answers.password) {
+        Some(letter) => Err(keymap::untypable(letter)),
+        None => Ok(keymap),
+    }
+}
+
 fn ready(request: &Request, hands: &mut dyn Hands) -> Result<Ready, String> {
     let wishes = &request.answers.wishes;
     if !named(wishes, &request.typed) {
@@ -105,7 +117,11 @@ fn ready(request: &Request, hands: &mut dyn Hands) -> Result<Ready, String> {
     let picked = seen.disks.find(&wishes.disk, &wishes.disk_id);
     let picked = picked.map_err(|lost| lost.words())?.clone();
     match report.plan {
-        Some(plan) if report.ready && picked.short() == request.typed => Ok(Ready { plan, picked }),
+        Some(plan) if report.ready && picked.short() == request.typed => Ok(Ready {
+            plan,
+            picked,
+            keymap: typed_on(request, hands)?,
+        }),
         _ => Err(why),
     }
 }
@@ -130,6 +146,7 @@ pub fn apply(request: &Request, hands: &mut dyn Hands, face: &mut dyn Face, plac
         face,
         log,
         picked: ready.picked,
+        keymap: ready.keymap,
         title: String::new(),
         key: String::new(),
         order: None,
@@ -420,7 +437,6 @@ impl Install<'_> {
         let place = Path::new(image);
         let mut read = |look: bootimage::Look| self.ran(&commands::within(&look(place)), false);
         let (listed, table) = (read(bootimage::list)?, read(bootimage::crypttab)?);
-        let layout = read(bootimage::keyboard)?;
         let needs = Needs {
             release: release.clone(),
             modules: self.hands.modules(release, uuid)?,
@@ -431,7 +447,7 @@ impl Install<'_> {
             }),
         };
         let mut problems = Image::read(&listed, &table).problems(&needs);
-        problems.extend(bootimage::keyboard_problem(&layout, keyboard));
+        problems.extend(self.keyboard(place, &listed.text(), keyboard)?);
         if problems.is_empty() {
             let modules = needs.modules.join(", ");
             self.log.line(&format!(
@@ -440,6 +456,26 @@ impl Install<'_> {
             return Ok(());
         }
         Err(Halt::Failed(bootimage::lacks(release, &problems)))
+    }
+
+    fn keyboard(
+        &mut self,
+        image: &Path,
+        listing: &str,
+        keyboard: &str,
+    ) -> Result<Vec<Problem>, String> {
+        let mut file =
+            |name: &str| self.ran(&commands::within(&bootimage::file(image, name)), false);
+        let splash = file(keymap::SPLASH)?;
+        let loader = file(keymap::LOADER)?;
+        let console = match keymap::loaded(&loader.text()) {
+            Some(place) => file(place.trim_start_matches('/'))?,
+            None => Output::default(),
+        };
+        let wanted = &self.keymap;
+        Ok(keymap::problems(
+            listing, &splash, &console, keyboard, wanted,
+        ))
     }
 
     fn keep_order(&mut self) -> Result<(), String> {

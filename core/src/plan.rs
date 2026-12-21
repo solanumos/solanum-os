@@ -7,7 +7,7 @@ use solanum_common::words::t;
 
 use crate::answers::Wishes;
 use crate::bootimage;
-use crate::commands::{self, Command, POOL_LIST, TARGET};
+use crate::commands::{self, Command, MAKES_KEYMAPS, POOL_LIST, TARGET};
 use crate::disks::Device;
 use crate::drivers::{self, Card, Driver};
 use crate::kernels::{self, BOOT};
@@ -19,6 +19,7 @@ const LISTS_DISKS: &str = "lsblk";
 const LISTS_IMAGE: &str = "lsinitrd";
 const BOOT_ORDER: &str = "efibootmgr";
 const KEY: &str = "/usr/share/keyrings/solanum.asc";
+const CONSOLE_LETTERS: &str = "CHARMAP=\"UTF-8\"";
 const GRUB_NAME: &str = "GRUB_DISTRIBUTOR=Debian";
 const GRUB_ANSWERS: &str = "/run/solanum-grub.answers";
 const GRUB_FALLBACK: &str = "grub-efi-amd64 grub2/force_efi_extra_removable boolean true\n";
@@ -218,7 +219,8 @@ impl Plan {
     pub fn programs(&self) -> BTreeSet<String> {
         let crucial = self.steps.iter().filter(|step| step.without.is_none());
         let work = crucial.flat_map(|step| step.work.iter().chain(&step.undo));
-        work.filter_map(Work::program).map(str::to_string).collect()
+        let programs = work.filter_map(Work::program).chain([MAKES_KEYMAPS]);
+        programs.map(str::to_string).collect()
     }
 }
 
@@ -301,6 +303,11 @@ fn words(wishes: &Wishes, machine: &Machine) -> Step {
         write("/etc/timezone", format!("{}\n", wishes.zone)),
         write("/etc/default/keyboard", texts::keyboard(&wishes.keyboard)),
         link("/etc/vconsole.conf", "default/keyboard"),
+        Work::Set {
+            path: inside("/etc/default/console-setup"),
+            line: CONSOLE_LETTERS.to_string(),
+        },
+        Work::Run(commands::save_keymap()),
         write("/etc/locale.conf", format!("LANG={}\n", wishes.locale)),
         link("/etc/default/locale", "../locale.conf"),
     ];

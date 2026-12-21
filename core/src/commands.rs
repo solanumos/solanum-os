@@ -12,6 +12,7 @@ use crate::drivers::Driver;
 use crate::layout::{Ids, MAPPER, VOLUMES, Volume, partition};
 use crate::live::{IMAGE, POOL};
 use crate::luks::{self, Input};
+use crate::texts;
 
 pub const TARGET: &str = "/target";
 pub const POOL_LIST: &str = "/run/solanum-pool.list";
@@ -40,6 +41,7 @@ pub const NAME_STAYS: &str = "The new partition keeps the name solanum-unfinishe
 const SHOWN: &str = "NAME,SIZE,TYPE,FSTYPE,LABEL,PARTLABEL,MOUNTPOINTS,MODEL,TRAN,RM,RO";
 const JOURNAL_LINES: &str = "--lines=50000";
 const ERASES: &str = "wipefs";
+pub const MAKES_KEYMAPS: &str = "ckbcomp";
 const LEFT_OUT: &str = "?and(?installed,?name(nvidia),?not(?name(^firmware-nvidia-graphics$)))";
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
@@ -399,6 +401,24 @@ pub fn make_account(user: &str, name: &str, groups: &[String]) -> Vec<Command> {
 
 pub fn make_languages() -> Command {
     inside("locale-gen", &[])
+}
+
+pub fn make_keymap(keyboard: &str) -> Command {
+    let value = |key: &str| texts::value(keyboard, key);
+    let args = [
+        "-backspace",
+        "del",
+        "-model",
+        value("XKBMODEL"),
+        value("XKBLAYOUT"),
+        value("XKBVARIANT"),
+        value("XKBOPTIONS"),
+    ];
+    command(MAKES_KEYMAPS, &args)
+}
+
+pub fn save_keymap() -> Command {
+    inside("setupcon", &["--save-only"])
 }
 
 fn apt(args: &[&str]) -> Command {

@@ -10,6 +10,7 @@ pub mod hands;
 pub mod here;
 pub mod kernels;
 pub mod keyboards;
+pub mod keymap;
 pub mod layout;
 pub mod live;
 pub mod log;

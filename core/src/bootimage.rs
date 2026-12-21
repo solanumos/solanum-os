@@ -15,7 +15,6 @@ pub const CRYPT: &str = "dm_crypt";
 const PREFIX: &str = "initrd.img-";
 const BESIDE: &str = ".new";
 const CRYPTTAB: &str = "etc/crypttab";
-const KEYBOARD: &str = "etc/default/keyboard";
 const CMDLINE: &str = "dracut cmdline:";
 const WAITS_FOR: &str = "rd.luks.uuid=";
 const INIT: &str = "init";
@@ -26,6 +25,16 @@ const LOCK: [&str; 4] = [
     "lib/systemd/system-generators/systemd-cryptsetup-generator",
     "libcryptsetup.so.12",
 ];
+const CONSOLE: [&str; 5] = [
+    "bin/setupcon",
+    "bin/loadkeys",
+    "bin/kbd_mode",
+    "lib/udev/console-setup",
+    "10-console.rules",
+];
+const SPLASH: &str = "sbin/plymouthd";
+const LAYOUT_RULES: &str = "share/X11/xkb/rules/evdev";
+const LAYOUTS: &str = "share/X11/xkb/symbols";
 const TPM: [&str; 5] = [
     "libcryptsetup-token-systemd-tpm2.so",
     "libtss2-esys.so.0",
@@ -67,7 +76,9 @@ pub enum Problem {
     OtherDisk(String),
     NoWait(String),
     NoTpm(String),
-    Keyboard,
+    Layout(String),
+    Splash,
+    Console,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -102,18 +113,13 @@ pub fn crypttab(image: &Path) -> Command {
     looks(image).1
 }
 
-pub fn keyboard(image: &Path) -> Command {
+pub fn file(image: &Path, name: &str) -> Command {
     let image = image.to_string_lossy().into_owned();
     Command {
         program: "lsinitrd",
-        args: vec!["-f".to_string(), KEYBOARD.to_string(), image],
+        args: vec!["-f".to_string(), name.to_string(), image],
         input: Input::Nothing,
     }
-}
-
-pub fn keyboard_problem(found: &Output, wanted: &str) -> Option<Problem> {
-    let same = found.ok() && !wanted.trim().is_empty() && found.text().trim() == wanted.trim();
-    (!same).then_some(Problem::Keyboard)
 }
 
 pub fn rebuild(boot: &Path, release: &str) -> Rebuild {
@@ -254,6 +260,22 @@ fn lock_problems(image: &Image, paths: &BTreeSet<String>, lock: &Lock) -> Vec<Pr
     problems
 }
 
+pub fn keyboard_problems(listing: &str, layouts: &[&str]) -> Vec<Problem> {
+    let paths = paths(listing);
+    let missing = |piece: &&&str| !there(&paths, piece);
+    let console = CONSOLE.iter().filter(missing);
+    let mut problems: Vec<Problem> = console.map(|piece| Problem::Piece(piece)).collect();
+    if there(&paths, SPLASH) {
+        if !there(&paths, LAYOUT_RULES) {
+            problems.push(Problem::Piece(LAYOUT_RULES));
+        }
+        let gone = |layout: &&&str| !paths.contains(&format!("{LAYOUTS}/{layout}"));
+        let gone = layouts.iter().filter(gone);
+        problems.extend(gone.map(|layout| Problem::Layout(layout.to_string())));
+    }
+    problems
+}
+
 impl Image {
     pub fn read(listed: &Output, crypttab: &Output) -> Image {
         Image {
@@ -305,7 +327,9 @@ impl fmt::Display for Problem {
             Problem::OtherDisk(mapper) => t("this disk in the crypttab line for %s", &[mapper]),
             Problem::NoWait(uuid) => format!("{WAITS_FOR}luks-{uuid}"),
             Problem::NoTpm(mapper) => t("%s for %s", &[&TPM_OPTION, mapper]),
-            Problem::Keyboard => t("your keyboard's layout, for typing the disk password", &[]),
+            Problem::Layout(id) => t("the boot splash's keyboard layout %s", &[id]),
+            Problem::Splash => t("your keyboard's layout for the boot splash", &[]),
+            Problem::Console => t("your keyboard's layout for the console", &[]),
         };
         formatter.write_str(&words)
     }
