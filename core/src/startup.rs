@@ -66,6 +66,7 @@ pub struct Now {
 pub struct State {
     pub now: Now,
     pub choices: Choices,
+    pub fault: Option<String>,
     pub waits: bool,
     pub plymouth: bool,
 }
@@ -244,12 +245,18 @@ impl State {
         if let Some(why) = grub::missing(places) {
             return Err(why);
         }
+        let read = Choices::read(places);
         Ok(State {
             now: Now::read(places)?,
-            choices: Choices::read(places)?,
+            fault: read.as_ref().err().cloned(),
+            choices: read.unwrap_or_default(),
             waits: newer(places),
             plymouth: places.plymouth().exists(),
         })
+    }
+
+    pub fn yours(self) -> Result<Choices, String> {
+        self.fault.map_or(Ok(self.choices), Err)
     }
 
     pub fn splash(&self) -> bool {
@@ -270,9 +277,10 @@ impl State {
             (false, true) => t("The splash is off: the start shows its messages", &[]),
             (false, false) => t("The splash is off: it needs the package plymouth", &[]),
         });
-        lines.push(match self.choices.options.is_empty() {
-            true => t("You added no kernel options", &[]),
-            false => {
+        lines.push(match (&self.fault, self.choices.options.is_empty()) {
+            (Some(why), _) => why.clone(),
+            (None, true) => t("You added no kernel options", &[]),
+            (None, false) => {
                 let yours = self.choices.options.join(" ");
                 t("Your kernel options: %s", &[&yours])
             }
@@ -293,8 +301,9 @@ impl State {
     pub fn json(&self) -> Value {
         let word = |word: &String| json!({"word": word});
         let options: Vec<Value> = self.choices.options.iter().map(word).collect();
+        let fault = self.fault.clone().unwrap_or_default();
         let why = match self.plymouth {
-            true => String::new(),
+            true => fault.clone(),
             false => t("The splash needs the package %s", &[&"plymouth"]),
         };
         json!({
@@ -305,6 +314,7 @@ impl State {
             },
             "splash": {"on": self.splash(), "why": why, "yours": self.choices.splash.is_some()},
             "options": options,
+            "why": fault,
             "others": self.others(),
             "waits": self.waits,
         })

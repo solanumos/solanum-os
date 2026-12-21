@@ -73,6 +73,7 @@ kind = "toggle"
 whose = "computer"
 get = ["solanum-boot", "status", "--json"]
 field = "menu.shown"
+why = "why"
 events = true
 needs = ["/boot/grub/grub.cfg"]
 
@@ -114,6 +115,7 @@ keywords = ["kernel", "boot", "options", "parameters", "command line", "nomodese
 get = ["solanum-boot", "options", "list", "--json"]
 at = "options"
 empty = "You added none"
+why = "why"
 needs = ["/boot/grub/grub.cfg"]
 
 [list.item]

@@ -43,9 +43,10 @@ fn list(state: &State) {
         println!("{title}");
         words.iter().for_each(|word| println!("  {word}"));
     };
-    match state.choices.options.is_empty() {
-        true => println!("{}", t("You added no kernel options", &[])),
-        false => print(&t("Your kernel options:", &[]), &state.choices.options),
+    match (&state.fault, state.choices.options.is_empty()) {
+        (Some(why), _) => println!("{why}"),
+        (None, true) => println!("{}", t("You added no kernel options", &[])),
+        (None, false) => print(&t("Your kernel options:", &[]), &state.choices.options),
     }
     let others = state.others();
     if !others.is_empty() {
@@ -64,21 +65,21 @@ fn show(json: bool, all: bool) -> Result<ExitCode, String> {
 }
 
 fn change(verb: &str, args: &[&str], events: bool) -> Result<ExitCode, String> {
-    State::read(&Places::default())?;
+    State::read(&Places::default())?.yours()?;
     tool::run(verb, args, events, tool::silent)
 }
 
 fn add(words: &[&str], events: bool) -> Result<ExitCode, String> {
     let places = Places::default();
     let all: Vec<String> = words.iter().map(|word| word.to_string()).collect();
-    let choices = State::read(&places)?.choices;
+    let choices = State::read(&places)?.yours()?;
     choices.with(&all, &modules::needed(&places))?;
     tool::run("boot-options-add", words, events, tool::silent)
 }
 
 fn remove(words: &[&str], events: bool) -> Result<ExitCode, String> {
     let all: Vec<String> = words.iter().map(|word| word.to_string()).collect();
-    State::read(&Places::default())?.choices.without(&all)?;
+    State::read(&Places::default())?.yours()?.without(&all)?;
     tool::run("boot-options-remove", words, events, tool::silent)
 }
 
