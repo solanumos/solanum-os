@@ -1,8 +1,10 @@
 pub mod answers;
+pub mod apply;
 pub mod bootimage;
 pub mod commands;
 pub mod disks;
 pub mod drivers;
+pub mod facts;
 pub mod groups;
 pub mod hands;
 pub mod here;
