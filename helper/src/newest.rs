@@ -22,6 +22,7 @@ fn newest_starts() -> Done {
 
 pub fn run(_call: &Call) -> Done {
     let before = keep::kept_now()?;
+    let marks = keep::marked()?;
     if before.is_some() {
         fs::remove_file(KEPT)?;
     }
@@ -31,7 +32,7 @@ pub fn run(_call: &Call) -> Done {
         }
         return Err(why);
     }
-    keep::unmark(&keep::marked())?;
+    keep::unmark(&marks)?;
     let releases = kernels::releases(Path::new(BOOT));
     let newest = releases.last().map(String::as_str).unwrap_or_default();
     let words = "The computer starts the newest kernel, %s, from the next start";

@@ -94,12 +94,17 @@ pub fn kept_now() -> Result<Option<Vec<u8>>, Box<dyn Error>> {
     }
 }
 
-pub fn marked() -> Vec<String> {
-    let text = fs::read_to_string(MARKED).unwrap_or_default();
-    text.lines()
+pub fn marked() -> Result<Vec<String>, Box<dyn Error>> {
+    let text = match fs::read_to_string(MARKED) {
+        Ok(text) => text,
+        Err(error) if error.kind() == io::ErrorKind::NotFound => String::new(),
+        Err(error) => return Err(t("Can't read %s: %s", &[&MARKED, &error]).into()),
+    };
+    Ok(text
+        .lines()
         .filter(|line| !line.trim().is_empty())
         .map(|line| line.trim().to_string())
-        .collect()
+        .collect())
 }
 
 fn write_marked(names: &[String]) -> io::Result<()> {
@@ -134,7 +139,7 @@ fn mark_manual(release: &str) -> Result<Option<String>, Box<dyn Error>> {
     if !auto(&package)? {
         return Ok(None);
     }
-    let mut names = marked();
+    let mut names = marked()?;
     if !names.contains(&package) {
         names.push(package.clone());
     }
@@ -149,7 +154,7 @@ pub fn unmark(packages: &[String]) -> Done {
             ran("apt-mark", &["auto", package], 120)?;
         }
     }
-    let left: Vec<String> = marked()
+    let left: Vec<String> = marked()?
         .into_iter()
         .filter(|name| !packages.contains(name))
         .collect();
