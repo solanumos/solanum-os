@@ -2,7 +2,7 @@ use std::fs;
 
 const RULES: &str = "/usr/share/X11/xkb/rules/base.lst";
 const LAYOUTS: &str = "! layout";
-const MOST: usize = 4;
+pub const MOST: usize = 4;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Layout {
@@ -35,11 +35,17 @@ pub fn layouts() -> Vec<Layout> {
     found
 }
 
-pub fn known(id: &str) -> bool {
+pub fn unknown(id: &str) -> Option<String> {
     let known = listed(LAYOUTS);
+    let there = |layout: &str| known.iter().any(|found| found.id == layout);
+    id.split(',')
+        .find(|layout| !there(layout))
+        .map(str::to_string)
+}
+
+pub fn twice(id: &str) -> Option<String> {
     let wanted: Vec<&str> = id.split(',').collect();
-    let each = |(at, layout): (usize, &&str)| {
-        known.iter().any(|found| found.id == **layout) && !wanted[..at].contains(layout)
-    };
-    wanted.len() <= MOST && wanted.iter().enumerate().all(each)
+    let mut each = wanted.iter().enumerate();
+    each.find(|(at, layout)| wanted[..*at].contains(layout))
+        .map(|(_, layout)| layout.to_string())
 }

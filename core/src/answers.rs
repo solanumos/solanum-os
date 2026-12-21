@@ -6,12 +6,15 @@ use regex::Regex;
 use serde::Deserialize;
 use solanum_common::words::t;
 
+use crate::keyboards;
+
 const LONGEST_USER: usize = 32;
 const LONGEST_HOST: usize = 63;
 const STRONG: usize = 12;
 const LIVE_USER: &str = "installer";
 const ACCOUNTS: [&str; 2] = ["/etc/passwd", "/etc/group"];
 const ZONES: &str = "/usr/share/zoneinfo";
+const LANGUAGES: &str = "/usr/share/i18n/SUPPORTED";
 const TAKEN: [&str; 21] = [
     "root",
     "daemon",
@@ -71,6 +74,7 @@ pub enum Field {
     Name,
     Host,
     Zone,
+    Keyboard,
     Locale,
 }
 
@@ -204,12 +208,15 @@ pub fn user_fault(user: &str) -> Option<Fault> {
 }
 
 pub fn name_fault(name: &str) -> Option<Fault> {
-    let odd = name.contains([':', ',', '\n']);
-    let words = t("The full name can't have : or , in it", &[]);
-    odd.then_some(Fault {
-        field: Field::Name,
-        words,
-    })
+    if breaks(name) {
+        let breaking = "The full name can't have a tab or a line break in it";
+        return fault(Field::Name, &t(breaking, &[]));
+    }
+    if name.contains([':', ',']) {
+        let odd = "The full name can't have : or , in it";
+        return fault(Field::Name, &t(odd, &[]));
+    }
+    None
 }
 
 pub fn host_fault(host: &str) -> Option<Fault> {
@@ -254,12 +261,36 @@ pub fn time_fault(zone: &str) -> Option<Fault> {
     })
 }
 
+pub fn keyboard_fault(id: &str) -> Option<Fault> {
+    if id.is_empty() {
+        return fault(Field::Keyboard, &t("Pick a keyboard layout first", &[]));
+    }
+    if let Some(layout) = keyboards::unknown(id) {
+        let none = "There's no keyboard layout %s";
+        return fault(Field::Keyboard, &t(none, &[&layout]));
+    }
+    if let Some(layout) = keyboards::twice(id) {
+        let twice = "The keyboard layout %s is there twice";
+        return fault(Field::Keyboard, &t(twice, &[&layout]));
+    }
+    if id.split(',').count() > keyboards::MOST {
+        let many = "A keyboard takes %d layouts at most";
+        return fault(Field::Keyboard, &t(many, &[&keyboards::MOST]));
+    }
+    None
+}
+
 pub fn locale_fault(locale: &str) -> Option<Fault> {
-    if fits(|shapes| &shapes.locale, locale) {
+    if !fits(|shapes| &shapes.locale, locale) {
+        let shape = "The language isn't one like en_US.UTF-8";
+        return fault(Field::Locale, &t(shape, &[]));
+    }
+    let list = fs::read_to_string(LANGUAGES).ok()?;
+    let line = format!("{locale} UTF-8");
+    if list.lines().any(|known| known.trim() == line) {
         return None;
     }
-    let shape = "The language isn't one like en_US.UTF-8";
-    fault(Field::Locale, &t(shape, &[]))
+    fault(Field::Locale, &t("There's no language %s", &[&locale]))
 }
 
 impl Default for Wishes {
@@ -293,6 +324,7 @@ impl Wishes {
             name_fault(&self.name),
             host_fault(&self.host),
             time_fault(&self.zone),
+            keyboard_fault(&self.keyboard),
             locale_fault(&self.locale),
         ];
         all.into_iter().flatten().collect()
@@ -335,6 +367,7 @@ impl Field {
             Field::Name => "name",
             Field::Host => "host",
             Field::Zone => "zone",
+            Field::Keyboard => "keyboard",
             Field::Locale => "locale",
         }
     }
