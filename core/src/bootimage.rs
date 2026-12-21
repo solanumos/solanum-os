@@ -9,6 +9,7 @@ use solanum_common::run::Output;
 use solanum_common::words::t;
 
 use crate::luks::{Command, Input};
+use crate::root::{self, BY_UUID};
 
 pub const TPM_OPTION: &str = "tpm2-device=auto";
 pub const CRYPT: &str = "dm_crypt";
@@ -62,6 +63,7 @@ pub enum Problem {
     Piece(&'static str),
     NoLine(String),
     OtherDisk(String),
+    NotByUuid(String),
     NoWait(String),
     NoTpm(String),
 }
@@ -199,23 +201,19 @@ fn waits_for(listing: &str, uuid: &str) -> bool {
 }
 
 fn other_disk(device: &str, uuid: &str) -> bool {
-    let named = ["/dev/disk/by-uuid/", "UUID="]
-        .iter()
-        .find_map(|start| device.strip_prefix(start));
+    let named = BY_UUID.iter().find_map(|start| device.strip_prefix(start));
     named.is_some_and(|found| !found.trim_matches('"').eq_ignore_ascii_case(uuid))
 }
 
 fn lock_problems(image: &Image, paths: &BTreeSet<String>, lock: &Lock) -> Vec<Problem> {
     let mut problems = Vec::new();
-    let lines = image.crypttab.lines().map(str::split_whitespace);
-    let line = lines
-        .map(Iterator::collect::<Vec<&str>>)
-        .find(|fields| fields.len() > 1 && fields[0] == lock.mapper);
-    match line {
+    match root::line(&image.crypttab, &lock.mapper) {
         None => problems.push(Problem::NoLine(lock.mapper.clone())),
         Some(fields) => {
             if other_disk(fields[1], &lock.uuid) {
                 problems.push(Problem::OtherDisk(lock.mapper.clone()));
+            } else if lock.tpm && !root::by_uuid(&fields, &lock.uuid) {
+                problems.push(Problem::NotByUuid(lock.mapper.clone()));
             }
             let options = fields.get(3).copied().unwrap_or_default();
             if lock.tpm && !options.split(',').any(|option| option == TPM_OPTION) {
@@ -285,6 +283,9 @@ impl fmt::Display for Problem {
             Problem::Piece(path) => path.rsplit('/').next().unwrap_or(path).to_string(),
             Problem::NoLine(mapper) => t("a crypttab line for %s", &[mapper]),
             Problem::OtherDisk(mapper) => t("this disk in the crypttab line for %s", &[mapper]),
+            Problem::NotByUuid(mapper) => {
+                t("the disk's UUID in the crypttab line for %s", &[mapper])
+            }
             Problem::NoWait(uuid) => format!("{WAITS_FOR}luks-{uuid}"),
             Problem::NoTpm(mapper) => t("%s for %s", &[&TPM_OPTION, mapper]),
         };

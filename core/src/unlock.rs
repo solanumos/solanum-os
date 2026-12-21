@@ -28,6 +28,12 @@ pub fn missing(places: &Places) -> Option<String> {
     (!tools.exists()).then(|| t("TPM unlock needs the package %s", &[&"tpm2-tools"]))
 }
 
+pub fn unnamed(crypttab: &str, root: &Root) -> Option<String> {
+    let fields = root::line(crypttab, &root.mapper)?;
+    let words = "TPM unlock needs the disk's UUID in /etc/crypttab, or the start asks for the password: write UUID=%s there in place of %s";
+    (!root::by_uuid(&fields, &root.uuid)).then(|| t(words, &[&root.uuid, &fields[1]]))
+}
+
 pub fn needs(places: &Places, root: &Root, release: &str, tpm: bool) -> Result<Needs, String> {
     let disk = places.blocks().join(root.block());
     let names = [CRYPT, root.filesystem.as_str()];
@@ -160,6 +166,9 @@ impl Disk<'_> {
         let text = self.crypttab()?;
         let on = tpm::crypttab(&text, &self.root.mapper, true)
             .ok_or_else(|| t("/etc/crypttab has no line for %s", &[&self.root.mapper]))?;
+        if let Some(why) = unnamed(&text, &self.root) {
+            return Err(Stop::Failed(why));
+        }
         let old = self.opened(&t("The disk password", &[]))?;
         let pin = self.fresh_pin()?;
         self.talks

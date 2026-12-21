@@ -10,6 +10,7 @@ const LUKS2: &str = "CRYPT-LUKS2-";
 const LUKS1: &str = "CRYPT-LUKS1-";
 const CRYPT: &str = "CRYPT-";
 const DEEPEST: usize = 8;
+pub const BY_UUID: [&str; 2] = ["UUID=", "/dev/disk/by-uuid/"];
 const NAMED: [(&str, &str); 6] = [
     ("UUID=", "disk/by-uuid"),
     ("PARTUUID=", "disk/by-partuuid"),
@@ -143,10 +144,7 @@ pub fn find(places: &Places) -> Result<Root, Absent> {
 
 fn same(places: &Places, source: &str, root: &Root) -> bool {
     let source = source.replace('"', "");
-    if let Some(uuid) = source
-        .strip_prefix("UUID=")
-        .or_else(|| source.strip_prefix("/dev/disk/by-uuid/"))
-    {
+    if let Some(uuid) = BY_UUID.iter().find_map(|start| source.strip_prefix(start)) {
         return uuid.eq_ignore_ascii_case(&root.uuid);
     }
     let place = NAMED.iter().find_map(|(start, folder)| {
@@ -158,12 +156,23 @@ fn same(places: &Places, source: &str, root: &Root) -> bool {
     device.is_some() && place.and_then(|place| real(&place)) == device
 }
 
+pub fn line<'a>(crypttab: &'a str, mapper: &str) -> Option<Vec<&'a str>> {
+    let mut lines = crypttab.lines().map(str::split_whitespace);
+    lines.find_map(|fields| {
+        let fields: Vec<&str> = fields.collect();
+        (fields.len() > 1 && fields[0] == mapper).then_some(fields)
+    })
+}
+
+pub fn by_uuid(fields: &[&str], uuid: &str) -> bool {
+    let named = BY_UUID
+        .iter()
+        .find_map(|start| fields[1].strip_prefix(start));
+    named.or_else(|| fields[0].strip_prefix("luks-")) == Some(uuid)
+}
+
 pub fn listed(places: &Places, crypttab: &str, root: &Root) -> Result<(), String> {
-    let line = crypttab
-        .lines()
-        .map(|line| line.split_whitespace().collect::<Vec<&str>>())
-        .find(|fields| fields.len() > 1 && fields[0] == root.mapper);
-    match line {
+    match line(crypttab, &root.mapper) {
         None => Err(t(
             "/etc/crypttab has no line for %s, the disk the system runs from",
             &[&root.mapper],

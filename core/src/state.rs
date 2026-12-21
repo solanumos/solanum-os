@@ -23,9 +23,10 @@ pub fn read(places: &Places) -> State {
     let named = root
         .as_ref()
         .is_ok_and(|root| tpm::unlocks(&crypttab, &root.mapper));
+    let unnamed = || unlock::unnamed(&crypttab, root.as_ref().ok()?);
     State {
         tpm: named && keys.as_ref().is_none_or(|keys| keys.tpm > 0),
-        missing: unlock::missing(places),
+        missing: unlock::missing(places).or_else(unnamed),
         root,
         keys,
     }
