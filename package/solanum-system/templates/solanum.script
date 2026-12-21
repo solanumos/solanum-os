@@ -58,9 +58,9 @@ fun load() {
     return;
   global.step = size();
   global.side = 128 * step;
-  global.large = "DejaVu Sans Mono " + 18 * step;
-  global.normal = "DejaVu Sans Mono " + 13 * step;
-  global.small = "DejaVu Sans Mono " + 12 * step;
+  global.large = "JetBrains Mono " + 18 * step;
+  global.normal = "JetBrains Mono " + 13 * step;
+  global.small = "JetBrains Mono " + 12 * step;
   local.strip = Image("burst-" + 4 * step + ".png");
   if (strip)
     for (local.i = 0; i < frames; i++)

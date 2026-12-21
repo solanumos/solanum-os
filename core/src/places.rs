@@ -62,6 +62,36 @@ impl Places {
         self.0.join("usr/sbin/plymouthd")
     }
 
+    pub fn plymouth_settings(&self) -> PathBuf {
+        self.0.join("etc/plymouth/plymouthd.conf")
+    }
+
+    pub fn splash_theme(&self) -> PathBuf {
+        self.0
+            .join("usr/share/plymouth/themes/solanum/solanum.plymouth")
+    }
+
+    pub fn splash(&self) -> PathBuf {
+        self.0.join("var/lib/solanum/system/splash")
+    }
+
+    pub fn boot_colours(&self) -> PathBuf {
+        self.0.join("var/lib/solanum/system/colours")
+    }
+
+    pub fn boot_templates(&self) -> PathBuf {
+        self.0.join("usr/share/solanum/templates/system")
+    }
+
+    pub fn menu_font(&self) -> PathBuf {
+        self.0
+            .join("usr/share/fonts/truetype/jetbrains-mono/JetBrainsMono-Regular.ttf")
+    }
+
+    pub fn grub_theme(&self) -> PathBuf {
+        self.0.join("boot/grub/themes/solanum")
+    }
+
     pub fn crypttab(&self) -> PathBuf {
         self.0.join("etc/crypttab")
     }

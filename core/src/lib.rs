@@ -12,6 +12,7 @@ pub mod look;
 pub mod luks;
 pub mod modules;
 pub mod options;
+pub mod paint;
 pub mod places;
 pub mod qr;
 pub mod recovery;
