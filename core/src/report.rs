@@ -4,6 +4,7 @@ use std::os::unix::fs::PermissionsExt;
 use std::path::Path;
 
 use serde::Serialize;
+use serde::de::DeserializeOwned;
 use solanum_common::words::t;
 
 use crate::answers::Wishes;
@@ -15,7 +16,7 @@ use crate::live::{self, Block, Live};
 use crate::plan::{self, Machine, Plan};
 use crate::table::Table;
 
-const LONGEST: u64 = 1 << 16;
+pub const LONGEST: u64 = 1 << 16;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Seen {
@@ -100,18 +101,25 @@ fn refused(refusal: &Refusal) -> Said {
     said(refusal.word(), refusal.words())
 }
 
-pub fn asked(from: impl Read) -> Result<Wishes, String> {
-    let odd = |why: &dyn std::fmt::Display| t("The request can't be read: %s", &[why]);
-    let mut request = Vec::new();
-    let read = from.take(LONGEST + 1).read_to_end(&mut request);
-    read.map_err(|error| odd(&error))?;
-    if request.len() as u64 > LONGEST {
-        return Err(odd(&t("it's over %d bytes", &[&LONGEST])));
-    }
-    serde_json::from_slice(&request).map_err(|error| {
+pub fn read<T: DeserializeOwned>(request: &[u8]) -> Result<T, String> {
+    serde_json::from_slice(request).map_err(|error| {
         let place = "it isn't the JSON of a request, at line %d, column %d";
-        odd(&t(place, &[&error.line(), &error.column()]))
+        unread(&t(place, &[&error.line(), &error.column()]))
     })
+}
+
+pub fn unread(why: &dyn std::fmt::Display) -> String {
+    t("The request can't be read: %s", &[why])
+}
+
+pub fn asked(from: impl Read) -> Result<Wishes, String> {
+    let mut request = Vec::new();
+    let taken = from.take(LONGEST + 1).read_to_end(&mut request);
+    taken.map_err(|error| unread(&error))?;
+    if request.len() as u64 > LONGEST {
+        return Err(unread(&t("it's over %d bytes", &[&LONGEST])));
+    }
+    read(&request)
 }
 
 fn runnable(path: &Path) -> bool {
