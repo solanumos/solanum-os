@@ -1,11 +1,13 @@
+mod act;
 mod show;
 
 use std::env;
 use std::process::ExitCode;
 
+use solanum_common::events::{self, Event, Kind};
 use solanum_common::words::{self, t};
 
-const OPTIONS: [&str; 1] = ["--json"];
+const OPTIONS: [&str; 2] = ["--json", "--events"];
 
 fn split(all: Vec<String>) -> Result<(Vec<String>, Vec<String>), String> {
     let (mut words, mut options) = (Vec::new(), Vec::new());
@@ -23,7 +25,13 @@ fn split(all: Vec<String>) -> Result<(Vec<String>, Vec<String>), String> {
 }
 
 fn usage() -> ExitCode {
-    eprintln!("{}", t("usage: solanum-kernel [list] [--json]", &[]));
+    eprintln!(
+        "{}",
+        t(
+            "usage: solanum-kernel [list [--json] | keep VERSION [--events]]",
+            &[]
+        )
+    );
     ExitCode::from(2)
 }
 
@@ -36,10 +44,23 @@ fn main() -> ExitCode {
             return usage();
         }
     };
-    let json = options.iter().any(|option| option == "--json");
+    let has = |name: &str| options.iter().any(|option| option == name);
+    let (json, events) = (has("--json"), has("--events"));
     let words: Vec<&str> = args.iter().map(String::as_str).collect();
-    match words.as_slice() {
-        [] | ["list"] => show::list(json),
-        _ => usage(),
+    let done = match words.as_slice() {
+        [] | ["list"] if !events => return show::list(json),
+        ["keep", release] if !json => act::keep(release, events),
+        _ => return usage(),
+    };
+    match done {
+        Ok(code) => code,
+        Err(why) if events => {
+            events::send(&Event::new(Kind::Fail, &why));
+            ExitCode::FAILURE
+        }
+        Err(why) => {
+            eprintln!("{why}");
+            ExitCode::FAILURE
+        }
     }
 }
