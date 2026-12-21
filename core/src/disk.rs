@@ -215,6 +215,17 @@ impl Disk<'_> {
         }
     }
 
+    fn unchanged(&mut self, before: &Header, old: &Opened) -> Done<bool> {
+        if self.header()? != *before {
+            return Ok(false);
+        }
+        match self.test(&old.secret) {
+            Ok(proof) => Ok(proof == old.proof),
+            Err(Unproven::Wrong) => Ok(false),
+            Err(Unproven::Unchecked(why)) => Err(failed("The disk couldn't be tried: %s", &why)),
+        }
+    }
+
     pub fn guarded(
         &mut self,
         before: &Header,
@@ -222,7 +233,7 @@ impl Disk<'_> {
         change: impl FnOnce(&mut Self) -> Done<()>,
     ) -> Done<()> {
         self.runs.begin()?;
-        if self.header()? != *before {
+        if !self.unchanged(before, old)? {
             let meanwhile = "The disk's keys changed meanwhile, so nothing was done. Try again";
             return Err(Stop::Failed(t(meanwhile, &[])));
         }
