@@ -1,3 +1,4 @@
 /usr/bin/solanum-kernel
 /usr/lib/solanum/os-helper
 /usr/lib/solanum/doctor.d/os
+/usr/bin/solanum-reset
