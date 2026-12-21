@@ -155,6 +155,11 @@ pub fn package(release: &str) -> Option<String> {
     owners(Path::new(BOOT), &[release.to_string()]).remove(release)
 }
 
+pub fn installed_package(name: &str) -> bool {
+    let name = name.to_string();
+    versions(&[&name]).contains_key(&name)
+}
+
 pub fn installed(boot: &Path) -> Vec<Kernel> {
     let releases = releases(boot);
     let owners = owners(boot, &releases);

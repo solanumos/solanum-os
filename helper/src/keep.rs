@@ -12,10 +12,11 @@ use solanum_common::words::t;
 
 type Done = Result<(), Box<dyn Error>>;
 
-const UPDATE_GRUB: &str = "update-grub";
-const GRUB_TIME: u64 = 600;
+pub const UPDATE_GRUB: &str = "update-grub";
+pub const GRUB_TIME: u64 = 600;
+const MARKED: &str = "/var/lib/solanum/os/kernels-marked";
 
-fn ran(program: &str, args: &[&str], seconds: u64) -> Done {
+pub fn ran(program: &str, args: &[&str], seconds: u64) -> Done {
     let output = Limit::secs(seconds)
         .english()
         .capture(program, args)
@@ -32,7 +33,7 @@ fn ran(program: &str, args: &[&str], seconds: u64) -> Done {
     .into())
 }
 
-fn menu() -> String {
+pub fn menu() -> String {
     fs::read_to_string(MENU).unwrap_or_default()
 }
 
@@ -69,7 +70,7 @@ fn starts(id: &str) -> Done {
     Err(t(later, &[&KEPT]).into())
 }
 
-fn put_back(before: Option<Vec<u8>>) {
+pub fn put_back(before: Option<Vec<u8>>) {
     let restored = match before {
         Some(data) => solanum_common::fs::install(Path::new(KEPT), &data, 0o644),
         None => fs::remove_file(KEPT).or_else(|error| match error.kind() {
@@ -85,6 +86,77 @@ fn put_back(before: Option<Vec<u8>>) {
     }
 }
 
+pub fn kept_now() -> Result<Option<Vec<u8>>, Box<dyn Error>> {
+    match fs::read(KEPT) {
+        Ok(data) => Ok(Some(data)),
+        Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(None),
+        Err(error) => Err(t("Can't read %s: %s", &[&KEPT, &error]).into()),
+    }
+}
+
+pub fn marked() -> Vec<String> {
+    let text = fs::read_to_string(MARKED).unwrap_or_default();
+    text.lines()
+        .filter(|line| !line.trim().is_empty())
+        .map(|line| line.trim().to_string())
+        .collect()
+}
+
+fn write_marked(names: &[String]) -> io::Result<()> {
+    if names.is_empty() {
+        return fs::remove_file(MARKED).or_else(|error| match error.kind() {
+            io::ErrorKind::NotFound => Ok(()),
+            _ => Err(error),
+        });
+    }
+    if let Some(folder) = Path::new(MARKED).parent() {
+        fs::create_dir_all(folder)?;
+    }
+    let text = format!("{}\n", names.join("\n"));
+    solanum_common::fs::install(Path::new(MARKED), text.as_bytes(), 0o644)
+}
+
+fn auto(package: &str) -> Result<bool, Box<dyn Error>> {
+    let output = Limit::secs(120)
+        .english()
+        .capture("apt-mark", &["showauto", package])
+        .map_err(|error| t("Can't start %s: %s", &[&"apt-mark", &error]))?;
+    if !output.ok() {
+        return Err(t("apt-mark failed: %s", &[&output.errors().trim()]).into());
+    }
+    Ok(output.text().lines().any(|line| line.trim() == package))
+}
+
+fn mark_manual(release: &str) -> Result<Option<String>, Box<dyn Error>> {
+    let Some(package) = kernels::package(release) else {
+        return Ok(None);
+    };
+    if !auto(&package)? {
+        return Ok(None);
+    }
+    let mut names = marked();
+    if !names.contains(&package) {
+        names.push(package.clone());
+    }
+    write_marked(&names)?;
+    ran("apt-mark", &["manual", &package], 120)?;
+    Ok(Some(package))
+}
+
+pub fn unmark(packages: &[String]) -> Done {
+    for package in packages {
+        if kernels::installed_package(package) {
+            ran("apt-mark", &["auto", package], 120)?;
+        }
+    }
+    let left: Vec<String> = marked()
+        .into_iter()
+        .filter(|name| !packages.contains(name))
+        .collect();
+    write_marked(&left)?;
+    Ok(())
+}
+
 pub fn run(call: &Call) -> Done {
     let release = call.args.first().map(String::as_str).unwrap_or_default();
     if !kernels::releases(Path::new(BOOT))
@@ -94,14 +166,8 @@ pub fn run(call: &Call) -> Done {
         return Err(t("There's no kernel %s in /boot", &[&release]).into());
     }
     let id = entry(release)?;
-    let before = match fs::read(KEPT) {
-        Ok(data) => Some(data),
-        Err(error) if error.kind() == io::ErrorKind::NotFound => None,
-        Err(error) => return Err(t("Can't read %s: %s", &[&KEPT, &error]).into()),
-    };
-    if let Some(package) = kernels::package(release) {
-        ran("apt-mark", &["manual", &package], 120)?;
-    }
+    let before = kept_now()?;
+    let switched = mark_manual(release)?;
     if let Some(folder) = Path::new(KEPT).parent() {
         fs::create_dir_all(folder)?;
     }
@@ -109,6 +175,9 @@ pub fn run(call: &Call) -> Done {
     solanum_common::fs::install(Path::new(KEPT), line.as_bytes(), 0o644)?;
     if let Err(why) = ran(UPDATE_GRUB, &[], GRUB_TIME).and_then(|()| starts(&id)) {
         put_back(before);
+        if let Err(error) = unmark(&switched.into_iter().collect::<Vec<_>>()) {
+            log::error(format_args!("apt's mark wasn't put back: {error}"));
+        }
         return Err(why);
     }
     let kept = "The computer starts %s from now on, and apt keeps it installed";
