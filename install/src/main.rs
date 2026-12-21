@@ -21,6 +21,11 @@ use solanum_common::words::{self, t};
 const USAGE: &str = "usage: os-install plan|apply <REQUEST";
 const ENDS: [libc::c_int; 4] = [libc::SIGINT, libc::SIGTERM, libc::SIGHUP, libc::SIGQUIT];
 
+const NO_CORE: libc::rlimit = libc::rlimit {
+    rlim_cur: 0,
+    rlim_max: 0,
+};
+
 #[global_allocator]
 static MEMORY: wipe::Wiping = wipe::Wiping;
 
@@ -46,6 +51,7 @@ fn guard() {
     unsafe {
         libc::umask(0o022);
         libc::prctl(libc::PR_SET_DUMPABLE, 0);
+        libc::setrlimit(libc::RLIMIT_CORE, &NO_CORE);
         for signal in ENDS {
             libc::signal(
                 signal,
