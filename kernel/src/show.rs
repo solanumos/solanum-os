@@ -1,6 +1,7 @@
 use std::process::ExitCode;
 
 use os_core::kernels::{self, Kernels, Start};
+use os_core::places::Places;
 use serde_json::json;
 use solanum_common::words::t;
 
@@ -66,7 +67,7 @@ fn json(kernels: &Kernels) -> String {
 }
 
 pub fn list(json_wanted: bool) -> ExitCode {
-    let kernels = match kernels::read() {
+    let kernels = match kernels::read(&Places::default()) {
         Ok(found) => found,
         Err(why) => {
             eprintln!("{why}");

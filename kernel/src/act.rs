@@ -1,6 +1,7 @@
 use std::process::ExitCode;
 
 use os_core::kernels;
+use os_core::places::Places;
 use solanum_common::events::{self, Ending, Event, Kind};
 use solanum_common::privilege::{self, DISMISSED, NOT_ALLOWED};
 use solanum_common::words::t;
@@ -22,7 +23,7 @@ fn print(event: &Event) {
 }
 
 pub fn keep(release: &str, events: bool) -> Result<ExitCode, String> {
-    if !kernels::read()?.has(release) {
+    if !kernels::read(&Places::default())?.has(release) {
         return Err(t(
             "There's no kernel %s in /boot. solanum-kernel list shows the ones there are",
             &[&release],

@@ -37,8 +37,8 @@ impl Talks for Person {
     }
 }
 
-fn starting() -> Result<String, String> {
-    kernels::read()?
+fn starting(places: &Places) -> Result<String, String> {
+    kernels::read(places)?
         .starting()
         .ok_or_else(|| t("There's no kernel in /boot", &[]))
 }
@@ -95,21 +95,23 @@ pub fn check_key(_call: &Call) -> Changed {
 }
 
 pub fn tpm_on(_call: &Call) -> Changed {
-    if let Some(why) = unlock::missing(&Places::default()) {
+    let places = Places::default();
+    if let Some(why) = unlock::missing(&places) {
         return Err(why.into());
     }
-    let release = starting()?;
-    kernels::startable(&release, kernels::package(&release)?.as_deref())?;
+    let release = starting(&places)?;
+    let package = kernels::package(&places, &release)?;
+    kernels::startable(&places, &release, package.as_deref())?;
     with(|disk| disk.tpm_on(&release))
 }
 
 pub fn tpm_off(_call: &Call) -> Changed {
-    let release = starting().unwrap_or_default();
+    let release = starting(&Places::default()).unwrap_or_default();
     with(|disk| disk.tpm_off(&release))
 }
 
 pub fn image(_call: &Call) -> Changed {
-    let release = starting()?;
+    let release = starting(&Places::default())?;
     with(|disk| disk.rebuilt(&release))
 }
 

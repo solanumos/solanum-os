@@ -129,7 +129,7 @@ fn main() -> ExitCode {
     let args: Vec<&str> = args.iter().map(String::as_str).collect();
     let done = match args.as_slice() {
         [] => {
-            match kernels::read() {
+            match kernels::read(&Places::default()) {
                 Ok(found) => {
                     kept(&found);
                     image(&found);

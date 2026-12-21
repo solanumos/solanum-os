@@ -8,15 +8,14 @@ use regex::Regex;
 use solanum_common::run::Limit;
 use solanum_common::words::t;
 
+use crate::bootimage;
+use crate::places::Places;
+
 pub const BOOT: &str = "/boot";
 pub const RELEASE: &str = "[0-9][0-9A-Za-z.+_-]{0,63}";
 pub const MENU: &str = "/boot/grub/grub.cfg";
 pub const KEPT: &str = "/etc/default/grub.d/solanum-kernel.cfg";
-const SETTINGS: &str = "/etc/default/grub";
-const MORE_SETTINGS: &str = "/etc/default/grub.d";
-const ENVIRONMENT: &str = "/boot/grub/grubenv";
 const RUNNING: &str = "/proc/sys/kernel/osrelease";
-const MODULES: &str = "/lib/modules";
 const PREFIX: &str = "vmlinuz-";
 const SETTING: &str = "GRUB_DEFAULT=";
 const GARBAGE: [&str; 3] = [".rpmsave", ".rpmnew", ".sig"];
@@ -150,8 +149,8 @@ fn versions(packages: &[&String]) -> Result<HashMap<String, String>, String> {
     Ok(found)
 }
 
-pub fn package(release: &str) -> Result<Option<String>, String> {
-    Ok(owners(Path::new(BOOT), &[release.to_string()])?.remove(release))
+pub fn package(places: &Places, release: &str) -> Result<Option<String>, String> {
+    Ok(owners(&places.boot(), &[release.to_string()])?.remove(release))
 }
 
 fn query(args: &[&str]) -> Result<String, String> {
@@ -175,17 +174,14 @@ pub fn status(package: &str) -> Result<String, String> {
     Ok(text.trim_end().to_string())
 }
 
-pub fn startable(release: &str, package: Option<&str>) -> Result<(), String> {
-    if !Path::new(BOOT)
-        .join(format!("initrd.img-{release}"))
-        .is_file()
-    {
+pub fn startable(places: &Places, release: &str, package: Option<&str>) -> Result<(), String> {
+    if !bootimage::path(&places.boot(), release).is_file() {
         return Err(t(
             "%s has no boot image in /boot, so it can't start",
             &[&release],
         ));
     }
-    if !Path::new(MODULES).join(release).is_dir() {
+    if !places.modules().join(release).is_dir() {
         return Err(t(
             "%s has no modules in /lib/modules, so it can't start",
             &[&release],
@@ -255,9 +251,9 @@ fn chosen_in(text: &str) -> Option<String> {
         .last()
 }
 
-fn setting_files() -> Vec<PathBuf> {
-    let mut files = vec![PathBuf::from(SETTINGS)];
-    let mut more: Vec<PathBuf> = fs::read_dir(MORE_SETTINGS)
+fn setting_files(places: &Places) -> Vec<PathBuf> {
+    let mut files = vec![places.grub_settings()];
+    let mut more: Vec<PathBuf> = fs::read_dir(places.more_grub_settings())
         .map(|entries| entries.flatten().map(|entry| entry.path()).collect())
         .unwrap_or_default();
     more.retain(|path| path.extension().is_some_and(|end| end == "cfg"));
@@ -266,16 +262,16 @@ fn setting_files() -> Vec<PathBuf> {
     files
 }
 
-pub fn setting() -> String {
-    setting_files()
+pub fn setting(places: &Places) -> String {
+    setting_files(places)
         .iter()
         .filter_map(|file| chosen_in(&text(file)?))
         .last()
         .unwrap_or_default()
 }
 
-pub fn environment() -> HashMap<String, String> {
-    let text = text(Path::new(ENVIRONMENT)).unwrap_or_default();
+pub fn environment(places: &Places) -> HashMap<String, String> {
+    let text = text(&places.grub_environment()).unwrap_or_default();
     text.lines()
         .filter(|line| !line.starts_with('#'))
         .filter_map(|line| line.split_once('='))
@@ -343,11 +339,11 @@ pub fn start(entry: &str) -> Start {
     }
 }
 
-pub fn read() -> Result<Kernels, String> {
-    let kernels = installed(Path::new(BOOT))?;
-    let environment = environment();
+pub fn read(places: &Places) -> Result<Kernels, String> {
+    let kernels = installed(&places.boot())?;
+    let environment = environment(places);
     let saved = |key: &str| environment.get(key).cloned().unwrap_or_default();
-    let mut chosen = setting();
+    let mut chosen = setting(places);
     if chosen == "saved" {
         chosen = saved("saved_entry");
     }

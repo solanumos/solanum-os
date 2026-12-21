@@ -3,7 +3,8 @@ use std::fs;
 use std::io;
 use std::path::Path;
 
-use os_core::kernels::{self, BOOT, KEPT, MENU};
+use os_core::kernels::{self, KEPT, MENU};
+use os_core::places::Places;
 use solanum_common::events::{self, Event, Kind};
 use solanum_common::lock;
 use solanum_common::log;
@@ -189,15 +190,16 @@ fn apply(id: &str) -> Done {
 
 pub fn run(call: &Call) -> Done {
     let _held = lock::changing("solanum-os")?;
+    let places = Places::default();
     let release = call.args.first().map(String::as_str).unwrap_or_default();
-    if !kernels::releases(Path::new(BOOT))
+    if !kernels::releases(&places.boot())
         .iter()
         .any(|found| found == release)
     {
         return Err(t("There's no kernel %s in /boot", &[&release]).into());
     }
-    let package = kernels::package(release)?;
-    kernels::startable(release, package.as_deref())?;
+    let package = kernels::package(&places, release)?;
+    kernels::startable(&places, release, package.as_deref())?;
     let id = entry(release)?;
     let before = kept_now()?;
     let owned = package.is_some();

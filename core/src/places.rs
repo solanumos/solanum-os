@@ -54,6 +54,22 @@ impl Places {
         self.0.join("boot")
     }
 
+    pub fn grub_menu(&self) -> PathBuf {
+        self.0.join("boot/grub/grub.cfg")
+    }
+
+    pub fn grub_environment(&self) -> PathBuf {
+        self.0.join("boot/grub/grubenv")
+    }
+
+    pub fn grub_settings(&self) -> PathBuf {
+        self.0.join("etc/default/grub")
+    }
+
+    pub fn more_grub_settings(&self) -> PathBuf {
+        self.0.join("etc/default/grub.d")
+    }
+
     pub fn modules(&self) -> PathBuf {
         self.0.join("lib/modules")
     }
