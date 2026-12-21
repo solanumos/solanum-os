@@ -27,7 +27,7 @@ const READERS: &str = "adm";
 const ROOM: u64 = 16 << 20;
 const USUAL: Duration = Duration::from_secs(30 * 60);
 const LONG: Duration = Duration::from_secs(2 * 60 * 60);
-const SLOW: [&str; 3] = ["unsquashfs", "env", "dracut"];
+const SLOW: [&str; 3] = ["unsquashfs", "apt-get", "dracut"];
 
 pub struct Here;
 

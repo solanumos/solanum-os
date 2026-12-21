@@ -139,17 +139,27 @@ pub fn apply(request: &Request, hands: &mut dyn Hands, face: &mut dyn Face, plac
     install.whole(&ready.plan, places)
 }
 
+fn last_words(command: &Command, output: &Output) -> String {
+    let (errors, text) = (output.errors(), output.text());
+    let said = match errors.trim().is_empty() && !command.shows_key {
+        true => text.trim(),
+        false => errors.trim(),
+    };
+    let last = said.lines().last().unwrap_or_default().trim();
+    let event = Event::parse(last).map(|event| event.text);
+    event.unwrap_or_else(|| last.to_string())
+}
+
 fn reason(command: &Command, output: &Output) -> String {
-    let program = command.runs();
-    let errors = output.errors();
-    let last = errors.lines().rev().map(str::trim);
-    let last = last.clone().find(|line| !line.is_empty()).unwrap_or("");
-    if output.timed_out {
-        return t("%s took longer than its time limit: %s", &[&program, &last]);
-    }
-    match output.code {
-        Some(code) => t("%s ended with code %d: %s", &[&program, &code, &last]),
-        None => t("%s was ended by a signal: %s", &[&program, &last]),
+    let program = command.runs().rsplit('/').next().unwrap_or_default();
+    let ended = match output.code {
+        _ if output.timed_out => t("%s took longer than its time limit", &[&program]),
+        Some(code) => t("%s ended with code %d", &[&program, &code]),
+        None => t("%s was ended by a signal", &[&program]),
+    };
+    match last_words(command, output) {
+        last if last.is_empty() => ended,
+        last => format!("{ended}: {last}"),
     }
 }
 

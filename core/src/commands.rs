@@ -129,10 +129,12 @@ impl From<luks::Command> for Command {
 
 impl Command {
     pub fn runs(&self) -> &str {
-        match (self.program.as_str(), self.args.get(1)) {
-            ("chroot", Some(program)) => program,
-            (program, _) => program,
+        if self.program != "chroot" {
+            return &self.program;
         }
+        let mut inside = self.args.iter().skip(1).map(String::as_str);
+        let program = inside.find(|arg| *arg != "env" && !arg.contains('='));
+        program.unwrap_or(&self.program)
     }
 
     pub fn erases(&self) -> bool {
