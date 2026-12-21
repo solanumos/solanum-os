@@ -24,6 +24,14 @@ run = ["solanum-kernel", "keep", "{id}", "--events"]
 events = true
 
 [[list.action]]
+name = "once"
+label = "Start once"
+asks = "sure"
+question = "Start %s at the next start only? After that the computer starts the one it starts now"
+run = ["solanum-kernel", "once", "{id}", "--events"]
+events = true
+
+[[list.action]]
 name = "newest"
 label = "Start the newest"
 whole = true
