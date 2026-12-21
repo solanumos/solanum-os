@@ -1,6 +1,7 @@
 use std::io::{self, Read, Write};
 use std::os::unix::process::{CommandExt, ExitStatusExt};
 use std::process::{Child, Command, ExitStatus, Stdio};
+use std::sync::atomic::{AtomicI32, Ordering};
 use std::sync::mpsc::{self, Receiver, RecvTimeoutError, Sender};
 use std::thread;
 use std::time::{Duration, Instant};
@@ -27,11 +28,31 @@ struct Piece {
 
 struct Group(Child);
 
+static RUNNING: AtomicI32 = AtomicI32::new(0);
+
+impl Group {
+    fn of(child: Child) -> Group {
+        RUNNING.store(child.id() as libc::pid_t, Ordering::SeqCst);
+        Group(child)
+    }
+}
+
 impl Drop for Group {
     fn drop(&mut self) {
         if matches!(self.0.try_wait(), Ok(None)) {
             signal(&self.0, libc::SIGKILL);
             let _ = self.0.wait();
+        }
+        RUNNING.store(0, Ordering::SeqCst);
+    }
+}
+
+pub fn end_running() {
+    let group = RUNNING.swap(0, Ordering::SeqCst);
+    if group > 0 {
+        unsafe {
+            libc::kill(-group, libc::SIGKILL);
+            libc::waitpid(group, std::ptr::null_mut(), 0);
         }
     }
 }
@@ -153,7 +174,7 @@ pub fn run(
     limit: Duration,
     heard: &mut dyn FnMut(&str),
 ) -> io::Result<Output> {
-    let mut group = Group(started(program, args, input)?);
+    let mut group = Group::of(started(program, args, input)?);
     let child = &mut group.0;
     let (to, pieces) = mpsc::channel();
     if let Some(pipe) = child.stdout.take() {

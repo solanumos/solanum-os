@@ -193,6 +193,14 @@ fn reason(command: &Command, output: &Output) -> String {
     }
 }
 
+fn closing(step: &Step) -> Vec<Command> {
+    let undo = step.undo.iter().filter_map(|work| match work {
+        Work::Run(command) => Some(command.clone()),
+        _ => None,
+    });
+    undo.collect()
+}
+
 fn broke() -> Done {
     let words = "The installer itself failed at this step";
     Err(Halt::Failed(t(words, &[])))
@@ -203,6 +211,7 @@ impl Install<'_> {
         facts::before(self.request, self.hands, &mut self.log);
         let total = plan.steps.len();
         for (at, step) in plan.steps.iter().enumerate() {
+            self.hands.if_it_breaks(&closing(step));
             let Err(halt) = self.step(step, total) else {
                 continue;
             };

@@ -45,6 +45,8 @@ pub trait Hands {
 
     fn modules(&mut self, release: &str, root: &str) -> Result<Vec<String>, String>;
 
+    fn if_it_breaks(&mut self, undo: &[Command]);
+
     fn keep(&mut self, from: &Path, folder: &str) -> Result<(), String>;
 }
 

@@ -3,6 +3,7 @@ use std::fs::File;
 use std::io;
 use std::mem::ManuallyDrop;
 use std::os::fd::FromRawFd;
+use std::panic;
 use std::path::Path;
 use std::process::ExitCode;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -11,7 +12,7 @@ use os_core::apply::{self, Places, REFUSED};
 use os_core::disks::Disks;
 use os_core::guard::{self, Wiping};
 use os_core::hands::Face;
-use os_core::here::{Here, PROGRAMS};
+use os_core::here::{Here, PROGRAMS, clean_up};
 use os_core::log::PACKED;
 use os_core::report;
 use os_core::request::{self, Request};
@@ -61,6 +62,16 @@ fn guard() {
     }
 }
 
+fn mend() {
+    let before = panic::take_hook();
+    panic::set_hook(Box::new(move |info| {
+        before(info);
+        clean_up();
+        let words = "The installer itself broke. What it had mounted and opened is closed again, and what it erased stays erased";
+        events::send(&Event::new(Kind::Fail, &t(words, &[])));
+    }));
+}
+
 fn plan() -> Result<(), String> {
     let wishes = report::asked(io::stdin().lock())?;
     let _held = turn::mine("os-install")?;
@@ -86,6 +97,7 @@ fn apply() -> Result<u8, String> {
     guard();
     let request: Request = asked()?;
     let _held = turn::mine("os-install")?;
+    mend();
     log::info(format_args!(
         "apply on {:?} begins",
         request.answers.wishes.disk

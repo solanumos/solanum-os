@@ -3,6 +3,7 @@ use std::fs::{self, DirBuilder, File};
 use std::io::{self, ErrorKind};
 use std::os::unix::fs::{DirBuilderExt, PermissionsExt, chown};
 use std::path::Path;
+use std::sync::{Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
 use solanum_common::fs as files;
@@ -29,6 +30,8 @@ const ROOM: u64 = 16 << 20;
 const USUAL: Duration = Duration::from_secs(30 * 60);
 const LONG: Duration = Duration::from_secs(2 * 60 * 60);
 const SLOW: [&str; 3] = ["unsquashfs", "apt-get", "dracut"];
+
+static UNDO: Mutex<Vec<Command>> = Mutex::new(Vec::new());
 
 #[derive(Default)]
 pub struct Here {
@@ -76,6 +79,25 @@ pub fn remove(folder: &Path, start: &str) -> io::Result<()> {
         }
     }
     Ok(())
+}
+
+fn undoing() -> MutexGuard<'static, Vec<Command>> {
+    UNDO.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+fn undone(command: &Command) {
+    let mut here = Here::default();
+    let done = here.run(command, None, &mut |_| {});
+    let well = done.is_ok_and(|output| output.ok());
+    if let Some(other) = command.otherwise.as_deref().filter(|_| !well) {
+        undone(&other.run);
+    }
+}
+
+pub fn clean_up() {
+    let undo = std::mem::take(&mut *undoing());
+    stream::end_running();
+    undo.iter().rev().for_each(undone);
 }
 
 impl Hands for Here {
@@ -158,6 +180,10 @@ impl Hands for Here {
         let modules = format!("{TARGET}{MODULES}");
         let names = [bootimage::CRYPT, "btrfs"];
         bootimage::wanted(Path::new(&modules), release, &names, &disk)
+    }
+
+    fn if_it_breaks(&mut self, undo: &[Command]) {
+        undoing().extend_from_slice(undo);
     }
 
     fn keep(&mut self, from: &Path, folder: &str) -> Result<(), String> {

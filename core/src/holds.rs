@@ -106,16 +106,17 @@ impl Holds {
             let (mount, system) = line.split_once(" - ")?;
             let fields: Vec<&str> = mount.split(' ').collect();
             let source = unescaped(system.split(' ').nth(1)?);
+            let number = *fields.get(2)?;
             let numbered = found
                 .blocks
                 .iter()
-                .find(|(_, block)| !block.number.is_empty() && block.number == *fields[2]);
+                .find(|(_, block)| !block.number.is_empty() && block.number == number);
             let named = || {
                 let path = source.starts_with(DEVICES).then_some(source.as_str())?;
                 leads(path).filter(|name| found.blocks.contains_key(name))
             };
             Some(Mount {
-                id: fields[0].to_string(),
+                id: fields.first()?.to_string(),
                 parent: fields.get(1)?.to_string(),
                 place: unescaped(fields.get(4)?),
                 block: numbered.map(|(name, _)| name.clone()).or_else(named),
