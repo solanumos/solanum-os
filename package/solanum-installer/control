@@ -1,7 +1,7 @@
 Package: solanum-installer
 Architecture: any
 Maintainer: Ahmadlolbit <ahmadyassin714@gmail.com>
-Depends: ${shlibs:Depends}, mount, fdisk, gdisk, parted, udev, lvm2, cryptsetup-bin, systemd-cryptsetup, btrfs-progs, dosfstools, e2fsprogs, squashfs-tools, efibootmgr, pciutils, pkexec
+Depends: ${shlibs:Depends}, mount, fdisk, gdisk, parted, udev, lvm2, cryptsetup-bin, systemd-cryptsetup, btrfs-progs, dosfstools, e2fsprogs, squashfs-tools, efibootmgr, console-setup, kbd, pciutils, pkexec
 Section: admin
 Priority: optional
 Homepage: https://github.com/solanumos/solanum-os
