@@ -5,7 +5,11 @@ if [ "$1" = configure ]; then
   [ -e /etc/os-release.debian ] || [ -L /etc/os-release.debian ] || ln -s ../usr/lib/os-release /etc/os-release.debian
   sh /usr/lib/solanum/os-release
   splash=/etc/plymouth/plymouthd.conf
-  dpkg-divert --package solanum-system --rename --quiet --divert "$splash.debian" --add "$splash"
-  [ -e "$splash" ] || install -D -m 644 /usr/share/solanum/system/plymouthd.conf "$splash"
+  diverted="$(dpkg-divert --listpackage "$splash")"
+  if [ "$diverted" = solanum-system ] || { [ -z "$diverted" ] && [ ! -e "$splash.debian" ] &&
+    [ ! -L "$splash.debian" ] && ! grep -qs '^[[:space:]]*Theme[[:space:]]*=' "$splash"; }; then
+    dpkg-divert --package solanum-system --rename --quiet --divert "$splash.debian" --add "$splash"
+    [ -e "$splash" ] || install -D -m 644 /usr/share/solanum/system/plymouthd.conf "$splash"
+  fi
   /usr/lib/solanum/boot-look || true
 fi
