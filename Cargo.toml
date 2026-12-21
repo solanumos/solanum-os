@@ -12,6 +12,7 @@ publish = false
 solanum-common = { path = "../solanum-common" }
 os-core = { path = "core" }
 libc = "0.2.169"
+png = "0.17.7"
 qrcode = { version = "0.14.1", default-features = false }
 regex = "1.11.1"
 serde = { version = "1.0.217", features = ["derive"] }

@@ -1,6 +1,7 @@
 pub mod answers;
 pub mod apt;
 pub mod bootimage;
+pub mod burst;
 pub mod disk;
 pub mod drivers;
 pub mod grub;
