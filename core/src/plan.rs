@@ -292,6 +292,8 @@ fn tables(ids: &Ids) -> Step {
 
 fn identity(machine: &Machine) -> Step {
     let mut work = run(commands::enter());
+    work.push(remove("/var/lib/systemd", "random-seed"));
+    work.push(remove("/var/lib/systemd", "credential.secret"));
     work.push(remove("/var/lib/dbus", "machine-id"));
     work.push(Work::Write {
         path: inside("/etc/machine-id"),
