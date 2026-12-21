@@ -17,6 +17,7 @@ pub const MENU: &str = "/boot/grub/grub.cfg";
 pub const KEPT: &str = "/etc/default/grub.d/solanum-kernel.cfg";
 const RUNNING: &str = "/proc/sys/kernel/osrelease";
 const PREFIX: &str = "vmlinuz-";
+const IMAGE: &str = "linux-image-";
 const SETTING: &str = "GRUB_DEFAULT=";
 const GARBAGE: [&str; 3] = [".rpmsave", ".rpmnew", ".sig"];
 
@@ -98,6 +99,10 @@ fn image(boot: &Path, release: &str) -> PathBuf {
     boot.join(format!("{PREFIX}{release}"))
 }
 
+fn nameable(letter: u8) -> bool {
+    letter.is_ascii_lowercase() || letter.is_ascii_digit() || b"+-.".contains(&letter)
+}
+
 fn owners(boot: &Path, releases: &[String]) -> Result<HashMap<String, String>, String> {
     let mut found = HashMap::new();
     if releases.is_empty() {
@@ -121,6 +126,16 @@ fn owners(boot: &Path, releases: &[String]) -> Result<HashMap<String, String>, S
             found.insert(release.to_string(), name.to_string());
         }
     }
+    let loose: Vec<(&String, String)> = releases
+        .iter()
+        .filter(|release| !found.contains_key(*release) && release.bytes().all(nameable))
+        .map(|release| (release, format!("{IMAGE}{release}")))
+        .collect();
+    let there = versions(&loose.iter().map(|(_, name)| name).collect::<Vec<_>>())?;
+    let held = loose
+        .into_iter()
+        .filter(|(_, name)| there.contains_key(name));
+    found.extend(held.map(|(release, name)| (release.clone(), name)));
     Ok(found)
 }
 
