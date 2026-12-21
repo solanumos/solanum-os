@@ -22,14 +22,14 @@ fn print(event: &Event) {
     }
 }
 
-pub fn keep(release: &str, events: bool) -> Result<ExitCode, String> {
+pub fn choose(verb: &str, release: &str, events: bool) -> Result<ExitCode, String> {
     if !kernels::read(&Places::default())?.has(release) {
         return Err(t(
             "There's no kernel %s in /boot. solanum-kernel list shows the ones there are",
             &[&release],
         ));
     }
-    run("keep-kernel", &[release], events)
+    run(verb, &[release], events)
 }
 
 pub fn newest(events: bool) -> Result<ExitCode, String> {

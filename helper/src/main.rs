@@ -1,6 +1,7 @@
 mod disk;
 mod keep;
 mod newest;
+mod once;
 
 use std::process::ExitCode;
 use std::time::Duration;
@@ -27,6 +28,14 @@ fn main() -> ExitCode {
             &t("Start the newest kernel again", &[]),
             &t(
                 "Starting the newest kernel again needs an administrator",
+                &[],
+            ),
+        )
+        .verb("once-kernel", RELEASE, once::run)
+        .describe(
+            &t("Start a kernel at the next start only", &[]),
+            &t(
+                "Choosing the kernel for the next start needs an administrator",
                 &[],
             ),
         )

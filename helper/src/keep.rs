@@ -107,18 +107,23 @@ pub fn unmark(packages: &[String]) -> Done {
     Ok(())
 }
 
-pub fn run(call: &Call) -> Done {
-    let (places, mut here) = (Places::default(), Here::default());
-    here.begin()?;
-    let release = call.args.first().map(String::as_str).unwrap_or_default();
+pub fn chosen(places: &Places, release: &str) -> Result<Option<String>, Box<dyn Error>> {
     if !kernels::releases(&places.boot())
         .iter()
         .any(|found| found == release)
     {
         return Err(t("There's no kernel %s in /boot", &[&release]).into());
     }
-    let package = kernels::package(&places, release)?;
-    kernels::startable(&places, release, package.as_deref())?;
+    let package = kernels::package(places, release)?;
+    kernels::startable(places, release, package.as_deref())?;
+    Ok(package)
+}
+
+pub fn run(call: &Call) -> Done {
+    let (places, mut here) = (Places::default(), Here::default());
+    here.begin()?;
+    let release = call.args.first().map(String::as_str).unwrap_or_default();
+    let package = chosen(&places, release)?;
     let mut grub = Grub {
         places: &places,
         runs: &mut here,

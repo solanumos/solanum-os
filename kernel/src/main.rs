@@ -28,7 +28,7 @@ fn usage() -> ExitCode {
     eprintln!(
         "{}",
         t(
-            "usage: solanum-kernel [list [--json] | keep VERSION [--events] | newest [--events]]",
+            "usage: solanum-kernel [list [--json] | keep VERSION [--events] | once VERSION [--events] | newest [--events]]",
             &[]
         )
     );
@@ -49,7 +49,8 @@ fn main() -> ExitCode {
     let words: Vec<&str> = args.iter().map(String::as_str).collect();
     let done = match words.as_slice() {
         [] | ["list"] if !events => return show::list(json),
-        ["keep", release] if !json => act::keep(release, events),
+        ["keep", release] if !json => act::choose("keep-kernel", release, events),
+        ["once", release] if !json => act::choose("once-kernel", release, events),
         ["newest"] if !json => act::newest(events),
         _ => return usage(),
     };
