@@ -13,12 +13,7 @@ fn main() -> ExitCode {
         return ExitCode::from(2);
     }
     match paint::afresh(&Places::default(), &mut Here::default()) {
-        Ok(changed) => {
-            if changed {
-                println!("changed");
-            }
-            ExitCode::SUCCESS
-        }
+        Ok(()) => ExitCode::SUCCESS,
         Err(why) => {
             eprintln!(
                 "{}",

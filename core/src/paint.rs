@@ -185,7 +185,7 @@ fn fonts(places: &Places, runs: &mut dyn Runs, again: bool) -> Result<(), String
     Ok(())
 }
 
-pub fn afresh(places: &Places, runs: &mut dyn Runs) -> Result<bool, String> {
+pub fn afresh(places: &Places, runs: &mut dyn Runs) -> Result<(), String> {
     let colours = chosen(places).unwrap_or_default();
     let (mut splash, mut menu) = (splash(places, &colours)?, menu(places, &colours)?);
     splash.retain(differs);
@@ -197,8 +197,7 @@ pub fn afresh(places: &Places, runs: &mut dyn Runs) -> Result<bool, String> {
             .and_then(|()| solanum_common::fs::install(file, data, 0o644))
             .map_err(|error| t("Can't write %s: %s", &[&file.display(), &error]))?;
     }
-    fonts(places, runs, true)?;
-    Ok(!splash.is_empty())
+    fonts(places, runs, true)
 }
 
 fn plymouth(places: &Places) -> String {
