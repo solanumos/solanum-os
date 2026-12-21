@@ -69,20 +69,21 @@ pub fn said(output: &Output) -> String {
     }
 }
 
+pub fn ran(runs: &mut dyn Runs, command: &Command, secrets: &[&str]) -> Result<Output, String> {
+    let output = runs.run(command, secrets)?;
+    match output.ok() {
+        true => Ok(output),
+        false => Err(t("%s failed: %s", &[&command.program, &said(&output)])),
+    }
+}
+
 impl Disk<'_> {
     pub fn device(&self) -> String {
         self.root.device.clone()
     }
 
     pub fn ran(&mut self, command: &Command, secrets: &[&str]) -> Done<Output> {
-        let output = self.runs.run(command, secrets)?;
-        match output.ok() {
-            true => Ok(output),
-            false => Err(Stop::Failed(t(
-                "%s failed: %s",
-                &[&command.program, &said(&output)],
-            ))),
-        }
+        Ok(ran(self.runs, command, secrets)?)
     }
 
     pub fn header(&mut self) -> Done<Header> {

@@ -1,13 +1,13 @@
 use std::fs;
 use std::io;
 use std::os::unix::fs::MetadataExt;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
 
 use regex::Regex;
 use solanum_common::words::t;
 
-use crate::disk::said;
+use crate::disk::ran;
 use crate::kernels::{self, KEPT, Start};
 use crate::luks::{Command, Input};
 use crate::places::Places;
@@ -26,6 +26,14 @@ const NO_WRITES_IN: [&str; 8] = [
 struct Held {
     data: Vec<u8>,
     mode: u32,
+}
+
+pub type Fresh = (PathBuf, Option<Vec<u8>>);
+
+#[derive(Debug)]
+pub struct Before {
+    files: Vec<(PathBuf, Option<Held>)>,
+    menu: Option<Held>,
 }
 
 pub struct Grub<'a> {
@@ -140,11 +148,7 @@ impl Grub<'_> {
             args: args.iter().map(|arg| arg.to_string()).collect(),
             input: Input::Nothing,
         };
-        let output = self.runs.run(&command, &[])?;
-        match output.ok() {
-            true => Ok(output.text()),
-            false => Err(t("%s failed: %s", &[&program, &said(&output)])),
-        }
+        ran(self.runs, &command, &[]).map(|output| output.text())
     }
 
     pub fn update(&mut self) -> Result<(), String> {
@@ -185,35 +189,71 @@ impl Grub<'_> {
         }
     }
 
+    fn begun(&mut self, fresh: &[Fresh]) -> Result<Before, String> {
+        self.runs.without_apt()?;
+        let files = fresh
+            .iter()
+            .map(|(file, _)| Ok((file.clone(), held(file)?)));
+        Ok(Before {
+            files: files.collect::<Result<_, String>>()?,
+            menu: held(&self.places.grub_menu())?,
+        })
+    }
+
     fn tried(
         &mut self,
-        file: &Path,
-        fresh: Option<&Held>,
+        fresh: &[Fresh],
+        before: &Before,
         right: impl FnOnce(&str) -> Result<(), String>,
     ) -> Result<(), String> {
-        put(file, fresh).map_err(|error| t("Can't write %s: %s", &[&file.display(), &error]))?;
+        for ((file, data), (_, old)) in fresh.iter().zip(&before.files) {
+            let held = data.as_ref().map(|data| Held {
+                data: data.clone(),
+                mode: old.as_ref().map_or(SETTINGS, |old| old.mode),
+            });
+            put(file, held.as_ref())
+                .map_err(|error| t("Can't write %s: %s", &[&file.display(), &error]))?;
+        }
         self.update()?;
         right(&self.menu())
     }
 
-    fn put_back(
-        &mut self,
-        file: &Path,
-        before: Option<&Held>,
-        menu: Option<&Held>,
-    ) -> Result<(), String> {
+    pub fn put_back(&mut self, before: &Before) -> Result<(), String> {
         let failed = "Putting %s back failed too: %s, so GRUB's settings may still hold the change";
-        put(file, before).map_err(|error| t(failed, &[&file.display(), &error]))?;
+        let mut left = Vec::new();
+        for (file, old) in &before.files {
+            if let Err(error) = put(file, old.as_ref()) {
+                left.push(t(failed, &[&file.display(), &error]));
+            }
+        }
+        if !left.is_empty() {
+            return Err(left.join(". "));
+        }
         let Err(why) = self.update() else {
             return Ok(());
         };
         let place = self.places.grub_menu();
-        if held(&place)?.as_ref() == menu {
+        if held(&place)? == before.menu {
             return Ok(());
         }
-        put(&place, menu).map_err(|error| {
-            let again = "%s is back as it was, but %s. %s couldn't be put back either: %s, so it may still hold the change";
-            t(again, &[&file.display(), &why, &place.display(), &error])
+        put(&place, before.menu.as_ref()).map_err(|error| {
+            let again = "GRUB's settings are back as they were, but %s. %s couldn't be put back either: %s, so it may still hold the change";
+            t(again, &[&why, &place.display(), &error])
+        })
+    }
+
+    pub fn written(
+        &mut self,
+        fresh: &[Fresh],
+        right: impl FnOnce(&str) -> Result<(), String>,
+    ) -> Result<Before, String> {
+        let before = self.begun(fresh)?;
+        let Err(why) = self.tried(fresh, &before, right) else {
+            return Ok(before);
+        };
+        Err(match self.put_back(&before) {
+            Ok(()) => why,
+            Err(left) => format!("{why}. {left}"),
         })
     }
 
@@ -223,21 +263,9 @@ impl Grub<'_> {
         text: Option<&str>,
         right: impl FnOnce(&str) -> Result<(), String>,
     ) -> Result<(), String> {
-        self.runs.without_apt()?;
         let file = self.places.more_grub_settings().join(name);
-        let before = held(&file)?;
-        let menu = held(&self.places.grub_menu())?;
-        let fresh = text.map(|text| Held {
-            data: text.into(),
-            mode: before.as_ref().map_or(SETTINGS, |before| before.mode),
-        });
-        let Err(why) = self.tried(&file, fresh.as_ref(), right) else {
-            return Ok(());
-        };
-        match self.put_back(&file, before.as_ref(), menu.as_ref()) {
-            Ok(()) => Err(why),
-            Err(left) => Err(format!("{why}. {left}")),
-        }
+        let fresh = (file, text.map(|text| text.into()));
+        self.written(&[fresh], right).map(drop)
     }
 
     fn ours(&self) -> Result<(), String> {
