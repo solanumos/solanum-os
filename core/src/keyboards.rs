@@ -2,6 +2,7 @@ use std::fs;
 
 const RULES: &str = "/usr/share/X11/xkb/rules/base.lst";
 const LAYOUTS: &str = "! layout";
+const NOT_WHOLE: &str = "custom";
 pub const MOST: usize = 4;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -19,7 +20,8 @@ fn listed(header: &str) -> Vec<Layout> {
             listing = line.trim() == header;
             continue;
         }
-        if let Some((id, label)) = line.trim().split_once(' ').filter(|_| listing) {
+        let layout = line.trim().split_once(' ').filter(|_| listing);
+        if let Some((id, label)) = layout.filter(|(id, _)| *id != NOT_WHOLE) {
             found.push(Layout {
                 id: id.to_string(),
                 label: label.trim().to_string(),
