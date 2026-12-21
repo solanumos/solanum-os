@@ -123,10 +123,18 @@ fn make_folders(places: &[&str]) -> Command {
 }
 
 pub fn let_go(disk: &Device) -> Vec<Command> {
-    let mut all: Vec<Command> = disk.mounted().iter().map(|place| unmount(place)).collect();
+    let places = disk.mounted();
+    let mut all = vec![unmount(TARGET)];
+    all.extend(
+        places
+            .iter()
+            .filter(|place| *place != TARGET)
+            .map(|place| unmount(place)),
+    );
+    let left_open = opened();
     let mut seen = HashSet::new();
     for each in disk.deepest_first() {
-        if !seen.insert(&each.path) {
+        if !seen.insert(each.path.as_str()) {
             continue;
         }
         if each.swaps() {
@@ -142,9 +150,10 @@ pub fn let_go(disk: &Device) -> Vec<Command> {
             _ => {}
         }
     }
-    if !all.is_empty() {
-        all.push(command("udevadm", &["settle"]));
+    if !seen.contains(left_open.as_str()) {
+        all.push(close(MAPPER));
     }
+    all.push(command("udevadm", &["settle"]));
     all
 }
 
