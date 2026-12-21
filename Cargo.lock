@@ -203,6 +203,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "solanum-os"
+version = "0.1.0"
+dependencies = [
+ "os-core",
+ "solanum-common",
+]
+
+[[package]]
 name = "solanum-reset"
 version = "0.1.0"
 dependencies = [
