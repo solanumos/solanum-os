@@ -275,6 +275,12 @@ impl Image {
         }
     }
 
+    pub fn without(&self, pieces: &[&'static str]) -> Vec<Problem> {
+        let paths = paths(&self.listing);
+        let missing = pieces.iter().filter(|piece| !there(&paths, piece));
+        missing.map(|piece| Problem::Piece(piece)).collect()
+    }
+
     pub fn problems(&self, needs: &Needs) -> Vec<Problem> {
         if !self.whole {
             return vec![Problem::Cut];

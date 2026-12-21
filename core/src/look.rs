@@ -9,6 +9,7 @@ use serde::{Deserialize, Serialize};
 use solanum_common::words::t;
 
 use crate::bootimage;
+use crate::images;
 use crate::kernels;
 use crate::luks::{self, Header};
 use crate::places::Places;
@@ -112,7 +113,7 @@ fn judged(
     root: &Root,
     release: &str,
 ) -> Result<(String, bool), String> {
-    let image = unlock::read(runs, &bootimage::path(&places.boot(), release))?;
+    let image = images::read(runs, &bootimage::path(&places.boot(), release))?;
     let lacks = |tpm: bool| match unlock::needs(places, root, release, tpm) {
         Ok(needs) => match image.problems(&needs) {
             problems if problems.is_empty() => String::new(),

@@ -1,16 +1,14 @@
-use std::fs::{self, File};
-use std::path::Path;
+use std::fs;
 
 use solanum_common::events::Kind;
 use solanum_common::words::t;
 
-use crate::bootimage::{self, CRYPT, Image, Lock, Needs};
+use crate::bootimage::{self, CRYPT, Lock, Needs};
 use crate::disk::{Disk, Done, Stop, failed, said};
 use crate::luks::{Header, Kind as Way};
 use crate::places::Places;
 use crate::root::{self, Root};
-use crate::runs::Runs;
-use crate::tpm;
+use crate::{images, tpm};
 
 const TRIES: usize = 3;
 
@@ -53,54 +51,12 @@ pub fn needs(places: &Places, root: &Root, release: &str, tpm: bool) -> Result<N
     })
 }
 
-pub fn read(runs: &mut dyn Runs, image: &Path) -> Result<Image, String> {
-    let listed = runs.run(&bootimage::list(image), &[])?;
-    let crypttab = runs.run(&bootimage::crypttab(image), &[])?;
-    Ok(Image::read(&listed, &crypttab))
-}
-
-fn renamed(fresh: &Path, image: &Path) -> Result<(), String> {
-    File::open(fresh)
-        .and_then(|file| file.sync_all())
-        .and_then(|()| fs::rename(fresh, image))
-        .map_err(|error| t("Can't put %s in place: %s", &[&image.display(), &error]))?;
-    if let Some(folder) = image.parent().and_then(|folder| File::open(folder).ok()) {
-        let _ = folder.sync_all();
-    }
-    Ok(())
-}
-
 impl Disk<'_> {
-    fn made(&mut self, needs: &Needs) -> Done<()> {
-        let build = bootimage::rebuild(&self.places.boot(), &needs.release);
-        self.ran(&build.make, &[])?;
-        let problems = read(self.runs, &build.fresh)?.problems(needs);
-        if !problems.is_empty() {
-            let why = bootimage::lacks(&needs.release, &problems);
-            return Err(Stop::Failed(why));
-        }
-        Ok(renamed(&build.fresh, &build.image)?)
-    }
-
-    fn sweep_images(&self) {
-        for image in bootimage::unfinished(&self.places.boot()) {
-            let _ = fs::remove_file(image);
-        }
-    }
-
     pub fn image(&mut self, release: &str, tpm: bool) -> Done<()> {
-        if !self.places.dracut() {
-            let other = "The boot images here aren't made by dracut";
-            return Err(Stop::Failed(t(other, &[])));
-        }
-        self.runs.without_apt()?;
         let words = t("Building the boot image for %s", &[&release]);
         self.talks.say(Kind::Busy, &words);
         let needs = needs(&self.places, &self.root, release, tpm)?;
-        self.sweep_images();
-        let made = self.made(&needs);
-        self.sweep_images();
-        made
+        Ok(images::build(&self.places, self.runs, &needs, &[])?)
     }
 
     pub fn rebuilt(&mut self, release: &str) -> Done<()> {

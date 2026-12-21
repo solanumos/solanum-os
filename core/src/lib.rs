@@ -5,6 +5,7 @@ pub mod burst;
 pub mod disk;
 pub mod drivers;
 pub mod grub;
+pub mod images;
 pub mod kernels;
 pub mod keyboards;
 pub mod look;
