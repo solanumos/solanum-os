@@ -10,5 +10,6 @@ pub mod live;
 pub mod luks;
 pub mod plan;
 pub mod recovery;
+pub mod report;
 pub mod table;
 pub mod texts;

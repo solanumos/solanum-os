@@ -1,0 +1,279 @@
+use serde::Serialize;
+use solanum_common::words::t;
+
+use crate::answers::Wishes;
+use crate::disks::{Contents, Device, Disks, Refusal, free, size};
+use crate::drivers::{self, Card, Driver};
+use crate::layout::Ids;
+use crate::live::{self, Block, Live};
+use crate::plan::{self, Machine, Plan};
+use crate::table::Table;
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Seen {
+    pub disks: Disks,
+    pub picked: Vec<Refusal>,
+    pub blocks: Vec<Block>,
+    pub machine: Machine,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+pub struct Said {
+    pub why: String,
+    pub words: String,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+pub struct Shown {
+    pub path: String,
+    pub name: String,
+    pub words: String,
+    pub size: u64,
+    pub id: String,
+    pub external: bool,
+    pub encrypted: bool,
+    pub contents: String,
+    pub holds: String,
+    pub refusals: Vec<Said>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+pub struct Part {
+    pub path: String,
+    pub size: u64,
+    pub words: String,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+pub struct Erased {
+    pub path: String,
+    pub name: String,
+    pub size: u64,
+    pub words: String,
+    pub partitions: Vec<Part>,
+    pub shared: Vec<String>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+pub struct Graphics {
+    pub cards: Vec<String>,
+    pub driver: String,
+    pub words: String,
+    pub packages: Vec<String>,
+    pub free_offered: bool,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+pub struct Report {
+    pub ready: bool,
+    pub blocks: Vec<Said>,
+    pub faults: Vec<Said>,
+    pub refusals: Vec<Said>,
+    pub disks: Vec<Shown>,
+    pub erases: Option<Erased>,
+    pub graphics: Graphics,
+    pub plan: Option<Plan>,
+}
+
+fn said(why: &str, words: String) -> Said {
+    Said {
+        why: why.to_string(),
+        words,
+    }
+}
+
+fn refused(refusal: &Refusal) -> Said {
+    said(refusal.word(), refusal.words())
+}
+
+fn root() -> bool {
+    unsafe { libc::geteuid() == 0 }
+}
+
+fn table_refusal(disk: &Device, table: Result<Option<Table>, String>) -> Option<Refusal> {
+    match table {
+        Ok(Some(table)) if !table.is_of(disk) => Some(Refusal::Changed),
+        Ok(_) => None,
+        Err(why) => Some(Refusal::Unread(why)),
+    }
+}
+
+fn busy(disk: &Device) -> Option<Refusal> {
+    let error = free(&disk.path).err()?;
+    match error.raw_os_error() {
+        Some(libc::EBUSY) if disk.idle() => Some(Refusal::Busy),
+        Some(libc::EBUSY) => None,
+        _ => Some(Refusal::Unread(error.to_string())),
+    }
+}
+
+impl Seen {
+    pub fn read(wishes: &Wishes) -> Result<Seen, String> {
+        let disks = Disks::read()?;
+        let mut picked = Vec::new();
+        if let Some(disk) = disks
+            .find(&wishes.disk, &wishes.disk_id)
+            .ok()
+            .filter(|_| root())
+        {
+            picked.extend(table_refusal(disk, Table::read(&disk.path)));
+            picked.extend(busy(disk));
+        }
+        Ok(Seen {
+            disks,
+            picked,
+            blocks: live::blocks(),
+            machine: Machine::read()?,
+        })
+    }
+
+    pub fn recorded(
+        wishes: &Wishes,
+        lsblk: &str,
+        sfdisk: Option<&str>,
+        live: Live,
+        machine: Machine,
+    ) -> Result<Seen, String> {
+        let disks = Disks::parse(lsblk, live)?;
+        let mut picked = Vec::new();
+        if let (Some(dump), Ok(disk)) = (sfdisk, disks.find(&wishes.disk, &wishes.disk_id)) {
+            picked.extend(table_refusal(disk, Table::parse(dump).map(Some)));
+        }
+        Ok(Seen {
+            disks,
+            picked,
+            blocks: Vec::new(),
+            machine,
+        })
+    }
+}
+
+fn shown(disks: &Disks, disk: &Device) -> Shown {
+    let contents = disk.contents();
+    Shown {
+        path: disk.path.clone(),
+        name: disk.short().to_string(),
+        words: disk.name(),
+        size: disk.size,
+        id: disk.id(),
+        external: disk.external(),
+        encrypted: disk.encrypted(),
+        contents: contents.word().to_string(),
+        holds: contents.words(),
+        refusals: disks.refusals(disk).iter().map(refused).collect(),
+    }
+}
+
+fn part(part: &Device) -> Part {
+    let name = match (part.part_name.as_str(), part.system.as_str()) {
+        ("", "") => t("Nothing the installer knows", &[]),
+        ("", system) => system.to_string(),
+        (name, "") => name.to_string(),
+        (name, system) => format!("{name}, {system}"),
+    };
+    Part {
+        path: part.path.clone(),
+        size: part.size,
+        words: format!("{} · {} · {name}", part.short(), size(part.size)),
+    }
+}
+
+fn erased(disks: &Disks, disk: &Device) -> Erased {
+    let words = match disk.contents() {
+        Contents::Windows => "Windows and everything else on %s is erased",
+        Contents::Linux => "Linux and everything else on %s is erased",
+        _ => "Everything on %s is erased",
+    };
+    let shared = disks.shared(disk);
+    let lost = "%s (%s) is on %s too, and all of it is lost";
+    let lines = shared.iter().map(|each| {
+        let place = each.path.rsplit('/').next().unwrap_or(&each.path);
+        t(lost, &[&place, &size(each.size), &each.disks.join(", ")])
+    });
+    Erased {
+        path: disk.path.clone(),
+        name: disk.short().to_string(),
+        size: disk.size,
+        words: t(words, &[&disk.name()]),
+        partitions: disk.partitions().into_iter().map(part).collect(),
+        shared: lines.collect(),
+    }
+}
+
+fn card(card: &Card) -> String {
+    match card.name.as_str() {
+        "" => format!("{:04x}:{:04x}", card.vendor, card.device),
+        name => name.to_string(),
+    }
+}
+
+fn graphics(wishes: &Wishes, machine: &Machine) -> Graphics {
+    let (fit, driver) = (drivers::driver(&machine.cards), machine.driver(wishes));
+    let offered = matches!(fit, Driver::Open | Driver::Closed);
+    let words = match driver {
+        Driver::Open => "NVIDIA's driver, with its open kernel module",
+        Driver::Closed => "NVIDIA's driver",
+        Driver::Nouveau if offered => "nouveau, the free driver",
+        Driver::Nouveau => {
+            "nouveau, the free driver: the card is too old for the one NVIDIA makes now"
+        }
+        Driver::InImage => "The one in the system already",
+    };
+    Graphics {
+        cards: machine.cards.iter().map(card).collect(),
+        driver: driver.word().to_string(),
+        words: t(words, &[]),
+        packages: driver
+            .packages()
+            .iter()
+            .map(|name| name.to_string())
+            .collect(),
+        free_offered: offered,
+    }
+}
+
+pub fn report(wishes: &Wishes, seen: &Seen, ids: &Ids) -> Report {
+    let disks = &seen.disks;
+    let mut refusals = Vec::new();
+    let mut picked = None;
+    let nameless = |disk: &&&Device| disk.path == wishes.disk && disk.id().is_empty();
+    if !wishes.disk.is_empty() {
+        match disks.find(&wishes.disk, &wishes.disk_id) {
+            Ok(disk) => {
+                refusals.extend(disks.refusals(disk).iter().map(refused));
+                refusals.extend(seen.picked.iter().map(refused));
+                picked = Some(disk);
+            }
+            Err(lost) => match disks.all().iter().find(nameless) {
+                Some(disk) => refusals.extend(disks.refusals(disk).iter().map(refused)),
+                None => refusals.push(said(lost.word(), lost.words())),
+            },
+        }
+    }
+    let faults = wishes.faults();
+    let blocks = &seen.blocks;
+    let ready = refusals.is_empty() && faults.is_empty() && blocks.is_empty();
+    let taken = picked.filter(|_| refusals.is_empty());
+    Report {
+        ready: ready && taken.is_some(),
+        blocks: blocks
+            .iter()
+            .map(|block| said(block.word(), block.words()))
+            .collect(),
+        faults: faults
+            .into_iter()
+            .map(|fault| said(fault.field.word(), fault.words))
+            .collect(),
+        refusals,
+        disks: disks
+            .all()
+            .into_iter()
+            .map(|disk| shown(disks, disk))
+            .collect(),
+        erases: taken.map(|disk| erased(disks, disk)),
+        graphics: graphics(wishes, &seen.machine),
+        plan: taken
+            .filter(|_| ready)
+            .map(|disk| plan::whole(wishes, disk, ids, &seen.machine)),
+    }
+}

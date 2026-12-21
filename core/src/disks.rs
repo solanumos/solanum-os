@@ -110,6 +110,7 @@ pub enum Refusal {
     Held(String),
     Busy,
     Changed,
+    Unread(String),
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -513,6 +514,7 @@ impl Refusal {
             Refusal::Held(_) => "held",
             Refusal::Busy => "busy",
             Refusal::Changed => "changed",
+            Refusal::Unread(_) => "unread",
         }
     }
 
@@ -546,6 +548,7 @@ impl Refusal {
                 "It changed while the installer was reading it. Look at the disks again",
                 &[],
             ),
+            Refusal::Unread(why) => t("It can't be read: %s", &[why]),
         }
     }
 }
