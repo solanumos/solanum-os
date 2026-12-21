@@ -287,6 +287,16 @@ fn graphics(wishes: &Wishes, machine: &Machine) -> Graphics {
     }
 }
 
+fn blocks(seen: &Seen) -> Vec<Said> {
+    let found = seen.blocks.iter();
+    let mut all: Vec<Said> = found.map(|each| said(each.word(), each.words())).collect();
+    if !seen.machine.has_admins() {
+        let words = "This stick's system has no group sudo, so nobody could look after the installed one, and nothing is erased";
+        all.push(said("no-sudo", t(words, &[])));
+    }
+    all
+}
+
 pub fn report(wishes: &Wishes, seen: &Seen, ids: &Ids) -> Report {
     let disks = &seen.disks;
     let mut refusals = Vec::new();
@@ -306,15 +316,12 @@ pub fn report(wishes: &Wishes, seen: &Seen, ids: &Ids) -> Report {
         }
     }
     let faults = wishes.faults();
-    let blocks = &seen.blocks;
+    let blocks = blocks(seen);
     let ready = refusals.is_empty() && faults.is_empty() && blocks.is_empty();
     let taken = picked.filter(|_| refusals.is_empty());
     Report {
         ready: ready && taken.is_some(),
-        blocks: blocks
-            .iter()
-            .map(|block| said(block.word(), block.words()))
-            .collect(),
+        blocks,
         faults: faults
             .into_iter()
             .map(|fault| said(fault.field.word(), fault.words))

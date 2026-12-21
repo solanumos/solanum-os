@@ -30,6 +30,7 @@ const NO_POINT: &str = "The first restore point wasn't taken. After the restart,
 const NO_LOG: &str =
     "The install's log couldn't go into the new system, so it's gone after the restart";
 const POWER: &str = "options nvidia NVreg_DynamicPowerManagement=0x02\n";
+const ADMIN: &str = "sudo";
 const GROUPS: [&str; 9] = [
     "adm",
     "audio",
@@ -37,7 +38,7 @@ const GROUPS: [&str; 9] = [
     "lpadmin",
     "netdev",
     "plugdev",
-    "sudo",
+    ADMIN,
     "users",
     "video",
 ];
@@ -211,6 +212,10 @@ impl Machine {
             cards: drivers::cards(),
             ssh: Path::new("/usr/sbin/sshd").exists(),
         })
+    }
+
+    pub fn has_admins(&self) -> bool {
+        self.groups.iter().any(|group| group == ADMIN)
     }
 
     pub fn driver(&self, wishes: &Wishes) -> Driver {
