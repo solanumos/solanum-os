@@ -28,7 +28,7 @@ pub fn run(_call: &Call) -> Done {
     }
     if let Err(why) = keep::ran(UPDATE_GRUB, &[], GRUB_TIME).and_then(|()| newest_starts()) {
         if before.is_some() {
-            keep::put_back(before);
+            return Err(keep::told(why, keep::put_back(before)));
         }
         return Err(why);
     }

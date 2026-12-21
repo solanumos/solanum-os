@@ -70,7 +70,7 @@ fn starts(id: &str) -> Done {
     Err(t(later, &[&KEPT]).into())
 }
 
-pub fn put_back(before: Option<Vec<u8>>) {
+pub fn put_back(before: Option<Vec<u8>>) -> Result<(), String> {
     let restored = match before {
         Some(data) => solanum_common::fs::install(Path::new(KEPT), &data, 0o644),
         None => fs::remove_file(KEPT).or_else(|error| match error.kind() {
@@ -79,10 +79,19 @@ pub fn put_back(before: Option<Vec<u8>>) {
         }),
     };
     if let Err(error) = restored {
-        log::error(format_args!("{KEPT} wasn't put back: {error}"));
+        let failed = "Putting %s back failed too: %s, so GRUB's settings may still hold the change";
+        return Err(t(failed, &[&KEPT, &error]));
     }
-    if let Err(error) = ran(UPDATE_GRUB, &[], GRUB_TIME) {
-        log::error(format_args!("after putting {KEPT} back: {error}"));
+    ran(UPDATE_GRUB, &[], GRUB_TIME).map_err(|error| {
+        let again = "%s is back as it was, but %s, so grub.cfg may still hold the change";
+        t(again, &[&KEPT, &error])
+    })
+}
+
+pub fn told(why: Box<dyn Error>, left: Result<(), String>) -> Box<dyn Error> {
+    match left {
+        Ok(()) => why,
+        Err(left) => format!("{why}. {left}").into(),
     }
 }
 
@@ -192,11 +201,10 @@ pub fn run(call: &Call) -> Done {
     let owned = package.is_some();
     let switched = mark_manual(package)?;
     if let Err(why) = apply(&id) {
-        put_back(before);
-        if let Err(error) = unmark(&switched.into_iter().collect::<Vec<_>>()) {
-            log::error(format_args!("apt's mark wasn't put back: {error}"));
-        }
-        return Err(why);
+        let why = told(why, put_back(before));
+        let marks = unmark(&switched.into_iter().collect::<Vec<_>>());
+        let still = |error: Box<dyn Error>| t("apt's mark stays manual: %s", &[&error]);
+        return Err(told(why, marks.map_err(still)));
     }
     let kept = match owned {
         true => "The computer starts %s from now on, and apt keeps it installed",
