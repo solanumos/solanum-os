@@ -13,5 +13,6 @@ pub mod luks;
 pub mod plan;
 pub mod recovery;
 pub mod report;
+pub mod stream;
 pub mod table;
 pub mod texts;
