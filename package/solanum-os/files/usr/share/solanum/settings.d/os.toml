@@ -1,0 +1,32 @@
+[[list]]
+name = "hardware.kernels"
+page = "hardware"
+section = "Kernel"
+label = "Kernels"
+help = "Newest last. The computer starts the newest, unless you keep another"
+keywords = ["kernel", "linux", "boot", "grub", "older kernel", "keep", "newest"]
+get = ["solanum-kernel", "list", "--json"]
+at = "kernels"
+empty = "There's no kernel in /boot"
+
+[list.item]
+id = "release"
+label = "release"
+detail = "version"
+value = "marks"
+
+[[list.action]]
+name = "keep"
+label = "Keep"
+asks = "sure"
+question = "Keep %s? The computer starts it every time, until you choose Start the newest"
+run = ["solanum-kernel", "keep", "{id}", "--events"]
+events = true
+
+[[list.action]]
+name = "newest"
+label = "Start the newest"
+whole = true
+run = ["solanum-kernel", "newest", "--events"]
+events = true
+needs = ["/etc/default/grub.d/solanum-kernel.cfg"]

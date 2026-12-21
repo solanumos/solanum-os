@@ -1,0 +1,13 @@
+Package: solanum-os
+Architecture: any
+Maintainer: Ahmadlolbit <ahmadyassin714@gmail.com>
+Depends: ${shlibs:Depends}, pkexec, grub2-common, apt
+Section: admin
+Priority: optional
+Homepage: https://github.com/solanumos/solanum-os
+Description: The tools that look after Solanum once it's installed
+ solanum-kernel lists the kernels in /boot with the packages they come from,
+ the one running, and the one GRUB starts, every time and at the next start
+ only. It keeps the one you choose: GRUB starts it from then on, and apt
+ keeps it installed. Then it lets it go again: GRUB starts the newest, and
+ apt may take it away once it's no longer needed.
