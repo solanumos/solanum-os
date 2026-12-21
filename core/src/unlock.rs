@@ -82,6 +82,12 @@ impl Disk<'_> {
         Ok(renamed(&build.fresh, &build.image)?)
     }
 
+    fn sweep_images(&self) {
+        for image in bootimage::unfinished(&self.places.boot()) {
+            let _ = fs::remove_file(image);
+        }
+    }
+
     pub fn image(&mut self, release: &str, tpm: bool) -> Done<()> {
         if !self.places.dracut() {
             let other = "The boot images here aren't made by dracut";
@@ -90,8 +96,9 @@ impl Disk<'_> {
         let words = t("Building the boot image for %s", &[&release]);
         self.talks.say(Kind::Busy, &words);
         let needs = needs(&self.places, &self.root, release, tpm)?;
+        self.sweep_images();
         let made = self.made(&needs);
-        let _ = fs::remove_file(bootimage::rebuild(&self.places.boot(), release).fresh);
+        self.sweep_images();
         made
     }
 

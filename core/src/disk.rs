@@ -11,10 +11,12 @@ use crate::luks::{self, Command, Header, Proof, Refusal, Unproven};
 use crate::places::Places;
 use crate::recovery;
 use crate::root::Root;
-use crate::runs::{Runs, Talks};
+use crate::runs::{PINS, Runs, Talks};
+use crate::tpm::CREDENTIAL;
 
 const TRIES: usize = 3;
 const SLOTS: usize = 32;
+const COPIES: &str = "luks-header-";
 const COPY: &str = "header";
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -131,7 +133,7 @@ impl Disk<'_> {
     }
 
     fn copy(&self) -> PathBuf {
-        let name = format!("luks-header-{}", std::process::id());
+        let name = format!("{COPIES}{}", std::process::id());
         self.places.aside().join(name).join(COPY)
     }
 
@@ -157,6 +159,18 @@ impl Disk<'_> {
             .create(self.places.aside())
             .and_then(|()| DirBuilder::new().mode(0o700).create(folder))
             .map_err(|error| t("Can't make %s: %s", &[&folder.display(), &error]))
+    }
+
+    fn sweep(&self) {
+        let entries = fs::read_dir(self.places.aside()).into_iter().flatten();
+        for entry in entries.flatten() {
+            let name = entry.file_name().to_string_lossy().into_owned();
+            let left = [(COPIES, COPY), (PINS, CREDENTIAL)];
+            if let Some((_, file)) = left.iter().find(|(start, _)| name.starts_with(start)) {
+                let _ = fs::remove_file(entry.path().join(file));
+                let _ = fs::remove_dir(entry.path());
+            }
+        }
     }
 
     fn forget(&mut self) {
@@ -238,6 +252,7 @@ impl Disk<'_> {
             let meanwhile = "The disk's keys changed meanwhile, so nothing was done. Try again";
             return Err(Stop::Failed(t(meanwhile, &[])));
         }
+        self.sweep();
         self.copy_folder()?;
         if let Err(why) = self.copied(before) {
             self.forget();

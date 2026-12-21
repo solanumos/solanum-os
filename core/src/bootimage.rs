@@ -14,6 +14,7 @@ use crate::root::{self, BY_UUID};
 pub const TPM_OPTION: &str = "tpm2-device=auto";
 pub const CRYPT: &str = "dm_crypt";
 const PREFIX: &str = "initrd.img-";
+const KERNEL: &str = "vmlinuz-";
 const BESIDE: &str = ".new";
 const CRYPTTAB: &str = "etc/crypttab";
 const CMDLINE: &str = "dracut cmdline:";
@@ -120,6 +121,18 @@ pub fn rebuild(boot: &Path, release: &str) -> Rebuild {
         list,
         crypttab,
     }
+}
+
+pub fn unfinished(boot: &Path) -> Vec<PathBuf> {
+    let left = |name: String| {
+        let release = name.strip_prefix(PREFIX)?.strip_suffix(BESIDE)?;
+        let whole = boot.join(format!("{KERNEL}{release}{BESIDE}")).exists();
+        (!whole).then(|| boot.join(&name))
+    };
+    let entries = fs::read_dir(boot).into_iter().flatten().flatten();
+    entries
+        .filter_map(|entry| left(entry.file_name().into_string().ok()?))
+        .collect()
 }
 
 pub fn drivers(device: &Path) -> Vec<String> {

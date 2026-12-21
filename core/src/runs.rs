@@ -14,6 +14,7 @@ use crate::luks::{Command, Input};
 use crate::places::Places;
 use crate::tpm::CREDENTIAL;
 
+pub const PINS: &str = "pin-";
 const BUILDER: &str = "dracut";
 const BUILD_TIME: u64 = 1800;
 const TIME: u64 = 300;
@@ -88,7 +89,7 @@ fn in_memory(data: &[u8]) -> io::Result<File> {
 impl Credentials {
     fn new(places: &Places, pin: &str) -> io::Result<Credentials> {
         let file = in_memory(pin.as_bytes())?;
-        let folder = places.aside().join(format!("pin-{}", std::process::id()));
+        let folder = places.aside().join(format!("{PINS}{}", std::process::id()));
         DirBuilder::new().mode(0o700).create(&folder)?;
         let made = Credentials { folder, _pin: file };
         let place = format!("/proc/self/fd/{}", made._pin.as_raw_fd());
