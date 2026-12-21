@@ -15,7 +15,8 @@ Description: The tools that look after Solanum once it's installed
  solanum-boot shows or hides GRUB's menu, turns the splash on or off, and
  adds options to the kernel's line, except those the computer couldn't start
  with. GRUB's settings go back as they were when its menu can't be made. The
- menu is hidden for three seconds, unless GRUB looks for other systems.
+ menu is hidden for three seconds, unless GRUB looks for other systems or a
+ file of your own says how long it waits.
  .
  solanum-disk looks after the encrypted disk the system runs from. It
  changes the disk password, makes, checks and removes the recovery key, and
