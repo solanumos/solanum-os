@@ -28,7 +28,7 @@ fn usage() -> ExitCode {
     eprintln!(
         "{}",
         t(
-            "usage: solanum-kernel [list [--json] | keep VERSION [--events]]",
+            "usage: solanum-kernel [list [--json] | keep VERSION [--events] | newest [--events]]",
             &[]
         )
     );
@@ -50,6 +50,7 @@ fn main() -> ExitCode {
     let done = match words.as_slice() {
         [] | ["list"] if !events => return show::list(json),
         ["keep", release] if !json => act::keep(release, events),
+        ["newest"] if !json => act::newest(events),
         _ => return usage(),
     };
     match done {

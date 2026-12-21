@@ -28,8 +28,16 @@ pub fn keep(release: &str, events: bool) -> Result<ExitCode, String> {
             &[&release],
         ));
     }
+    run("keep-kernel", &[release], events)
+}
+
+pub fn newest(events: bool) -> Result<ExitCode, String> {
+    run("newest-kernel", &[], events)
+}
+
+fn run(verb: &str, args: &[&str], events: bool) -> Result<ExitCode, String> {
     let started = privilege::root("os")
-        .verb("keep-kernel", &[release])
+        .verb(verb, args)
         .run()
         .map_err(|error| t("Can't start os-helper: %s", &[&error]))?;
     if events {
