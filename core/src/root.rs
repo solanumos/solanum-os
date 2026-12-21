@@ -1,0 +1,201 @@
+use std::fmt;
+use std::fs;
+use std::path::{Path, PathBuf};
+
+use solanum_common::words::t;
+
+use crate::places::Places;
+
+const LUKS2: &str = "CRYPT-LUKS2-";
+const LUKS1: &str = "CRYPT-LUKS1-";
+const CRYPT: &str = "CRYPT-";
+const DEEPEST: usize = 8;
+const NAMED: [(&str, &str); 6] = [
+    ("UUID=", "disk/by-uuid"),
+    ("PARTUUID=", "disk/by-partuuid"),
+    ("LABEL=", "disk/by-label"),
+    ("PARTLABEL=", "disk/by-partlabel"),
+    ("ID=", "disk/by-id"),
+    ("/dev/", ""),
+];
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Root {
+    pub mapper: String,
+    pub device: String,
+    pub uuid: String,
+    pub filesystem: String,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Absent {
+    Plain,
+    Several,
+    Old(String),
+    Unknown(String),
+}
+
+fn text(path: PathBuf) -> Option<String> {
+    let text = fs::read_to_string(path).ok()?;
+    Some(text.trim().to_string()).filter(|text| !text.is_empty())
+}
+
+fn names(folder: PathBuf) -> Vec<String> {
+    let Ok(entries) = fs::read_dir(folder) else {
+        return Vec::new();
+    };
+    let mut names: Vec<String> = entries
+        .flatten()
+        .filter_map(|entry| entry.file_name().into_string().ok())
+        .collect();
+    names.sort();
+    names
+}
+
+fn mounted(mounts: &str) -> Option<(String, String)> {
+    let root = |line: &str| {
+        let (place, source) = line.split_once(" - ")?;
+        (place.split(' ').nth(4) == Some("/")).then_some(())?;
+        let mut fields = source.split(' ');
+        Some((fields.next()?.to_string(), fields.next()?.to_string()))
+    };
+    mounts.lines().filter_map(root).last()
+}
+
+fn block(places: &Places, source: &str) -> Option<String> {
+    let path = fs::canonicalize(places.device(source)?).ok()?;
+    Some(path.file_name()?.to_str()?.to_string())
+}
+
+fn together(places: &Places, block: &str) -> usize {
+    let pools = names(places.btrfs());
+    let devices = |pool: &String| names(places.btrfs().join(pool).join("devices"));
+    let pool = pools
+        .iter()
+        .map(devices)
+        .find(|names| names.iter().any(|name| name == block));
+    pool.map_or(1, |names| names.len())
+}
+
+fn dashed(hex: &str) -> Option<String> {
+    let whole = hex.len() == 32 && hex.bytes().all(|byte| byte.is_ascii_hexdigit());
+    whole.then(|| {
+        let parts = [
+            &hex[..8],
+            &hex[8..12],
+            &hex[12..16],
+            &hex[16..20],
+            &hex[20..],
+        ];
+        parts.join("-")
+    })
+}
+
+fn locked(places: &Places, block: &str) -> Result<(String, String, String), Absent> {
+    let mut block = block.to_string();
+    for _ in 0..DEEPEST {
+        let folder = places.blocks().join(&block);
+        let below = names(folder.join("slaves"));
+        let uuid = text(folder.join("dm/uuid")).unwrap_or_default();
+        if below.is_empty() {
+            return Err(Absent::Plain);
+        }
+        if below.len() > 1 {
+            return Err(Absent::Several);
+        }
+        if !uuid.starts_with(CRYPT) {
+            block.clone_from(&below[0]);
+            continue;
+        }
+        let device = format!("/dev/{}", below[0]);
+        if uuid.starts_with(LUKS1) {
+            return Err(Absent::Old(device));
+        }
+        let hex = uuid.strip_prefix(LUKS2).and_then(|rest| rest.get(..32));
+        let found = hex.and_then(dashed).zip(text(folder.join("dm/name")));
+        return found
+            .map(|(uuid, mapper)| (mapper, device, uuid))
+            .ok_or(Absent::Unknown(uuid));
+    }
+    Err(Absent::Unknown(block))
+}
+
+pub fn find(places: &Places) -> Result<Root, Absent> {
+    let mounts = fs::read_to_string(places.mounts())
+        .map_err(|error| Absent::Unknown(format!("{}: {error}", places.mounts().display())))?;
+    let Some((filesystem, source)) = mounted(&mounts) else {
+        return Err(Absent::Unknown("/".to_string()));
+    };
+    let Some(block) = block(places, &source) else {
+        return Err(Absent::Unknown(source));
+    };
+    if together(places, &block) > 1 {
+        return Err(Absent::Several);
+    }
+    let (mapper, device, uuid) = locked(places, &block)?;
+    Ok(Root {
+        mapper,
+        device,
+        uuid,
+        filesystem,
+    })
+}
+
+fn same(places: &Places, source: &str, root: &Root) -> bool {
+    let source = source.replace('"', "");
+    if let Some(uuid) = source
+        .strip_prefix("UUID=")
+        .or_else(|| source.strip_prefix("/dev/disk/by-uuid/"))
+    {
+        return uuid.eq_ignore_ascii_case(&root.uuid);
+    }
+    let place = NAMED.iter().find_map(|(start, folder)| {
+        let name = source.strip_prefix(start)?;
+        Some(places.devices().join(folder).join(name))
+    });
+    let real = |path: &Path| fs::canonicalize(path).ok();
+    let device = places.device(&root.device).and_then(|device| real(&device));
+    device.is_some() && place.and_then(|place| real(&place)) == device
+}
+
+pub fn listed(places: &Places, crypttab: &str, root: &Root) -> Result<(), String> {
+    let line = crypttab
+        .lines()
+        .map(|line| line.split_whitespace().collect::<Vec<&str>>())
+        .find(|fields| fields.len() > 1 && fields[0] == root.mapper);
+    match line {
+        None => Err(t(
+            "/etc/crypttab has no line for %s, the disk the system runs from",
+            &[&root.mapper],
+        )),
+        Some(fields) if same(places, fields[1], root) => Ok(()),
+        Some(fields) => Err(t(
+            "/etc/crypttab says %s is %s, but the system runs from %s",
+            &[&root.mapper, &fields[1], &root.device],
+        )),
+    }
+}
+
+impl Root {
+    pub fn block(&self) -> &str {
+        self.device.rsplit('/').next().unwrap_or(&self.device)
+    }
+}
+
+impl fmt::Display for Absent {
+    fn fmt(&self, formatter: &mut fmt::Formatter) -> fmt::Result {
+        let words = match self {
+            Absent::Plain => t("The system isn't on an encrypted disk", &[]),
+            Absent::Several => t(
+                "The system is on more than one disk, and solanum-disk looks after one",
+                &[],
+            ),
+            Absent::Old(device) => t(
+                "%s is LUKS1, which solanum-disk doesn't look after",
+                &[device],
+            ),
+            Absent::Unknown(what) => t("Can't tell which disk the system is on: %s", &[what]),
+        };
+        formatter.write_str(&words)
+    }
+}

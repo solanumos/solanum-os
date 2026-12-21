@@ -1,0 +1,73 @@
+use std::path::{Path, PathBuf};
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Places(PathBuf);
+
+impl Default for Places {
+    fn default() -> Places {
+        Places::under(Path::new("/"))
+    }
+}
+
+impl Places {
+    pub fn under(root: &Path) -> Places {
+        Places(root.to_path_buf())
+    }
+
+    pub fn mounts(&self) -> PathBuf {
+        self.0.join("proc/self/mountinfo")
+    }
+
+    pub fn blocks(&self) -> PathBuf {
+        self.0.join("sys/class/block")
+    }
+
+    pub fn btrfs(&self) -> PathBuf {
+        self.0.join("sys/fs/btrfs")
+    }
+
+    pub fn tpm_driver(&self) -> PathBuf {
+        self.0.join("sys/class/tpm/tpm0/device")
+    }
+
+    pub fn devices(&self) -> PathBuf {
+        self.0.join("dev")
+    }
+
+    pub fn device(&self, path: &str) -> Option<PathBuf> {
+        Some(self.devices().join(path.strip_prefix("/dev/")?))
+    }
+
+    pub fn tpm(&self) -> PathBuf {
+        self.0.join("dev/tpmrm0")
+    }
+
+    pub fn tpm_tools(&self) -> PathBuf {
+        self.0.join("usr/bin/tpm2")
+    }
+
+    pub fn crypttab(&self) -> PathBuf {
+        self.0.join("etc/crypttab")
+    }
+
+    pub fn boot(&self) -> PathBuf {
+        self.0.join("boot")
+    }
+
+    pub fn modules(&self) -> PathBuf {
+        self.0.join("lib/modules")
+    }
+
+    pub fn aside(&self) -> PathBuf {
+        self.0.join("run/solanum")
+    }
+
+    pub fn seen(&self) -> PathBuf {
+        self.0.join("var/lib/solanum/os")
+    }
+
+    pub fn dracut(&self) -> bool {
+        self.0.join("etc/kernel/postinst.d/dracut").exists()
+            && !self.0.join("usr/sbin/update-initramfs").exists()
+    }
+}
