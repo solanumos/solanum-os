@@ -1,5 +1,6 @@
 pub mod answers;
 pub mod bootimage;
+pub mod disk;
 pub mod drivers;
 pub mod kernels;
 pub mod keyboards;
@@ -7,4 +8,5 @@ pub mod luks;
 pub mod places;
 pub mod recovery;
 pub mod root;
+pub mod runs;
 pub mod tpm;
