@@ -5,6 +5,7 @@ Depends: ${shlibs:Depends}
 Section: admin
 Priority: optional
 Homepage: https://github.com/solanumos/solanum-os
-Description: The kernels you have, and the one the computer starts
- Lists the kernels in /boot with the packages they come from, the one
- running, and the one GRUB starts, every time and at the next start only.
+Description: The tools that look after Solanum once it's installed
+ solanum-kernel lists the kernels in /boot with the packages they come from,
+ the one running, and the one GRUB starts, every time and at the next start
+ only.
