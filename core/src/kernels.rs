@@ -229,6 +229,11 @@ pub fn installed(boot: &Path) -> Result<Vec<Kernel>, String> {
         .collect())
 }
 
+pub fn text(path: &Path) -> Option<String> {
+    let data = fs::read(path).ok()?;
+    Some(String::from_utf8_lossy(&data).into_owned())
+}
+
 pub fn running() -> Option<String> {
     let text = fs::read_to_string(RUNNING).ok()?;
     Some(text.trim().to_string()).filter(|release| !release.is_empty())
@@ -264,13 +269,13 @@ fn setting_files() -> Vec<PathBuf> {
 pub fn setting() -> String {
     setting_files()
         .iter()
-        .filter_map(|file| chosen_in(&fs::read_to_string(file).ok()?))
+        .filter_map(|file| chosen_in(&text(file)?))
         .last()
         .unwrap_or_default()
 }
 
 pub fn environment() -> HashMap<String, String> {
-    let text = fs::read_to_string(ENVIRONMENT).unwrap_or_default();
+    let text = text(Path::new(ENVIRONMENT)).unwrap_or_default();
     text.lines()
         .filter(|line| !line.starts_with('#'))
         .filter_map(|line| line.split_once('='))

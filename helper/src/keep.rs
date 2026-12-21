@@ -34,7 +34,7 @@ pub fn ran(program: &str, args: &[&str], seconds: u64) -> Done {
 }
 
 pub fn menu() -> String {
-    fs::read_to_string(MENU).unwrap_or_default()
+    kernels::text(Path::new(MENU)).unwrap_or_default()
 }
 
 fn plain(id: &str) -> bool {
