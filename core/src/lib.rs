@@ -1,8 +1,10 @@
 pub mod answers;
+pub mod bootimage;
 pub mod disks;
 pub mod drivers;
 pub mod kernels;
 pub mod keyboards;
 pub mod live;
+pub mod luks;
 pub mod recovery;
 pub mod table;
