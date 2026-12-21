@@ -40,6 +40,13 @@ pub struct Machine {
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+pub struct Same {
+    pub path: String,
+    pub id: String,
+    pub size: u64,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "kebab-case")]
 pub enum Work {
     Run(Command),
@@ -57,9 +64,9 @@ pub enum Work {
         path: String,
         line: String,
     },
-    SameDisk {
+    SameDisk(Same),
+    Unused {
         path: String,
-        id: String,
     },
     BootImage {
         release: String,
@@ -128,6 +135,16 @@ fn step(title: &str, work: Vec<Work>) -> Step {
     }
 }
 
+impl Same {
+    pub fn of(disk: &Device) -> Same {
+        Same {
+            path: disk.path.clone(),
+            id: disk.id(),
+            size: disk.size,
+        }
+    }
+}
+
 impl Machine {
     pub fn read() -> Result<Machine, String> {
         let releases = kernels::releases(Path::new(BOOT));
@@ -175,10 +192,11 @@ pub fn groups(table: &str) -> Vec<String> {
 }
 
 fn let_go(disk: &Device) -> Step {
-    let mut work = run(commands::let_go(disk));
-    work.push(Work::SameDisk {
+    let mut work = vec![Work::SameDisk(Same::of(disk))];
+    work.extend(run(commands::let_go(disk)));
+    work.push(Work::SameDisk(Same::of(disk)));
+    work.push(Work::Unused {
         path: disk.path.clone(),
-        id: disk.id(),
     });
     step("Let go of the disk", work)
 }
