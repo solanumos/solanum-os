@@ -3,6 +3,7 @@ use std::path::Path;
 
 use serde::Serialize;
 
+use crate::answers::Answers;
 use crate::bootimage::Rebuild;
 use crate::disks::{Device, UNFINISHED};
 use crate::drivers::Driver;
@@ -65,6 +66,15 @@ fn at(place: &str) -> String {
     match place {
         "/" => TARGET.to_string(),
         place => format!("{TARGET}{place}"),
+    }
+}
+
+impl Secret {
+    pub fn input(self, answers: &Answers) -> String {
+        match self {
+            Secret::DiskPassword => answers.password.clone(),
+            Secret::Login => format!("{}:{}\n", answers.wishes.user, answers.secret),
+        }
     }
 }
 
