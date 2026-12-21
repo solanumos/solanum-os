@@ -76,6 +76,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "os-install"
+version = "0.1.0"
+dependencies = [
+ "libc",
+ "os-core",
+ "solanum-common",
+]
+
+[[package]]
 name = "proc-macro2"
 version = "1.0.92"
 source = "registry+https://github.com/rust-lang/crates.io-index"
