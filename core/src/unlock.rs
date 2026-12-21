@@ -60,7 +60,9 @@ pub fn read(runs: &mut dyn Runs, image: &Path) -> Result<Image, String> {
 }
 
 fn renamed(fresh: &Path, image: &Path) -> Result<(), String> {
-    fs::rename(fresh, image)
+    File::open(fresh)
+        .and_then(|file| file.sync_all())
+        .and_then(|()| fs::rename(fresh, image))
         .map_err(|error| t("Can't put %s in place: %s", &[&image.display(), &error]))?;
     if let Some(folder) = image.parent().and_then(|folder| File::open(folder).ok()) {
         let _ = folder.sync_all();
