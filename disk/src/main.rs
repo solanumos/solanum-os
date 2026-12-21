@@ -1,4 +1,3 @@
-mod act;
 mod ask;
 
 use std::env;
@@ -6,26 +5,10 @@ use std::process::ExitCode;
 
 use os_core::places::Places;
 use os_core::state;
-use solanum_common::events::{self, Event, Kind};
+use os_core::tool::{self, Asked};
 use solanum_common::words::{self, t};
 
-const OPTIONS: [&str; 2] = ["--json", "--events"];
 const TPM_ON: &str = "disk-tpm-on";
-
-fn split(all: Vec<String>) -> Result<(Vec<String>, Vec<String>), String> {
-    let (mut words, mut options) = (Vec::new(), Vec::new());
-    for arg in all {
-        if arg.starts_with('-') && arg.len() > 1 {
-            if !OPTIONS.contains(&arg.as_str()) {
-                return Err(t("solanum-disk has no option %s", &[&arg]));
-            }
-            options.push(arg);
-        } else {
-            words.push(arg);
-        }
-    }
-    Ok((words, options))
-}
 
 fn usage() -> ExitCode {
     eprintln!(
@@ -49,17 +32,15 @@ fn status(json: bool) -> ExitCode {
 
 fn main() -> ExitCode {
     words::start("solanum-os");
-    let (args, options) = match split(env::args().skip(1).collect()) {
-        Ok(split) => split,
+    let asked = match Asked::read("solanum-disk", env::args().skip(1)) {
+        Ok(asked) => asked,
         Err(why) => {
             eprintln!("{why}");
             return usage();
         }
     };
-    let has = |name: &str| options.iter().any(|option| option == name);
-    let (json, events) = (has("--json"), has("--events"));
-    let words: Vec<&str> = args.iter().map(String::as_str).collect();
-    let verb = match words.as_slice() {
+    let (json, events) = (asked.json, asked.events);
+    let verb = match asked.words().as_slice() {
         [] | ["status"] if !events => return status(json),
         _ if json => return usage(),
         ["password"] => "disk-password",
@@ -72,21 +53,13 @@ fn main() -> ExitCode {
     };
     let state = state::read(&Places::default());
     if let Err(absent) = state.root {
-        return fail(&absent.to_string(), events);
+        return tool::fail(&absent.to_string(), events);
     }
     if let Some(why) = state.missing.filter(|_| verb == TPM_ON) {
-        return fail(&why, events);
+        return tool::fail(&why, events);
     }
-    match act::run(verb, events) {
+    match tool::run(verb, &[], events, ask::answer) {
         Ok(code) => code,
-        Err(why) => fail(&why, events),
+        Err(why) => tool::fail(&why, events),
     }
-}
-
-fn fail(why: &str, events: bool) -> ExitCode {
-    match events {
-        true => events::send(&Event::new(Kind::Fail, why)),
-        false => eprintln!("{why}"),
-    }
-    ExitCode::FAILURE
 }

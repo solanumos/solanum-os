@@ -4,7 +4,37 @@ use solanum_common::events::{self, Ending, Event, Kind};
 use solanum_common::privilege::{self, DISMISSED, NOT_ALLOWED};
 use solanum_common::words::t;
 
-use crate::ask;
+const HELPER: &str = "os";
+const JSON: &str = "--json";
+const EVENTS: &str = "--events";
+
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Asked {
+    pub words: Vec<String>,
+    pub json: bool,
+    pub events: bool,
+}
+
+impl Asked {
+    pub fn read(program: &str, all: impl Iterator<Item = String>) -> Result<Asked, String> {
+        let mut asked = Asked::default();
+        for arg in all {
+            match arg.as_str() {
+                JSON => asked.json = true,
+                EVENTS => asked.events = true,
+                option if option.starts_with('-') && option.len() > 1 => {
+                    return Err(t("%s has no option %s", &[&program, &option]));
+                }
+                _ => asked.words.push(arg),
+            }
+        }
+        Ok(asked)
+    }
+
+    pub fn words(&self) -> Vec<&str> {
+        self.words.iter().map(String::as_str).collect()
+    }
+}
 
 fn code(ending: &Ending) -> ExitCode {
     match ending.code {
@@ -22,9 +52,18 @@ fn print(event: &Event) {
     }
 }
 
-pub fn run(verb: &str, events: bool) -> Result<ExitCode, String> {
-    let mut started = privilege::root("os")
-        .verb(verb, &[])
+pub fn silent(_event: &Event) -> Option<String> {
+    None
+}
+
+pub fn run(
+    verb: &str,
+    args: &[&str],
+    events: bool,
+    answer: fn(&Event) -> Option<String>,
+) -> Result<ExitCode, String> {
+    let mut started = privilege::root(HELPER)
+        .verb(verb, args)
         .run()
         .map_err(|error| t("Can't start os-helper: %s", &[&error]))?;
     if events {
@@ -39,13 +78,13 @@ pub fn run(verb: &str, events: bool) -> Result<ExitCode, String> {
             print(&event);
             continue;
         }
-        let answer = match left {
+        let given = match left {
             true => None,
-            false => ask::answer(&event),
+            false => answer(&event),
         };
-        match answer {
-            Some(answer) => {
-                let _ = started.answer(&answer);
+        match given {
+            Some(given) => {
+                let _ = started.answer(&given);
             }
             None => {
                 left = true;
@@ -65,4 +104,12 @@ pub fn run(verb: &str, events: bool) -> Result<ExitCode, String> {
         }
     }
     Ok(code(&ending))
+}
+
+pub fn fail(why: &str, events: bool) -> ExitCode {
+    match events {
+        true => events::send(&Event::new(Kind::Fail, why)),
+        false => eprintln!("{why}"),
+    }
+    ExitCode::FAILURE
 }
