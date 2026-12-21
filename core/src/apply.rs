@@ -593,9 +593,13 @@ impl Install<'_> {
         self.say(Kind::Result, DISK, &[word]);
         let name = self.picked.name();
         self.told(Kind::Text, &t(words, &[&name]));
+        self.still_open();
+    }
+
+    fn still_open(&mut self) {
         let open = format!("/dev/mapper/{MAPPER}");
         if self.hands.mounted(TARGET) || self.hands.there(&open) {
-            let still = "The new system is still open. Restart before you take the disk out";
+            let still = "Something still uses the new system, so its disk is still open. Choose Restart here, which closes it, and don't turn the computer off by its power button";
             self.told(Kind::Warn, &t(still, &[]));
         }
     }
@@ -608,6 +612,7 @@ impl Install<'_> {
         let done =
             "SolanumOS is installed. Restart, take the USB stick out, and type your disk password";
         self.told(Kind::Text, &t(done, &[]));
+        self.still_open();
         DONE
     }
 }

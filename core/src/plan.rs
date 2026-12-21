@@ -416,7 +416,11 @@ fn log() -> Step {
 }
 
 fn closing(disk: &Device, ids: &Ids) -> Step {
-    let mut work = run(vec![commands::unmount_system(), commands::close_disk()]);
+    let mut work = run(vec![
+        commands::write_out(),
+        commands::unmount_system(),
+        commands::close_disk(),
+    ]);
     work.push(Work::Name {
         disk: Same::of(disk),
         root: ids.root.clone(),

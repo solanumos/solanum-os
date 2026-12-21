@@ -519,6 +519,10 @@ pub fn take_restore_point(words: &str) -> Command {
     inside("/usr/lib/solanum/restore-helper", &["setup", words])
 }
 
+pub fn write_out() -> Command {
+    command("sync", &[])
+}
+
 pub fn unmount_system() -> Command {
     let lazy = command("umount", &["--recursive", "--lazy", TARGET]);
     unmount(TARGET).or(STILL_USED, lazy)
