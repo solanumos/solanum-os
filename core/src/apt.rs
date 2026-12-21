@@ -1,0 +1,63 @@
+use std::fs::{File, OpenOptions};
+use std::io;
+use std::os::fd::AsRawFd;
+use std::os::unix::fs::OpenOptionsExt;
+use std::thread;
+use std::time::{Duration, Instant};
+
+use solanum_common::apt::Run;
+use solanum_common::words::t;
+
+use crate::places::Places;
+
+pub const WAIT: Duration = Duration::from_secs(30);
+const PAUSE: Duration = Duration::from_millis(250);
+
+fn take(file: &File) -> io::Result<bool> {
+    let mut lock: libc::flock = unsafe { std::mem::zeroed() };
+    lock.l_type = libc::F_WRLCK as libc::c_short;
+    lock.l_whence = libc::SEEK_SET as libc::c_short;
+    if unsafe { libc::fcntl(file.as_raw_fd(), libc::F_SETLK, &mut lock) } == 0 {
+        return Ok(true);
+    }
+    let error = io::Error::last_os_error();
+    match error.raw_os_error() {
+        Some(libc::EAGAIN | libc::EACCES) => Ok(false),
+        _ => Err(error),
+    }
+}
+
+fn holder(places: &Places) -> String {
+    let holder = Run::new().root(&places.root()).holder();
+    holder.map_or_else(|| "apt".to_string(), |holder| holder.to_string())
+}
+
+pub fn lock(places: &Places, wait: Duration, says: &mut dyn FnMut(&str)) -> Result<File, String> {
+    let place = places.apt_lock();
+    let failed = |error: io::Error| t("Can't lock %s: %s", &[&place.display(), &error]);
+    let file = OpenOptions::new()
+        .read(true)
+        .write(true)
+        .create(true)
+        .truncate(false)
+        .mode(0o640)
+        .custom_flags(libc::O_NOFOLLOW | libc::O_CLOEXEC)
+        .open(&place)
+        .map_err(failed)?;
+    let started = Instant::now();
+    let mut waiting = None;
+    while !take(&file).map_err(failed)? {
+        let who = waiting.get_or_insert_with(|| {
+            let who = holder(places);
+            let words = "Waiting up to %d seconds for %s to finish";
+            says(&t(words, &[&wait.as_secs(), &who]));
+            who
+        });
+        if started.elapsed() >= wait {
+            let words = "%s went on for %d seconds, so nothing changed: try again once it ends";
+            return Err(t(words, &[who, &wait.as_secs()]));
+        }
+        thread::sleep(PAUSE);
+    }
+    Ok(file)
+}

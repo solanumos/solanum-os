@@ -1,4 +1,5 @@
 pub mod answers;
+pub mod apt;
 pub mod bootimage;
 pub mod disk;
 pub mod drivers;

@@ -14,6 +14,14 @@ impl Places {
         Places(root.to_path_buf())
     }
 
+    pub fn root(&self) -> PathBuf {
+        self.0.clone()
+    }
+
+    pub fn apt_lock(&self) -> PathBuf {
+        self.0.join("var/lib/dpkg/lock-frontend")
+    }
+
     pub fn mounts(&self) -> PathBuf {
         self.0.join("proc/self/mountinfo")
     }

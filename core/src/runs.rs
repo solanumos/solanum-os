@@ -5,11 +5,12 @@ use std::os::fd::{AsRawFd, FromRawFd};
 use std::os::unix::fs::{DirBuilderExt, symlink};
 use std::path::PathBuf;
 
-use solanum_common::events::{self, Hold, Kind};
+use solanum_common::events::{self, Event, Hold, Kind};
 use solanum_common::lock::{self, Held};
 use solanum_common::run::{Limit, Output};
 use solanum_common::words::t;
 
+use crate::apt;
 use crate::grub::UPDATE;
 use crate::luks::{Command, Input};
 use crate::places::Places;
@@ -35,6 +36,8 @@ const QUIET: [libc::c_int; 8] = [
 pub trait Runs {
     fn begin(&mut self) -> Result<(), String>;
 
+    fn without_apt(&mut self) -> Result<(), String>;
+
     fn run(&mut self, command: &Command, secrets: &[&str]) -> Result<Output, String>;
 
     fn enrol(&mut self, command: &Command, secret: &str, pin: &str) -> Result<Output, String>;
@@ -52,6 +55,7 @@ pub trait Talks {
 pub struct Here {
     places: Places,
     held: Option<(Held, Hold)>,
+    apt: Option<File>,
 }
 
 struct Credentials {
@@ -114,7 +118,10 @@ impl Drop for Credentials {
 
 impl Here {
     pub fn under(places: Places) -> Here {
-        Here { places, held: None }
+        Here {
+            places,
+            ..Here::default()
+        }
     }
 }
 
@@ -128,6 +135,15 @@ impl Runs for Here {
             unsafe { libc::signal(signal, libc::SIG_IGN) };
         }
         self.held = Some((held, events::hold()));
+        Ok(())
+    }
+
+    fn without_apt(&mut self) -> Result<(), String> {
+        self.begin()?;
+        if self.apt.is_none() {
+            let mut says = |words: &str| events::send(&Event::new(Kind::Busy, words));
+            self.apt = Some(apt::lock(&self.places, apt::WAIT, &mut says)?);
+        }
         Ok(())
     }
 
