@@ -164,31 +164,33 @@ fn differs((file, data): &Fresh) -> bool {
     fs::read(file).ok() != *data
 }
 
-fn fonts(places: &Places, runs: &mut dyn Runs, again: bool) -> Result<(), String> {
+fn font(places: &Places, runs: &mut dyn Runs, size: &str) -> Result<Vec<u8>, String> {
     let folder = places.grub_theme();
     let failed = |error: io::Error| t("Can't write %s: %s", &[&folder.display(), &error]);
     fs::create_dir_all(&folder).map_err(failed)?;
+    let fresh = folder.join(format!("jetbrains-{size}.new"));
+    let path = |path: &Path| path.to_string_lossy().into_owned();
+    let (to, from) = (path(&fresh), path(&places.menu_font()));
+    let args = ["-n", FACE, "-r", LETTERS, "-s", size, "-o", &to, &from];
+    let command = Command {
+        program: "grub-mkfont",
+        args: args.map(str::to_string).to_vec(),
+        input: Input::Nothing,
+    };
+    let made = ran(runs, &command, &[]).and_then(|_| fs::read(&fresh).map_err(failed));
+    let _ = fs::remove_file(&fresh);
+    made
+}
+
+fn fonts(places: &Places, runs: &mut dyn Runs, again: bool) -> Result<Vec<Fresh>, String> {
+    let mut made = Vec::new();
     for size in SIZES {
-        let font = folder.join(format!("jetbrains-{size}.pf2"));
-        if font.is_file() && !again {
-            continue;
+        let place = places.grub_theme().join(format!("jetbrains-{size}.pf2"));
+        if again || !place.is_file() {
+            made.push((place, Some(font(places, runs, size)?)));
         }
-        let fresh = folder.join(format!("jetbrains-{size}.new"));
-        let path = |path: &Path| path.to_string_lossy().into_owned();
-        let (to, from) = (path(&fresh), path(&places.menu_font()));
-        let args = ["-n", FACE, "-r", LETTERS, "-s", size, "-o", &to, &from];
-        let command = Command {
-            program: "grub-mkfont",
-            args: args.map(str::to_string).to_vec(),
-            input: Input::Nothing,
-        };
-        let made = ran(runs, &command, &[]).and_then(|_| fs::rename(&fresh, &font).map_err(failed));
-        if made.is_err() {
-            let _ = fs::remove_file(&fresh);
-        }
-        made?;
     }
-    Ok(())
+    Ok(made)
 }
 
 fn put(files: &[Fresh]) -> Result<(), String> {
@@ -205,7 +207,7 @@ fn put(files: &[Fresh]) -> Result<(), String> {
 pub fn afresh(places: &Places, runs: &mut dyn Runs) -> Result<(), String> {
     let colours = chosen(places).unwrap_or_default();
     put(&splash(places, &colours)?)?;
-    fonts(places, runs, true)?;
+    put(&fonts(places, runs, true)?)?;
     put(&menu(places, &colours)?)
 }
 
@@ -250,9 +252,10 @@ impl Paint<'_> {
     }
 
     fn painted(&mut self, fresh: &[Fresh], ours: bool) -> Result<(Before, bool), String> {
-        fonts(self.places, self.runs, false)?;
+        let mut all = fonts(self.places, self.runs, false)?;
+        all.extend_from_slice(fresh);
         let mut themed = false;
-        let before = self.grub().written(fresh, |menu| {
+        let before = self.grub().written(&all, |menu| {
             themed = menu.contains(THEMED);
             let neither =
                 "Neither GRUB's menu nor the splash has Solanum's theme, so nothing changes";
