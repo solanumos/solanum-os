@@ -19,6 +19,7 @@ const BESIDE: &str = ".new";
 const CRYPTTAB: &str = "etc/crypttab";
 const CMDLINE: &str = "dracut cmdline:";
 const WAITS_FOR: &str = "rd.luks.uuid=";
+const VIRTUAL: &str = "devices/virtual";
 const INIT: &str = "init";
 const LINE: &str = r"^[-bcdlps][-rwxsStT]{9}\s+\d+\s+\S+\s+\S+\s+\d+(?:,\s*\d+)?\s+[A-Z][a-z]{2}\s+\d+\s+(?:\d{4}|\d+:\d{2})\s+(.+)$";
 const LOCK: [&str; 4] = [
@@ -135,6 +136,20 @@ pub fn unfinished(boot: &Path) -> Vec<PathBuf> {
         .collect()
 }
 
+fn standing_for(place: &Path) -> Vec<PathBuf> {
+    let virtual_one = |folder: &&Path| {
+        let above = folder.ancestors().nth(2);
+        above.is_some_and(|above| above.ends_with(VIRTUAL))
+    };
+    let links = place.ancestors().find(virtual_one).map(fs::read_dir);
+    let links = links.into_iter().flatten().flatten().flatten();
+    links
+        .filter(|entry| entry.file_type().is_ok_and(|kind| kind.is_symlink()))
+        .filter(|entry| entry.file_name() != "subsystem")
+        .filter_map(|entry| fs::canonicalize(entry.path()).ok())
+        .collect()
+}
+
 pub fn drivers(device: &Path) -> Vec<String> {
     let Ok(place) = fs::canonicalize(device) else {
         return Vec::new();
@@ -143,7 +158,11 @@ pub fn drivers(device: &Path) -> Vec<String> {
         let module = fs::read_link(folder.join("driver/module")).ok()?;
         Some(module.file_name()?.to_str()?.to_string())
     };
-    let found: BTreeSet<String> = place.ancestors().filter_map(driver).collect();
+    let others = standing_for(&place);
+    let places = std::iter::once(&place).chain(&others);
+    let found: BTreeSet<String> = places
+        .flat_map(|place| place.ancestors().filter_map(driver))
+        .collect();
     found.into_iter().collect()
 }
 
