@@ -22,6 +22,7 @@ const KEY: &str = "/usr/share/keyrings/solanum.asc";
 const GRUB_NAME: &str = "GRUB_DISTRIBUTOR=Debian";
 const GRUB_ANSWERS: &str = "/run/solanum-grub.answers";
 const GRUB_FALLBACK: &str = "grub-efi-amd64 grub2/force_efi_extra_removable boolean true\n";
+const STARTS_NOTHING: &str = "#!/bin/sh\nexit 101\n";
 const NO_DRIVER: &str = "NVIDIA's driver didn't install, so the computer uses nouveau, the free driver. The install's log says why";
 const NO_POINT: &str = "The first restore point wasn't taken. After the restart, solanum-restore setup takes it, or says why it can't";
 const NO_LOG: &str =
@@ -326,13 +327,21 @@ fn graphics(wishes: &Wishes, machine: &Machine) -> Step {
         mode: 0o644,
         text: commands::pool_source(KEY),
     });
+    graphics.work.push(Work::Write {
+        path: inside("/usr/sbin/policy-rc.d"),
+        mode: 0o755,
+        text: STARTS_NOTHING.to_string(),
+    });
     if drivers::two_makers(&machine.cards) {
         let power = "/etc/modprobe.d/solanum-nvidia-power.conf";
         graphics.work.push(write(power, POWER.to_string()));
     }
     let install = commands::install_driver(driver, &machine.release);
+    let starts_again = remove("/usr/sbin", "policy-rc.d");
     graphics.work.extend(run(install));
+    graphics.work.push(starts_again.clone());
     graphics.instead = run(commands::take_driver_out());
+    graphics.instead.push(starts_again);
     graphics
 }
 
