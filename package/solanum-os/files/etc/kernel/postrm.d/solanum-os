@@ -1,0 +1,17 @@
+#!/bin/sh
+kept=/etc/default/grub.d/solanum-kernel.cfg
+version="$1"
+[ -n "$version" ] && [ -f "$kept" ] || exit 0
+
+mode="${DEB_MAINT_PARAMS%% *}"
+mode="${mode#\'}"
+case "${mode%\'}" in
+remove) ;;
+'') [ ! -e "/boot/vmlinuz-$version" ] || exit 0 ;;
+*) exit 0 ;;
+esac
+
+case "$(cat "$kept" 2>/dev/null)" in
+*">gnulinux-$version-advanced-"* | *"'gnulinux-$version-advanced-"*) rm -f "$kept" 2>/dev/null ;;
+esac
+exit 0
