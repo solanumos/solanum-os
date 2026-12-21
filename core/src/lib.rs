@@ -7,3 +7,4 @@ pub mod luks;
 pub mod places;
 pub mod recovery;
 pub mod root;
+pub mod tpm;
