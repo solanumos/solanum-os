@@ -14,12 +14,13 @@ if [ "$1" = remove ]; then
     rm -f "$splash"
     dpkg-divert --package solanum-system --rename --quiet --divert "$splash.debian" --remove "$splash"
   fi
-  rm -rf /var/lib/solanum/system/splash /boot/grub/themes/solanum
+  rm -rf /var/lib/solanum/system/splash
+fi
+if [ "$1" = purge ]; then
+  rm -rf /boot/grub/themes/solanum
+  rm -f /var/lib/solanum/system/colours
+  rmdir --ignore-fail-on-non-empty /var/lib/solanum/system 2>/dev/null || true
   if [ -f /boot/grub/grub.cfg ] && command -v update-grub >/dev/null; then
     update-grub || echo "GRUB's menu still names Solanum's theme, which is gone. Run update-grub again" >&2
   fi
-fi
-if [ "$1" = purge ]; then
-  rm -f /var/lib/solanum/system/colours
-  rmdir --ignore-fail-on-non-empty /var/lib/solanum/system 2>/dev/null || true
 fi
