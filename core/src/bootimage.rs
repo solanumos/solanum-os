@@ -1,4 +1,4 @@
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -21,6 +21,7 @@ const CMDLINE: &str = "dracut cmdline:";
 const WAITS_FOR: &str = "rd.luks.uuid=";
 const VIRTUAL: &str = "devices/virtual";
 const INIT: &str = "init";
+const HOPS: usize = 8;
 const LINE: &str = r"^[-bcdlps][-rwxsStT]{9}\s+\d+\s+\S+\s+\S+\s+\d+(?:,\s*\d+)?\s+[A-Z][a-z]{2}\s+\d+\s+(?:\d{4}|\d+:\d{2})\s+(.+)$";
 const LOCK: [&str; 4] = [
     "bin/systemd-cryptsetup",
@@ -214,13 +215,55 @@ fn paths(listing: &str) -> BTreeSet<String> {
     listing.lines().filter_map(path).collect()
 }
 
-fn there(paths: &BTreeSet<String>, piece: &str) -> bool {
-    match piece.contains('/') {
-        true => paths.contains(piece),
-        false => paths
-            .iter()
-            .any(|path| path.rsplit('/').next() == Some(piece)),
+fn resolved(link: &str, target: &str) -> String {
+    let mut parts: Vec<&str> = link.split('/').collect();
+    parts.pop();
+    if target.starts_with('/') {
+        parts.clear();
     }
+    for part in target.split('/') {
+        match part {
+            "" | "." => {}
+            ".." => {
+                parts.pop();
+            }
+            part => parts.push(part),
+        }
+    }
+    let whole = parts.join("/");
+    whole.strip_prefix("usr/").unwrap_or(&whole).to_string()
+}
+
+fn links(listing: &str) -> BTreeMap<String, String> {
+    let link = |line: &str| {
+        let (_, target) = line.rsplit_once(" -> ")?;
+        let path = paths(line).pop_first()?;
+        let to = resolved(&path, target);
+        Some((path, to))
+    };
+    listing.lines().filter_map(link).collect()
+}
+
+fn lands(paths: &BTreeSet<String>, links: &BTreeMap<String, String>, path: &str) -> bool {
+    let mut at = path;
+    for _ in 0..HOPS {
+        match links.get(at) {
+            Some(next) => at = next,
+            None => return paths.contains(at),
+        }
+    }
+    false
+}
+
+fn named(path: &str, piece: &str) -> bool {
+    match piece.contains('/') {
+        true => path == piece,
+        false => path.rsplit('/').next() == Some(piece),
+    }
+}
+
+fn there(paths: &BTreeSet<String>, piece: &str) -> bool {
+    paths.iter().any(|path| named(path, piece))
 }
 
 fn waits_for(listing: &str, uuid: &str) -> bool {
@@ -276,8 +319,12 @@ impl Image {
     }
 
     pub fn without(&self, pieces: &[&'static str]) -> Vec<Problem> {
-        let paths = paths(&self.listing);
-        let missing = pieces.iter().filter(|piece| !there(&paths, piece));
+        let (paths, links) = (paths(&self.listing), links(&self.listing));
+        let held = |piece: &str| {
+            let mut found = paths.iter().filter(|path| named(path, piece));
+            found.any(|path| lands(&paths, &links, path))
+        };
+        let missing = pieces.iter().filter(|piece| !held(piece));
         missing.map(|piece| Problem::Piece(piece)).collect()
     }
 
