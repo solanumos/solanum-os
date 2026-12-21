@@ -11,6 +11,14 @@ const HIDDEN: &str = "(hidden)";
 struct Shapes {
     whole: Regex,
     anywhere: Regex,
+    part: Regex,
+    rest: Regex,
+    cut: Regex,
+}
+
+#[derive(Debug, Default)]
+pub struct Veil {
+    broken: bool,
 }
 
 fn shapes() -> Option<&'static Shapes> {
@@ -25,6 +33,9 @@ fn shapes() -> Option<&'static Shapes> {
             Some(Shapes {
                 whole: Regex::new(&whole).ok()?,
                 anywhere: Regex::new(&format!("{broken}|{joined}")).ok()?,
+                part: Regex::new(&format!("{one}(-{one})+-?|{one}-[ \\t\\r]*$")).ok()?,
+                rest: Regex::new(&format!("^[ \\t]*{one}(-{one})*-?")).ok()?,
+                cut: Regex::new(&format!("{one}-[ \\t\\r]*$")).ok()?,
             })
         })
         .as_ref()
@@ -75,5 +86,23 @@ pub fn hidden(text: &str) -> String {
     match shapes() {
         Some(shapes) => shapes.anywhere.replace_all(text, HIDDEN).into_owned(),
         None => HIDDEN.to_string(),
+    }
+}
+
+impl Veil {
+    pub fn over(&mut self, line: &str) -> String {
+        let goes_on = std::mem::take(&mut self.broken);
+        if !goes_on && !mentioned(line.as_bytes()) {
+            return line.to_string();
+        }
+        let Some(shapes) = shapes() else {
+            return HIDDEN.to_string();
+        };
+        self.broken = shapes.cut.is_match(line);
+        let mut text = hidden(line);
+        if goes_on {
+            text = shapes.rest.replace(&text, HIDDEN).into_owned();
+        }
+        shapes.part.replace_all(&text, HIDDEN).into_owned()
     }
 }
