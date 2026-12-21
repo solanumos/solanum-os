@@ -132,7 +132,7 @@ impl Disk<'_> {
         )))
     }
 
-    fn enrolled(&mut self, before: &Header, secret: &str, pin: &str) -> Done<()> {
+    fn enrolled(&mut self, before: &Header, secret: &str, pin: &str) -> Done<Vec<u32>> {
         let enrol = tpm::enrol(&self.device());
         let output = self.runs.enrol(&enrol, secret, pin)?;
         if !output.ok() {
@@ -145,8 +145,9 @@ impl Disk<'_> {
             let slot = now.slots.iter().find(|slot| slot.number == *number);
             slot.is_some_and(|slot| slot.kind == Way::Tpm { pin: true })
         };
+        let older = now.tpm().into_iter().filter(|slot| !added.contains(slot));
         match added.len() == 1 && added.iter().all(asks) {
-            true => Ok(()),
+            true => Ok(older.collect()),
             false => Err(Stop::Failed(t(
                 "The TPM's key isn't in the disk's header with a PIN",
                 &[],
@@ -164,8 +165,8 @@ impl Disk<'_> {
         self.talks
             .say(Kind::Busy, &t("Giving the TPM a key to the disk", &[]));
         self.guarded(&before, &old, |disk| {
-            disk.enrolled(&before, &old.secret, &pin)?;
-            disk.wiped(&before.tpm(), &old.proof)?;
+            let older = disk.enrolled(&before, &old.secret, &pin)?;
+            disk.wiped(&older, &old.proof)?;
             disk.proved(&old.secret)?;
             disk.write_crypttab(&on)?;
             let Err(why) = disk.image(release, true) else {
