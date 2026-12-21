@@ -14,14 +14,8 @@ pub const TARGET: &str = "/target";
 pub const POOL_LIST: &str = "/run/solanum-pool.list";
 const ROOT_NAME: &str = "solanum";
 const POOL_PLACE: &str = "/mnt";
-const BOUND: [&str; 6] = [
-    "/dev",
-    "/dev/pts",
-    "/proc",
-    "/sys",
-    "/sys/firmware/efi/efivars",
-    "/run",
-];
+const BOUND: [&str; 5] = ["/dev", "/dev/pts", "/proc", "/sys", "/run"];
+const EFIVARS: &str = "/sys/firmware/efi/efivars";
 const LEFT_OUT: &str = "?and(?installed,?name(nvidia),?not(?name(^firmware-nvidia-graphics$)))";
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
@@ -280,6 +274,7 @@ fn bind(from: &str, to: &str) -> Command {
 pub fn enter() -> Vec<Command> {
     let mut all = vec![make_folders(&["/dev", "/proc", "/sys", "/run", POOL_PLACE])];
     all.extend(BOUND.iter().map(|place| bind(place, place)));
+    all.push(bind(EFIVARS, EFIVARS).may_fail());
     all
 }
 
