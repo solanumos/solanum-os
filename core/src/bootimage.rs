@@ -15,6 +15,7 @@ pub const CRYPT: &str = "dm_crypt";
 const PREFIX: &str = "initrd.img-";
 const BESIDE: &str = ".new";
 const CRYPTTAB: &str = "etc/crypttab";
+const KEYBOARD: &str = "etc/default/keyboard";
 const CMDLINE: &str = "dracut cmdline:";
 const WAITS_FOR: &str = "rd.luks.uuid=";
 const INIT: &str = "init";
@@ -64,6 +65,7 @@ pub enum Problem {
     OtherDisk(String),
     NoWait(String),
     NoTpm(String),
+    Keyboard,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -96,6 +98,20 @@ pub fn list(image: &Path) -> Command {
 
 pub fn crypttab(image: &Path) -> Command {
     looks(image).1
+}
+
+pub fn keyboard(image: &Path) -> Command {
+    let image = image.to_string_lossy().into_owned();
+    Command {
+        program: "lsinitrd",
+        args: vec!["-f".to_string(), KEYBOARD.to_string(), image],
+        input: Input::Nothing,
+    }
+}
+
+pub fn keyboard_problem(found: &Output, wanted: &str) -> Option<Problem> {
+    let same = found.ok() && !wanted.trim().is_empty() && found.text().trim() == wanted.trim();
+    (!same).then_some(Problem::Keyboard)
 }
 
 pub fn rebuild(boot: &Path, release: &str) -> Rebuild {
@@ -287,6 +303,7 @@ impl fmt::Display for Problem {
             Problem::OtherDisk(mapper) => t("this disk in the crypttab line for %s", &[mapper]),
             Problem::NoWait(uuid) => format!("{WAITS_FOR}luks-{uuid}"),
             Problem::NoTpm(mapper) => t("%s for %s", &[&TPM_OPTION, mapper]),
+            Problem::Keyboard => t("your keyboard's layout, for typing the disk password", &[]),
         };
         formatter.write_str(&words)
     }

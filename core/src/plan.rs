@@ -6,7 +6,7 @@ use serde::{Serialize, Serializer};
 use solanum_common::words::t;
 
 use crate::answers::Wishes;
-use crate::bootimage::{self, Rebuild};
+use crate::bootimage;
 use crate::commands::{self, Command, POOL_LIST, TARGET};
 use crate::disks::Device;
 use crate::drivers::{self, Card, Driver};
@@ -91,6 +91,7 @@ pub enum Work {
         mapper: String,
         uuid: String,
         image: String,
+        keyboard: String,
     },
     KeepBootOrder,
     PutBootOrderBack,
@@ -331,7 +332,8 @@ fn graphics(wishes: &Wishes, machine: &Machine) -> Step {
     graphics
 }
 
-fn boot_image(rebuild: &Rebuild, ids: &Ids, machine: &Machine) -> Step {
+fn boot_image(wishes: &Wishes, ids: &Ids, machine: &Machine) -> Step {
+    let rebuild = &bootimage::rebuild(Path::new(BOOT), &machine.release);
     let work = vec![
         Work::Run(commands::build_boot_image(rebuild)),
         Work::BootImage {
@@ -339,6 +341,7 @@ fn boot_image(rebuild: &Rebuild, ids: &Ids, machine: &Machine) -> Step {
             mapper: MAPPER.to_string(),
             uuid: ids.root.clone(),
             image: rebuild.fresh.to_string_lossy().into_owned(),
+            keyboard: texts::keyboard(&wishes.keyboard),
         },
         Work::Run(commands::put_boot_image(rebuild)),
     ];
@@ -384,7 +387,6 @@ fn closing(disk: &Device, ids: &Ids) -> Step {
 }
 
 pub fn whole(wishes: &Wishes, disk: &Device, ids: &Ids, machine: &Machine) -> Plan {
-    let rebuild = bootimage::rebuild(Path::new(BOOT), &machine.release);
     let mut steps = vec![
         let_go(disk),
         partitions(disk, ids),
@@ -396,7 +398,7 @@ pub fn whole(wishes: &Wishes, disk: &Device, ids: &Ids, machine: &Machine) -> Pl
         account(wishes, machine),
         words(wishes, machine),
         graphics(wishes, machine),
-        boot_image(&rebuild, ids, machine),
+        boot_image(wishes, ids, machine),
         boot_loader(),
         restore_point(),
         log(),
