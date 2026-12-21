@@ -1,0 +1,21 @@
+#!/bin/sh
+release=/etc/os-release
+debian=/usr/lib/os-release
+part="$release.solanum-part"
+[ -e "$release.debian" ] || exit 0
+[ -f "$debian" ] || exit 0
+complain() {
+  logger -p user.warning -t solanum "os-release: $1" 2>/dev/null
+  rm -f "$part" 2>/dev/null
+  exit 0
+}
+umask 022
+while IFS= read -r line || [ -n "$line" ]; do
+  case $line in
+  PRETTY_NAME=*) line='PRETTY_NAME="SolanumOS Chert"' ;;
+  NAME=*) line='NAME="SolanumOS"' ;;
+  esac
+  printf '%s\n' "$line"
+done <"$debian" >"$part" || complain "can't write $part"
+cmp -s "$part" "$release" || mv -f "$part" "$release" || complain "can't replace $release"
+rm -f "$part"

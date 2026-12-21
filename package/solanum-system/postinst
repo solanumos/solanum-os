@@ -1,0 +1,7 @@
+#!/bin/sh
+set -e
+if [ "$1" = configure ]; then
+  dpkg-divert --package solanum-system --no-rename --quiet --divert /etc/os-release.debian --add /etc/os-release
+  [ -e /etc/os-release.debian ] || [ -L /etc/os-release.debian ] || ln -s ../usr/lib/os-release /etc/os-release.debian
+  sh /usr/lib/solanum/os-release
+fi

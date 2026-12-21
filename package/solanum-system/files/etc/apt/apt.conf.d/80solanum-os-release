@@ -1,0 +1,1 @@
+DPkg::Post-Invoke { "if [ -f /usr/lib/solanum/os-release ]; then sh /usr/lib/solanum/os-release || true; fi"; };

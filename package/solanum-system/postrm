@@ -1,0 +1,10 @@
+#!/bin/sh
+set -e
+if [ "$1" = remove ] && [ "$(dpkg-divert --listpackage /etc/os-release)" = solanum-system ]; then
+  if [ -e /etc/os-release.debian ] || [ -L /etc/os-release.debian ]; then
+    mv -f /etc/os-release.debian /etc/os-release
+  else
+    ln -sfn ../usr/lib/os-release /etc/os-release
+  fi
+  dpkg-divert --package solanum-system --no-rename --quiet --divert /etc/os-release.debian --remove /etc/os-release
+fi
