@@ -94,10 +94,14 @@ pub fn run(call: &Call) -> Done {
         return Err(t("There's no kernel %s in /boot", &[&release]).into());
     }
     let id = entry(release)?;
+    let before = match fs::read(KEPT) {
+        Ok(data) => Some(data),
+        Err(error) if error.kind() == io::ErrorKind::NotFound => None,
+        Err(error) => return Err(t("Can't read %s: %s", &[&KEPT, &error]).into()),
+    };
     if let Some(package) = kernels::package(release) {
         ran("apt-mark", &["manual", &package], 120)?;
     }
-    let before = fs::read(KEPT).ok();
     if let Some(folder) = Path::new(KEPT).parent() {
         fs::create_dir_all(folder)?;
     }
