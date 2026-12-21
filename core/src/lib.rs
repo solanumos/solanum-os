@@ -9,3 +9,4 @@ pub mod live;
 pub mod luks;
 pub mod recovery;
 pub mod table;
+pub mod texts;
