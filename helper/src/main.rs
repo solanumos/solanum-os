@@ -1,11 +1,15 @@
+mod disk;
 mod keep;
 mod newest;
 
 use std::process::ExitCode;
+use std::time::Duration;
 
 use os_core::kernels::RELEASE;
 use solanum_common::privilege::Helper;
 use solanum_common::words::{self, t};
+
+const ASKS: Duration = Duration::from_secs(30 * 60);
 
 fn main() -> ExitCode {
     words::start("solanum-os");
@@ -23,6 +27,55 @@ fn main() -> ExitCode {
             &t("Start the newest kernel again", &[]),
             &t(
                 "Starting the newest kernel again needs an administrator",
+                &[],
+            ),
+        )
+        .verb("disk-password", "", disk::password)
+        .within(ASKS)
+        .describe(
+            &t("Change the disk password", &[]),
+            &t("Changing the disk password needs an administrator", &[]),
+        )
+        .verb("disk-key-make", "", disk::make_key)
+        .within(ASKS)
+        .describe(
+            &t("Make a recovery key for the disk", &[]),
+            &t("Making a recovery key needs an administrator", &[]),
+        )
+        .verb("disk-key-remove", "", disk::remove_key)
+        .within(ASKS)
+        .describe(
+            &t("Remove the disk's recovery key", &[]),
+            &t("Removing the recovery key needs an administrator", &[]),
+        )
+        .verb("disk-key-check", "", disk::check_key)
+        .within(ASKS)
+        .describe(
+            &t("Check the disk's recovery key", &[]),
+            &t("Checking the recovery key needs an administrator", &[]),
+        )
+        .verb("disk-tpm-on", "", disk::tpm_on)
+        .within(ASKS)
+        .describe(
+            &t("Unlock the disk with the TPM and a PIN", &[]),
+            &t("Turning TPM unlock on needs an administrator", &[]),
+        )
+        .verb("disk-tpm-off", "", disk::tpm_off)
+        .within(ASKS)
+        .describe(
+            &t("Stop unlocking the disk with the TPM", &[]),
+            &t("Turning TPM unlock off needs an administrator", &[]),
+        )
+        .verb("boot-image", "", disk::image)
+        .describe(
+            &t("Build the boot image again", &[]),
+            &t("Building the boot image needs an administrator", &[]),
+        )
+        .verb("look", "", disk::look)
+        .describe(
+            &t("Look at the disk's keys and the boot images", &[]),
+            &t(
+                "Looking at the disk's keys and the boot images needs an administrator",
                 &[],
             ),
         )
