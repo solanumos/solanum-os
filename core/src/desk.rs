@@ -437,22 +437,27 @@ impl Desk {
         self.turn(page)
     }
 
-    fn install(&mut self) -> Then {
+    fn unready(&mut self) -> Option<Then> {
         if self.looking {
             let words = "The installer is still looking at the disk";
             self.note = Some((Status::Running, t(words, &[])));
-            return Then::Stay;
+            return Some(Then::Stay);
         }
         let asked = Page::ASKED.iter().filter(|page| **page != Page::Review);
         for page in asked {
             if let Some(wrong) = self.wrong(*page) {
                 self.note = Some((Status::Fail, wrong.words));
-                return self.open(*page);
+                return Some(self.open(*page));
             }
         }
-        if let Some(wrong) = self.wrong_name() {
-            self.note = Some((Status::Fail, wrong.words));
-            return Then::Stay;
+        let wrong = self.wrong_name()?;
+        self.note = Some((Status::Fail, wrong.words));
+        Some(Then::Stay)
+    }
+
+    fn install(&mut self) -> Then {
+        if let Some(then) = self.unready() {
+            return then;
         }
         match self.wishes().key {
             true => self.begin(),
@@ -518,7 +523,7 @@ impl Desk {
 
     pub fn agreed(&mut self, question: Question) -> Then {
         match question {
-            Question::NoKey => self.begin(),
+            Question::NoKey => self.unready().unwrap_or_else(|| self.begin()),
             Question::Stop => {
                 self.progress.stopping = true;
                 Then::Stop
