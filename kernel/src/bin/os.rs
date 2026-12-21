@@ -44,7 +44,7 @@ fn kept(found: &Kernels) {
                 "GRUB's settings name the kernel %s, which isn't in /boot",
                 &[kept],
             ),
-            &t("solanum-kernel newest starts the newest again", &[]),
+            &kernels::way_back(&Places::default()),
         ),
         Start::Newest | Start::Entry(_) => {}
     }

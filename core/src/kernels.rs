@@ -284,6 +284,25 @@ pub fn setting(places: &Places) -> String {
         .unwrap_or_default()
 }
 
+pub fn way_back(places: &Places) -> String {
+    let files = setting_files(places);
+    let chooses = |file: &&PathBuf| text(file).as_deref().and_then(chosen_in).is_some();
+    match files.iter().rev().find(chooses) {
+        Some(file) if file.ends_with(KEPT) => {
+            t("solanum-kernel newest starts the newest again", &[])
+        }
+        _ if setting(places) == "saved" => t(
+            "sudo grub-set-default 0 starts the first in GRUB's menu again",
+            &[],
+        ),
+        Some(file) => t(
+            "Take the GRUB_DEFAULT line out of %s, then run sudo update-grub",
+            &[&file.display()],
+        ),
+        None => t("sudo update-grub makes GRUB's menu again", &[]),
+    }
+}
+
 pub fn environment(places: &Places) -> HashMap<String, String> {
     let text = text(&places.grub_environment()).unwrap_or_default();
     text.lines()
