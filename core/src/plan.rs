@@ -15,7 +15,9 @@ use crate::layout::{Ids, MAPPER};
 use crate::texts;
 
 pub const LOG: &str = "/target/var/log/solanum/install";
+const LISTS_DISKS: &str = "lsblk";
 const LISTS_IMAGE: &str = "lsinitrd";
+const BOOT_ORDER: &str = "efibootmgr";
 const KEY: &str = "/usr/share/keyrings/solanum.asc";
 const POWER: &str = "options nvidia NVreg_DynamicPowerManagement=0x02\n";
 const GROUPS: [&str; 9] = [
@@ -154,6 +156,18 @@ impl Same {
     }
 }
 
+impl Work {
+    fn program(&self) -> Option<&str> {
+        match self {
+            Work::Run(command) | Work::Name { run: command, .. } => Some(command.runs()),
+            Work::SameDisk(_) => Some(LISTS_DISKS),
+            Work::BootImage { .. } => Some(LISTS_IMAGE),
+            Work::KeepBootOrder | Work::PutBootOrderBack => Some(BOOT_ORDER),
+            _ => None,
+        }
+    }
+}
+
 impl Machine {
     pub fn read() -> Result<Machine, String> {
         let releases = kernels::releases(Path::new(BOOT));
@@ -178,15 +192,9 @@ impl Machine {
 
 impl Plan {
     pub fn programs(&self) -> BTreeSet<String> {
-        let mut found = BTreeSet::from([LISTS_IMAGE.to_string()]);
-        for step in self.steps.iter().filter(|step| step.crucial) {
-            for work in &step.work {
-                if let Work::Run(command) | Work::Name { run: command, .. } = work {
-                    found.insert(command.runs().to_string());
-                }
-            }
-        }
-        found
+        let crucial = self.steps.iter().filter(|step| step.crucial);
+        let work = crucial.flat_map(|step| step.work.iter().chain(&step.undo));
+        work.filter_map(Work::program).map(str::to_string).collect()
     }
 }
 
