@@ -1,0 +1,15 @@
+Package: solanum-installer
+Architecture: any
+Maintainer: Ahmadlolbit <ahmadyassin714@gmail.com>
+Depends: ${shlibs:Depends}, mount, fdisk, gdisk, parted, udev, lvm2, cryptsetup-bin, systemd-cryptsetup, btrfs-progs, dosfstools, e2fsprogs, squashfs-tools, efibootmgr, pciutils
+Section: admin
+Priority: optional
+Homepage: https://github.com/solanumos/solanum-os
+Description: The installer of Solanum's ISO
+ os-install reads the answers and the disks, and says what an install would
+ do: every step and command in order, what is erased by name and size, the
+ graphics driver, and why a disk can't take the system. It only reads, and
+ no password is ever in what it says. solanum-os plan says the same without
+ root, from the disks or from recordings of them.
+ .
+ Only the ISO holds it: an installed system has no use for it.
