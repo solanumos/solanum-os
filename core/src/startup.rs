@@ -1,0 +1,436 @@
+use std::path::Path;
+
+use serde_json::{Value, json};
+use solanum_common::events::Kind;
+use solanum_common::run::Limit;
+use solanum_common::words::t;
+
+use crate::grub::{self, Grub};
+use crate::kernels;
+use crate::options::{self, NO_SPLASH, SPLASH};
+use crate::places::Places;
+use crate::root;
+use crate::runs::{Runs, Talks};
+
+pub const OWN: &str = "solanum-boot.cfg";
+pub const LONGEST: u32 = 30;
+const HIDDEN: &str = "hidden";
+const SHOWN: &str = "menu";
+const HIDDEN_FOR: u32 = 3;
+const SHOWN_FOR: u32 = 5;
+const MOST: usize = 1000;
+const STYLE: &str = "GRUB_TIMEOUT_STYLE=";
+const SECONDS: &str = "GRUB_TIMEOUT=";
+const WORDS: &str = "GRUB_CMDLINE_LINUX_DEFAULT=\"$GRUB_CMDLINE_LINUX_DEFAULT ";
+const NAME: &str = "grub-mkconfig";
+const READS: &str = r#"
+unset GRUB_TIMEOUT GRUB_TIMEOUT_STYLE GRUB_HIDDEN_TIMEOUT GRUB_CMDLINE_LINUX GRUB_CMDLINE_LINUX_DEFAULT
+GRUB_DISABLE_OS_PROBER=true
+{
+  if [ -e "$1" ]; then
+    . "$1"
+  fi
+  if cd "$2" 2>/dev/null; then
+    for file in *.cfg; do
+      if [ -e "$file" ]; then
+        . "./$file"
+      fi
+    done
+  fi
+} >/dev/null
+printf '%s\0' "$GRUB_TIMEOUT_STYLE" "$GRUB_TIMEOUT" "$GRUB_HIDDEN_TIMEOUT" "$GRUB_CMDLINE_LINUX $GRUB_CMDLINE_LINUX_DEFAULT"
+"#;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Menu {
+    pub shown: bool,
+    pub seconds: u32,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Choices {
+    pub menu: Option<Menu>,
+    pub splash: Option<bool>,
+    pub options: Vec<String>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Now {
+    pub shown: bool,
+    pub seconds: i64,
+    pub words: Vec<String>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct State {
+    pub now: Now,
+    pub choices: Choices,
+    pub waits: bool,
+    pub plymouth: bool,
+}
+
+pub struct Boot<'a> {
+    pub places: &'a Places,
+    pub runs: &'a mut dyn Runs,
+    pub talks: &'a mut dyn Talks,
+}
+
+fn style(shown: bool) -> &'static str {
+    match shown {
+        true => SHOWN,
+        false => HIDDEN,
+    }
+}
+
+fn usual(shown: bool) -> u32 {
+    match shown {
+        true => SHOWN_FOR,
+        false => HIDDEN_FOR,
+    }
+}
+
+impl Choices {
+    pub fn text(&self) -> Option<String> {
+        let mut text = String::new();
+        if let Some(menu) = &self.menu {
+            let style = style(menu.shown);
+            text += &format!("{STYLE}{style}\n{SECONDS}{}\n", menu.seconds);
+        }
+        let splash = self.splash.map(|on| if on { SPLASH } else { NO_SPLASH });
+        let options = self.options.iter().map(String::as_str);
+        let words: Vec<&str> = splash.into_iter().chain(options).collect();
+        if !words.is_empty() {
+            text += &format!("{WORDS}{}\"\n", words.join(" "));
+        }
+        Some(text).filter(|text| !text.is_empty())
+    }
+
+    fn line(&mut self, line: &str) -> Option<()> {
+        if let Some(style) = line.strip_prefix(STYLE) {
+            let (shown, seconds) = (style == SHOWN, 0);
+            self.menu = Some(Menu { shown, seconds });
+        } else if let Some(seconds) = line.strip_prefix(SECONDS) {
+            self.menu.as_mut()?.seconds = seconds.parse().ok()?;
+        } else {
+            let words = line.strip_prefix(WORDS)?.strip_suffix('"')?;
+            for word in words.split(' ') {
+                match word {
+                    SPLASH => self.splash = Some(true),
+                    NO_SPLASH => self.splash = Some(false),
+                    _ if options::shaped(word) => self.options.push(word.to_string()),
+                    _ => return None,
+                }
+            }
+        }
+        Some(())
+    }
+
+    pub fn read(places: &Places) -> Result<Choices, String> {
+        let file = places.more_grub_settings().join(OWN);
+        let text = kernels::text(&file).unwrap_or_default();
+        let mut choices = Choices::default();
+        let known = text.lines().all(|line| choices.line(line).is_some());
+        if known && choices.text().unwrap_or_default() == text {
+            return Ok(choices);
+        }
+        let other = "%s holds something solanum-boot didn't write. Move your own lines to another file in /etc/default/grub.d, such as zz-yours.cfg, and delete this one";
+        Err(t(other, &[&file.display()]))
+    }
+}
+
+impl Now {
+    fn sourced(places: &Places) -> Result<String, String> {
+        let (settings, more) = (places.grub_settings(), places.more_grub_settings());
+        let path = |path: &Path| path.to_string_lossy().into_owned();
+        let args = ["-c", READS, NAME, &path(&settings), &path(&more)];
+        let failed = |why: &str| t("GRUB's settings can't be read: %s", &[&why]);
+        let output = Limit::secs(20)
+            .english()
+            .capture("sh", &args)
+            .map_err(|error| failed(&error.to_string()))?;
+        match output.ok() {
+            true => Ok(output.text()),
+            false => Err(failed(&crate::disk::said(&output))),
+        }
+    }
+
+    pub fn read(places: &Places) -> Result<Now, String> {
+        let text = Now::sourced(places)?;
+        let mut values = text.split('\0');
+        let mut next = || values.next().unwrap_or_default().trim().to_string();
+        let (style, seconds, older, words) = (next(), next(), next(), next());
+        let seconds = seconds.parse().unwrap_or(i64::from(SHOWN_FOR));
+        let (shown, seconds) = match (style.as_str(), older.as_str()) {
+            ("", "" | "0") => (true, seconds),
+            ("", older) => (false, older.parse().unwrap_or(seconds)),
+            (style, _) => (style == SHOWN, seconds),
+        };
+        Ok(Now {
+            shown,
+            seconds,
+            words: words.split_whitespace().map(str::to_string).collect(),
+        })
+    }
+}
+
+fn newer(places: &Places) -> bool {
+    let changed = |path: &Path| path.metadata().and_then(|info| info.modified()).ok();
+    let Some(menu) = changed(&places.grub_menu()) else {
+        return false;
+    };
+    let mut files = vec![places.grub_settings(), places.more_grub_settings()];
+    let more = std::fs::read_dir(places.more_grub_settings());
+    files.extend(more.into_iter().flatten().flatten().map(|file| file.path()));
+    let times = files.iter().filter_map(|file| changed(file));
+    times.max().is_some_and(|last| last > menu)
+}
+
+pub fn missing(places: &Places) -> Option<String> {
+    (!places.grub_menu().exists()).then(|| {
+        t(
+            "GRUB doesn't start this computer: there's no /boot/grub/grub.cfg",
+            &[],
+        )
+    })
+}
+
+fn waits(seconds: i64) -> String {
+    match seconds {
+        ..0 => t("GRUB's menu shows until you choose", &[]),
+        0 => t("GRUB's menu never shows: its wait is 0 seconds", &[]),
+        _ => t(
+            "GRUB's menu shows for %d seconds at each start",
+            &[&seconds],
+        ),
+    }
+}
+
+fn said(shown: bool, seconds: i64) -> String {
+    let press = "GRUB's menu is hidden: press Esc right after the computer's logo, within %d seconds, to see it";
+    match shown || seconds <= 0 {
+        true => waits(seconds),
+        false => t(press, &[&seconds]),
+    }
+}
+
+impl State {
+    pub fn read(places: &Places) -> Result<State, String> {
+        if let Some(why) = missing(places) {
+            return Err(why);
+        }
+        Ok(State {
+            now: Now::read(places)?,
+            choices: Choices::read(places)?,
+            waits: newer(places),
+            plymouth: places.plymouth().exists(),
+        })
+    }
+
+    pub fn splash(&self) -> bool {
+        self.plymouth && options::splash(&self.now.words)
+    }
+
+    fn others(&self) -> Vec<&String> {
+        let ours = |word: &&String| !self.choices.options.contains(word);
+        let known = |word: &str| [SPLASH, NO_SPLASH].contains(&word);
+        let words = self.now.words.iter().filter(ours);
+        words.filter(|word| !known(word)).collect()
+    }
+
+    pub fn lines(&self) -> Vec<String> {
+        let mut lines = vec![said(self.now.shown, self.now.seconds)];
+        lines.push(match (self.splash(), self.plymouth) {
+            (true, _) => t("The splash is on", &[]),
+            (false, true) => t("The splash is off: the start shows its messages", &[]),
+            (false, false) => t("The splash is off: it needs the package plymouth", &[]),
+        });
+        let joined = |words: Vec<&String>| {
+            let words: Vec<&str> = words.into_iter().map(String::as_str).collect();
+            words.join(" ")
+        };
+        lines.push(match self.choices.options.is_empty() {
+            true => t("You added no kernel options", &[]),
+            false => {
+                let yours = joined(self.choices.options.iter().collect());
+                t("Your kernel options: %s", &[&yours])
+            }
+        });
+        let others = self.others();
+        if !others.is_empty() {
+            let words = "Also there, from GRUB's other settings: %s";
+            lines.push(t(words, &[&joined(others)]));
+        }
+        if self.waits {
+            let words =
+                "GRUB's settings are newer than its menu: they work once update-grub has run";
+            lines.push(t(words, &[]));
+        }
+        lines
+    }
+
+    pub fn json(&self) -> Value {
+        let word = |word: &String| json!({"word": word});
+        let options: Vec<Value> = self.choices.options.iter().map(word).collect();
+        let why = match self.plymouth {
+            true => String::new(),
+            false => t("The splash needs the package %s", &[&"plymouth"]),
+        };
+        json!({
+            "menu": {
+                "shown": self.now.shown,
+                "seconds": self.now.seconds,
+                "yours": self.choices.menu.is_some(),
+            },
+            "splash": {"on": self.splash(), "why": why, "yours": self.choices.splash.is_some()},
+            "options": options,
+            "others": self.others(),
+            "waits": self.waits,
+        })
+    }
+}
+
+fn holds(menu: &str, right: impl Fn(&[String]) -> bool) -> Result<(), String> {
+    let lines = grub::options(menu);
+    match !lines.is_empty() && lines.iter().all(|line| right(line)) {
+        true => Ok(()),
+        false => Err(t(
+            "GRUB's menu doesn't say so: a file in /etc/default/grub.d after %s says otherwise",
+            &[&OWN],
+        )),
+    }
+}
+
+impl Boot<'_> {
+    fn begun(&mut self) -> Result<Choices, String> {
+        self.runs.begin()?;
+        match missing(self.places) {
+            Some(why) => Err(why),
+            None => Choices::read(self.places),
+        }
+    }
+
+    fn written(
+        &mut self,
+        choices: &Choices,
+        right: impl Fn(&str) -> Result<(), String>,
+    ) -> Result<String, String> {
+        let mut grub = Grub {
+            places: self.places,
+            runs: self.runs,
+        };
+        grub.changed(OWN, choices.text().as_deref(), right)?;
+        Ok(grub.menu())
+    }
+
+    fn say(&mut self, kind: Kind, text: &str) {
+        self.talks.say(kind, text);
+    }
+
+    pub fn menu(&mut self, shown: Option<bool>, seconds: Option<u32>) -> Result<(), String> {
+        let mut choices = self.begun()?;
+        let now = Now::read(self.places)?;
+        let shown = shown.unwrap_or(now.shown);
+        let kept = u32::try_from(now.seconds).ok();
+        let kept = kept.filter(|kept| *kept != usual(now.shown) && (1..=LONGEST).contains(kept));
+        let seconds = seconds.or(kept).unwrap_or(usual(shown));
+        if !(1..=LONGEST).contains(&seconds) {
+            return Err(t("The seconds go from 1 to %d", &[&LONGEST]));
+        }
+        choices.menu = Some(Menu { shown, seconds });
+        let wanted = (style(shown).to_string(), i64::from(seconds));
+        let other =
+            "GRUB's menu still does otherwise: a file in /etc/default/grub.d after %s sets it";
+        let menu = self.written(&choices, |menu| {
+            match grub::timeout(menu).as_ref() == Some(&wanted) {
+                true => Ok(()),
+                false => Err(t(other, &[&OWN])),
+            }
+        })?;
+        self.say(Kind::Ok, &said(shown, i64::from(seconds)));
+        let others = grub::others(&menu);
+        if !shown && !others.is_empty() {
+            let words = "The menu is also where you choose %s";
+            self.say(Kind::Note, &t(words, &[&others.join(", ")]));
+        }
+        Ok(())
+    }
+
+    pub fn splash(&mut self, on: bool) -> Result<(), String> {
+        let mut choices = self.begun()?;
+        if on && !self.places.plymouth().exists() {
+            return Err(t("The splash needs the package %s", &[&"plymouth"]));
+        }
+        choices.splash = Some(on);
+        self.written(&choices, |menu| {
+            holds(menu, |line| match on {
+                true => options::splash(line),
+                false => line.iter().any(|word| word == NO_SPLASH),
+            })
+        })?;
+        let done = match on {
+            true => "The splash shows from the next start",
+            false => "The start shows its messages in place of the splash, from the next start",
+        };
+        self.say(Kind::Ok, &t(done, &[]));
+        Ok(())
+    }
+
+    pub fn add(&mut self, words: &[String]) -> Result<(), String> {
+        let mut choices = self.begun()?;
+        let before = choices.options.len();
+        let needed = root::modules(self.places);
+        for word in words {
+            if let Some(why) = options::fault(word, &needed) {
+                return Err(why);
+            }
+            if choices.options.contains(word) {
+                self.say(Kind::Skip, &t("%s is there already", &[word]));
+                continue;
+            }
+            choices.options.push(word.clone());
+        }
+        if choices.options.len() == before {
+            return Ok(());
+        }
+        if choices.options.join(" ").len() > MOST {
+            return Err(t("That's more than the kernel's line has room for", &[]));
+        }
+        let ours = choices.options.clone();
+        self.written(&choices, |menu| {
+            holds(menu, |line| ours.iter().all(|word| line.contains(word)))
+        })?;
+        let done = "From the next start, the kernel starts with %s";
+        self.say(Kind::Ok, &t(done, &[&ours.join(" ")]));
+        let way = "If the computer doesn't start with them: press Esc right after its logo, press e, take them off the line that begins with linux, and press Ctrl+X";
+        self.say(Kind::Note, &t(way, &[]));
+        Ok(())
+    }
+
+    pub fn remove(&mut self, words: &[String]) -> Result<(), String> {
+        let mut choices = self.begun()?;
+        if let Some(other) = words.iter().find(|word| !choices.options.contains(word)) {
+            let words = "%s isn't one you added. solanum-boot options list shows yours, and which come from GRUB's other settings";
+            return Err(t(words, &[other]));
+        }
+        choices.options.retain(|word| !words.contains(word));
+        let ours = choices.options.clone();
+        let menu = self.written(&choices, |menu| {
+            holds(menu, |line| ours.iter().all(|word| line.contains(word)))
+        })?;
+        let lines = grub::options(&menu);
+        for word in words {
+            match lines.iter().any(|line| line.contains(word)) {
+                true => {
+                    let stays =
+                        "%s is no longer yours, but another of GRUB's settings still adds it";
+                    self.say(Kind::Warn, &t(stays, &[word]));
+                }
+                false => {
+                    let done = "From the next start, the kernel starts without %s";
+                    self.say(Kind::Ok, &t(done, &[word]));
+                }
+            }
+        }
+        Ok(())
+    }
+}

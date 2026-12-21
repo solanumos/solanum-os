@@ -46,6 +46,10 @@ impl Places {
         self.0.join("usr/bin/tpm2")
     }
 
+    pub fn plymouth(&self) -> PathBuf {
+        self.0.join("usr/sbin/plymouthd")
+    }
+
     pub fn crypttab(&self) -> PathBuf {
         self.0.join("etc/crypttab")
     }

@@ -13,6 +13,7 @@ pub mod qr;
 pub mod recovery;
 pub mod root;
 pub mod runs;
+pub mod startup;
 pub mod state;
 pub mod tpm;
 pub mod unlock;

@@ -130,7 +130,7 @@ const ALWAYS: [&str; 12] = [
     "xhci_pci",
 ];
 
-fn shaped(word: &str) -> bool {
+pub fn shaped(word: &str) -> bool {
     static SHAPE: OnceLock<Option<Regex>> = OnceLock::new();
     let shape = SHAPE.get_or_init(|| Regex::new(&format!("^{WORD}$")).ok());
     word.len() <= LONGEST && shape.as_ref().is_some_and(|shape| shape.is_match(word))
