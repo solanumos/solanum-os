@@ -26,6 +26,10 @@ impl Places {
         self.0.join("proc/self/mountinfo")
     }
 
+    pub fn ciphers(&self) -> PathBuf {
+        self.0.join("proc/crypto")
+    }
+
     pub fn blocks(&self) -> PathBuf {
         self.0.join("sys/class/block")
     }

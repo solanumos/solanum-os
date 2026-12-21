@@ -1,9 +1,9 @@
 use std::env;
 use std::process::ExitCode;
 
+use os_core::modules;
 use os_core::options;
 use os_core::places::Places;
-use os_core::root;
 use os_core::startup::{LONGEST, State};
 use os_core::tool::{self, Asked};
 use solanum_common::words::{self, t};
@@ -70,7 +70,7 @@ fn change(verb: &str, args: &[&str], events: bool) -> Result<ExitCode, String> {
 }
 
 fn add(words: &[&str], events: bool) -> Result<ExitCode, String> {
-    let needed = root::modules(&Places::default());
+    let needed = modules::needed(&Places::default());
     match words.iter().find_map(|word| options::fault(word, &needed)) {
         Some(why) => Err(why),
         None => change("boot-options-add", words, events),

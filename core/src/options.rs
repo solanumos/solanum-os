@@ -4,6 +4,8 @@ use std::sync::OnceLock;
 use regex::Regex;
 use solanum_common::words::t;
 
+use crate::bootimage::plain;
+
 pub const WORD: &str = "[a-z0-9][A-Za-z0-9_.-]*(?:=[A-Za-z0-9_.,:=/+@-]*)?";
 pub const SPLASH: &str = "splash";
 pub const NO_SPLASH: &str = "nosplash";
@@ -118,7 +120,7 @@ const REFUSED: [(&[&str], &str); 6] = [
         "Solanum sets it already, in /etc/modprobe.d/solanum-nvidia.conf",
     ),
 ];
-const ALWAYS: [&str; 12] = [
+pub const ALWAYS: [&str; 12] = [
     "atkbd",
     "dm_crypt",
     "dm_mod",
@@ -137,10 +139,6 @@ pub fn shaped(word: &str) -> bool {
     static SHAPE: OnceLock<Option<Regex>> = OnceLock::new();
     let shape = SHAPE.get_or_init(|| Regex::new(&format!("^{WORD}$")).ok());
     word.len() <= LONGEST && shape.as_ref().is_some_and(|shape| shape.is_match(word))
-}
-
-fn plain(name: &str) -> String {
-    name.replace('-', "_")
 }
 
 fn listed(name: &str, names: &[&str]) -> bool {

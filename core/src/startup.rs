@@ -7,9 +7,9 @@ use solanum_common::words::t;
 
 use crate::grub::{self, Grub};
 use crate::kernels;
+use crate::modules;
 use crate::options::{self, NO_SPLASH, SPLASH};
 use crate::places::Places;
-use crate::root;
 use crate::runs::{Runs, Talks};
 
 pub const OWN: &str = "solanum-boot.cfg";
@@ -365,7 +365,7 @@ impl Boot<'_> {
     pub fn add(&mut self, words: &[String]) -> Result<(), String> {
         let mut choices = self.begun()?;
         let before = choices.options.len();
-        let needed = root::modules(self.places);
+        let needed = modules::needed(self.places);
         for word in words {
             if let Some(why) = options::fault(word, &needed) {
                 return Err(why);

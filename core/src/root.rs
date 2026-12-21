@@ -80,13 +80,13 @@ fn together(places: &Places, block: &str) -> Vec<String> {
     pool.unwrap_or_else(|| vec![block.to_string()])
 }
 
-fn below(places: &Places, block: &str, deep: usize) -> Vec<String> {
-    let under = names(places.blocks().join(block).join("slaves"));
-    if under.is_empty() || deep == 0 {
-        return vec![block.to_string()];
+fn layers(places: &Places, block: &str, deep: usize) -> Vec<String> {
+    let mut found = vec![block.to_string()];
+    if deep > 0 {
+        let under = names(places.blocks().join(block).join("slaves"));
+        found.extend(under.iter().flat_map(|name| layers(places, name, deep - 1)));
     }
-    let each = |name: &String| below(places, name, deep - 1);
-    under.iter().flat_map(each).collect()
+    found
 }
 
 pub fn modules(places: &Places) -> BTreeSet<String> {
@@ -99,8 +99,11 @@ pub fn modules(places: &Places) -> BTreeSet<String> {
         found.insert(filesystem);
         let blocks = block(places, &source).map(|block| together(places, &block));
         for block in blocks.iter().flatten() {
-            for device in below(places, block, DEEPEST) {
-                found.extend(bootimage::drivers(&places.blocks().join(device)));
+            for layer in layers(places, block, DEEPEST) {
+                let layer = places.blocks().join(layer);
+                found.extend(bootimage::drivers(&layer));
+                let level = text(layer.join("md/level"));
+                found.extend(level.map(|level| format!("md-{level}")));
             }
         }
     }

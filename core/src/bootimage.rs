@@ -147,11 +147,11 @@ pub fn drivers(device: &Path) -> Vec<String> {
     found.into_iter().collect()
 }
 
-fn plain(name: &str) -> String {
+pub fn plain(name: &str) -> String {
     name.replace('-', "_")
 }
 
-fn module(path: &str) -> Option<String> {
+pub fn module(path: &str) -> Option<String> {
     let (name, end) = path.rsplit('/').next()?.split_once(".ko")?;
     (end.is_empty() || end.starts_with('.')).then(|| plain(name))
 }
