@@ -4,4 +4,10 @@ if [ "$1" = configure ]; then
   dpkg-divert --package solanum-system --no-rename --quiet --divert /etc/os-release.debian --add /etc/os-release
   [ -e /etc/os-release.debian ] || [ -L /etc/os-release.debian ] || ln -s ../usr/lib/os-release /etc/os-release.debian
   sh /usr/lib/solanum/os-release
+  splash=/etc/plymouth/plymouthd.conf
+  dpkg-divert --package solanum-system --rename --quiet --divert "$splash.debian" --add "$splash"
+  [ -e "$splash" ] || install -D -m 644 /usr/share/solanum/system/plymouthd.conf "$splash"
+  if [ "$(/usr/lib/solanum/boot-look)" = changed ]; then
+    dpkg-trigger --no-await update-initramfs
+  fi
 fi

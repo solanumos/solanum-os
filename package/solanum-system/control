@@ -1,7 +1,7 @@
 Package: solanum-system
-Architecture: all
+Architecture: any
 Maintainer: Ahmadlolbit <ahmadyassin714@gmail.com>
-Depends: linux-image-amd64, firmware-linux-nonfree, firmware-misc-nonfree, firmware-nvidia-graphics, firmware-intel-misc, firmware-intel-sound, firmware-cirrus, firmware-iwlwifi, firmware-realtek, firmware-atheros, firmware-mediatek, firmware-brcm80211, firmware-amd-graphics, firmware-intel-graphics, firmware-sof-signed, amd64-microcode, intel-microcode, grub-efi-amd64, cryptsetup, systemd-cryptsetup, dracut, plymouth, btrfs-progs
+Depends: ${shlibs:Depends}, linux-image-amd64, firmware-linux-nonfree, firmware-misc-nonfree, firmware-nvidia-graphics, firmware-intel-misc, firmware-intel-sound, firmware-cirrus, firmware-iwlwifi, firmware-realtek, firmware-atheros, firmware-mediatek, firmware-brcm80211, firmware-amd-graphics, firmware-intel-graphics, firmware-sof-signed, amd64-microcode, intel-microcode, grub-efi-amd64, grub-common, cryptsetup, systemd-cryptsetup, dracut, plymouth, plymouth-label, fontconfig, fonts-dejavu-mono, fonts-jetbrains-mono, btrfs-progs
 Section: admin
 Priority: optional
 Homepage: https://github.com/solanumos/solanum-os
@@ -9,3 +9,7 @@ Description: What makes Debian 13 Solanum's system
  The kernel, every firmware and both microcodes, GRUB, disk encryption,
  dracut for the boot image, the boot splash and btrfs. Only Solanum's image
  installs it.
+ .
+ The boot menu and the splash have Solanum's look: black, white and the
+ burst, or the colours of your theme once you ask for them. The splash asks
+ for the disk password, and says when it's wrong or Caps Lock is on.

@@ -1,0 +1,10 @@
+[package]
+name = "boot-look"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[dependencies]
+os-core.workspace = true
+solanum-common.workspace = true
