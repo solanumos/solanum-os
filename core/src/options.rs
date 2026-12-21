@@ -153,6 +153,26 @@ fn screen(value: &str) -> bool {
     matches!(number.len(), 1 | 2) && number.bytes().all(|byte| byte.is_ascii_digit())
 }
 
+fn port(value: &str) -> bool {
+    static SHAPE: OnceLock<Option<Regex>> = OnceLock::new();
+    let port = r"^ttyS[0-9]{1,2}(?:,[0-9]{3,7}(?:[neo](?:[78]r?)?)?)?$";
+    let shape = SHAPE.get_or_init(|| Regex::new(port).ok());
+    shape.as_ref().is_some_and(|shape| shape.is_match(value))
+}
+
+fn console(word: &str) -> Option<&str> {
+    word.strip_prefix(CONSOLE)?.strip_prefix('=')
+}
+
+pub fn serial(word: &str) -> bool {
+    console(word).is_some_and(port)
+}
+
+pub fn seen(words: &[String]) -> bool {
+    let mut consoles = words.iter().rev().filter_map(|word| console(word));
+    consoles.next().is_none_or(screen)
+}
+
 fn why(name: &str, value: &str, needed: &BTreeSet<String>) -> Option<String> {
     if let Some((_, why)) = REFUSED.iter().find(|(names, _)| listed(name, names)) {
         return Some(t(why, &[]));
@@ -164,7 +184,7 @@ fn why(name: &str, value: &str, needed: &BTreeSet<String>) -> Option<String> {
             &[],
         ));
     }
-    if name == CONSOLE && !screen(value) {
+    if name == CONSOLE && !screen(value) && !port(value) {
         return Some(t(
             "the disk password would be asked for somewhere other than the screen",
             &[],

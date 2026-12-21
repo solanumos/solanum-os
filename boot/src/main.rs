@@ -2,7 +2,6 @@ use std::env;
 use std::process::ExitCode;
 
 use os_core::modules;
-use os_core::options;
 use os_core::places::Places;
 use os_core::startup::{LONGEST, State};
 use os_core::tool::{self, Asked};
@@ -70,11 +69,17 @@ fn change(verb: &str, args: &[&str], events: bool) -> Result<ExitCode, String> {
 }
 
 fn add(words: &[&str], events: bool) -> Result<ExitCode, String> {
-    let needed = modules::needed(&Places::default());
-    match words.iter().find_map(|word| options::fault(word, &needed)) {
-        Some(why) => Err(why),
-        None => change("boot-options-add", words, events),
-    }
+    let places = Places::default();
+    let all: Vec<String> = words.iter().map(|word| word.to_string()).collect();
+    let choices = State::read(&places)?.choices;
+    choices.with(&all, &modules::needed(&places))?;
+    tool::run("boot-options-add", words, events, tool::silent)
+}
+
+fn remove(words: &[&str], events: bool) -> Result<ExitCode, String> {
+    let all: Vec<String> = words.iter().map(|word| word.to_string()).collect();
+    State::read(&Places::default())?.choices.without(&all)?;
+    tool::run("boot-options-remove", words, events, tool::silent)
 }
 
 fn split<'a>(words: &[&'a str]) -> Vec<&'a str> {
@@ -119,9 +124,7 @@ fn main() -> ExitCode {
         }
         ["splash", on @ ("on" | "off")] => change("boot-splash", &[on], events),
         ["options", "add", rest @ ..] if !split(rest).is_empty() => add(&split(rest), events),
-        ["options", "remove", rest @ ..] if !split(rest).is_empty() => {
-            change("boot-options-remove", &split(rest), events)
-        }
+        ["options", "remove", rest @ ..] if !split(rest).is_empty() => remove(&split(rest), events),
         _ => return usage(),
     };
     done.unwrap_or_else(|why| tool::fail(&why, events))

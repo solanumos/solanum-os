@@ -1,3 +1,4 @@
+use std::collections::BTreeSet;
 use std::path::Path;
 
 use serde_json::{Value, json};
@@ -103,6 +104,41 @@ impl Choices {
             text += &format!("{WORDS}{}\"\n", words.join(" "));
         }
         Some(text).filter(|text| !text.is_empty())
+    }
+
+    fn settled(mut self) -> Result<Choices, String> {
+        self.options.sort_by_key(|word| !options::serial(word));
+        if self.options.join(" ").len() > MOST {
+            return Err(t("That's more than the kernel's line has room for", &[]));
+        }
+        if !options::seen(&self.options) {
+            let words = "A serial console needs console=tty0 beside it, or the disk password would be asked for there and not on the screen";
+            return Err(t(words, &[]));
+        }
+        Ok(self)
+    }
+
+    pub fn with(&self, words: &[String], needed: &BTreeSet<String>) -> Result<Choices, String> {
+        let mut choices = self.clone();
+        for word in words {
+            if let Some(why) = options::fault(word, needed) {
+                return Err(why);
+            }
+            if !choices.options.contains(word) {
+                choices.options.push(word.clone());
+            }
+        }
+        choices.settled()
+    }
+
+    pub fn without(&self, words: &[String]) -> Result<Choices, String> {
+        if let Some(other) = words.iter().find(|word| !self.options.contains(word)) {
+            let words = "%s isn't one you added. solanum-boot options list shows yours, and which come from GRUB's other settings";
+            return Err(t(words, &[other]));
+        }
+        let mut choices = self.clone();
+        choices.options.retain(|word| !words.contains(word));
+        choices.settled()
     }
 
     fn line(&mut self, line: &str) -> Option<()> {
@@ -276,6 +312,11 @@ impl State {
     }
 }
 
+fn listed(line: &[String], ours: &[String]) -> bool {
+    let serial = ours.iter().any(|word| options::serial(word));
+    ours.iter().all(|word| line.contains(word)) && (!serial || options::seen(line))
+}
+
 fn holds(menu: &str, right: impl Fn(&[String]) -> bool) -> Result<(), String> {
     let lines = grub::options(menu);
     match !lines.is_empty() && lines.iter().all(|line| right(line)) {
@@ -363,47 +404,33 @@ impl Boot<'_> {
     }
 
     pub fn add(&mut self, words: &[String]) -> Result<(), String> {
-        let mut choices = self.begun()?;
-        let before = choices.options.len();
-        let needed = modules::needed(self.places);
-        for word in words {
-            if let Some(why) = options::fault(word, &needed) {
-                return Err(why);
-            }
-            if choices.options.contains(word) {
+        let before = self.begun()?;
+        let choices = before.with(words, &modules::needed(self.places))?;
+        for (at, word) in words.iter().enumerate() {
+            if before.options.contains(word) || words[..at].contains(word) {
                 self.say(Kind::Skip, &t("%s is there already", &[word]));
-                continue;
             }
-            choices.options.push(word.clone());
         }
-        if choices.options.len() == before {
+        if choices == before {
             return Ok(());
         }
-        if choices.options.join(" ").len() > MOST {
-            return Err(t("That's more than the kernel's line has room for", &[]));
-        }
-        let ours = choices.options.clone();
-        self.written(&choices, |menu| {
-            holds(menu, |line| ours.iter().all(|word| line.contains(word)))
-        })?;
+        let ours = &choices.options;
+        self.written(&choices, |menu| holds(menu, |line| listed(line, ours)))?;
         let done = "From the next start, the kernel starts with %s";
         self.say(Kind::Ok, &t(done, &[&ours.join(" ")]));
         let way = "If the computer doesn't start with them: press Esc right after its logo, press e, take them off the line that begins with linux, and press Ctrl+X";
         self.say(Kind::Note, &t(way, &[]));
+        if words.iter().any(|word| options::serial(word)) {
+            let other = "Beside a serial console, the start shows its messages in place of the splash. plymouth.ignore-serial-consoles keeps the splash";
+            self.say(Kind::Note, &t(other, &[]));
+        }
         Ok(())
     }
 
     pub fn remove(&mut self, words: &[String]) -> Result<(), String> {
-        let mut choices = self.begun()?;
-        if let Some(other) = words.iter().find(|word| !choices.options.contains(word)) {
-            let words = "%s isn't one you added. solanum-boot options list shows yours, and which come from GRUB's other settings";
-            return Err(t(words, &[other]));
-        }
-        choices.options.retain(|word| !words.contains(word));
-        let ours = choices.options.clone();
-        let menu = self.written(&choices, |menu| {
-            holds(menu, |line| ours.iter().all(|word| line.contains(word)))
-        })?;
+        let choices = self.begun()?.without(words)?;
+        let ours = &choices.options;
+        let menu = self.written(&choices, |menu| holds(menu, |line| listed(line, ours)))?;
         let lines = grub::options(&menu);
         for word in words {
             match lines.iter().any(|line| line.contains(word)) {
