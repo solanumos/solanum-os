@@ -1,0 +1,7 @@
+polkit.addRule(function(action, subject) {
+    var verbs = ["org.solanumos.installer.plan", "org.solanumos.installer.apply"];
+    if (verbs.indexOf(action.id) >= 0 && subject.user == "installer") {
+        return polkit.Result.YES;
+    }
+    return polkit.Result.NOT_HANDLED;
+});
