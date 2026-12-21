@@ -23,6 +23,7 @@ const LEFT_OUT: &str = "?and(?installed,?name(nvidia),?not(?name(^firmware-nvidi
 #[serde(rename_all = "kebab-case")]
 pub enum Secret {
     DiskPassword,
+    RecoveryKey,
     Login,
 }
 
@@ -70,9 +71,10 @@ fn at(place: &str) -> String {
 }
 
 impl Secret {
-    pub fn input(self, answers: &Answers) -> Result<Vec<u8>, String> {
+    pub fn input(self, answers: &Answers, key: &str) -> Result<Vec<u8>, String> {
         match self {
             Secret::DiskPassword => luks::one_line(&answers.password),
+            Secret::RecoveryKey => luks::one_line(key),
             Secret::Login => {
                 let mut line = format!("{}:", answers.wishes.user).into_bytes();
                 line.extend(luks::one_line(&answers.secret)?);
@@ -233,9 +235,11 @@ pub fn encrypt(ids: &Ids, key: bool) -> Vec<Command> {
     let root = partition(&ids.root);
     let mut all = vec![Command::from(luks::format(&root, &ids.root))];
     if key {
-        let mut make = Command::from(luks::add_recovery(&root)).may_fail();
+        let mut make = Command::from(luks::add_recovery(&root));
         make.shows_key = true;
-        all.push(make);
+        let mut prove = Command::from(luks::test(&root));
+        prove.input = Some(Secret::RecoveryKey);
+        all.extend([make, prove]);
     }
     all.push(Command::from(luks::open(&root, MAPPER)));
     all
