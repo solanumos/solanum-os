@@ -64,6 +64,13 @@ pub struct Wrong {
     pub words: String,
 }
 
+#[derive(Clone)]
+pub(crate) enum Layout {
+    Loading,
+    Ready(Keymap),
+    Failed(String),
+}
+
 #[derive(Clone, Debug, Default)]
 pub struct Lists {
     pub layouts: Vec<Choice>,
@@ -91,7 +98,7 @@ pub struct Desk {
     pub(crate) again: String,
     suggested: String,
     asked: (String, String),
-    keymap: Result<Option<Keymap>, String>,
+    pub(crate) keymap: Layout,
 }
 
 impl Page {
@@ -213,7 +220,7 @@ impl Desk {
             again: String::new(),
             suggested: String::new(),
             asked: Default::default(),
-            keymap: Ok(None),
+            keymap: Layout::Loading,
         }
     }
 
@@ -279,7 +286,10 @@ impl Desk {
     }
 
     pub fn mapped(&mut self, found: Result<Keymap, String>) {
-        self.keymap = found.map(Some);
+        self.keymap = match found {
+            Ok(keymap) => Layout::Ready(keymap),
+            Err(why) => Layout::Failed(why),
+        };
     }
 
     fn secret(&self) -> &str {
@@ -335,9 +345,12 @@ impl Desk {
             return Some(fault.into());
         }
         let words = match &self.keymap {
-            Err(why) => why.clone(),
-            Ok(None) => return None,
-            Ok(Some(keymap)) => keymap::untypable(keymap.lacks(password)?),
+            Layout::Loading => t(
+                "Your keyboard's layout is still being loaded. Try again in a moment",
+                &[],
+            ),
+            Layout::Failed(why) => why.clone(),
+            Layout::Ready(keymap) => keymap::untypable(keymap.lacks(password)?),
         };
         Some(Wrong {
             field: Some(Field::Password),
@@ -583,7 +596,7 @@ impl Desk {
         self.answers.secret.clear();
         self.twice.clear();
         self.again.clear();
-        self.keymap = Ok(None);
+        self.keymap = Layout::Loading;
         Then::Keyboard(id.to_string())
     }
 

@@ -8,7 +8,7 @@ use solanum_common::status::Status;
 use solanum_common::words::t;
 
 use crate::answers::Wishes;
-use crate::desk::{Desk, Page};
+use crate::desk::{Desk, Layout, Page};
 
 const PLACE: &str = "RUNTIME_DIRECTORY";
 const NAME: &str = "answers.json";
@@ -50,6 +50,7 @@ impl Kept {
 impl Desk {
     pub fn take_up(&mut self, kept: Kept) {
         self.answers.wishes = kept.wishes;
+        self.keymap = Layout::Loading;
         self.same = kept.same;
         self.page = match kept.page {
             page if page.asks() => page,
