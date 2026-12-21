@@ -1,4 +1,5 @@
 mod keep;
+mod newest;
 
 use std::process::ExitCode;
 
@@ -14,6 +15,14 @@ fn main() -> ExitCode {
             &t("Choose the kernel the computer starts", &[]),
             &t(
                 "Choosing the kernel the computer starts needs an administrator",
+                &[],
+            ),
+        )
+        .verb("newest-kernel", "", newest::run)
+        .describe(
+            &t("Start the newest kernel again", &[]),
+            &t(
+                "Starting the newest kernel again needs an administrator",
                 &[],
             ),
         )
