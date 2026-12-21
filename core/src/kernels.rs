@@ -1,0 +1,274 @@
+use std::cmp::Ordering;
+use std::collections::HashMap;
+use std::fs;
+use std::path::{Path, PathBuf};
+use std::sync::OnceLock;
+
+use regex::Regex;
+use solanum_common::run::Limit;
+
+pub const BOOT: &str = "/boot";
+const SETTINGS: &str = "/etc/default/grub";
+const MORE_SETTINGS: &str = "/etc/default/grub.d";
+const ENVIRONMENT: &str = "/boot/grub/grubenv";
+const RUNNING: &str = "/proc/sys/kernel/osrelease";
+const PREFIX: &str = "vmlinuz-";
+const SETTING: &str = "GRUB_DEFAULT=";
+const GARBAGE: [&str; 3] = [".rpmsave", ".rpmnew", ".sig"];
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Kernel {
+    pub release: String,
+    pub package: Option<String>,
+    pub version: Option<String>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Start {
+    Newest,
+    Kernel(String),
+    Entry(String),
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Kernels {
+    pub kernels: Vec<Kernel>,
+    pub running: Option<String>,
+    pub starts: Start,
+    pub once: Option<Start>,
+}
+
+fn chunks(text: &str) -> Vec<(bool, &str)> {
+    let mut chunks = Vec::new();
+    let mut start = 0;
+    let mut digits = text.starts_with(|letter: char| letter.is_ascii_digit());
+    for (at, letter) in text.char_indices() {
+        if letter.is_ascii_digit() != digits {
+            chunks.push((digits, &text[start..at]));
+            (start, digits) = (at, letter.is_ascii_digit());
+        }
+    }
+    if start < text.len() {
+        chunks.push((digits, &text[start..]));
+    }
+    chunks
+}
+
+pub fn order(first: &str, second: &str) -> Ordering {
+    let (left, right) = (chunks(first), chunks(second));
+    for (one, other) in left.iter().zip(&right) {
+        let found = match (one, other) {
+            ((true, one), (true, other)) => {
+                let (one, other) = (one.trim_start_matches('0'), other.trim_start_matches('0'));
+                one.len().cmp(&other.len()).then_with(|| one.cmp(other))
+            }
+            ((_, one), (_, other)) => one.cmp(other),
+        };
+        if found != Ordering::Equal {
+            return found;
+        }
+    }
+    left.len().cmp(&right.len())
+}
+
+fn garbage(name: &str) -> bool {
+    name.contains(".dpkg-") || GARBAGE.iter().any(|end| name.ends_with(end))
+}
+
+pub fn releases(boot: &Path) -> Vec<String> {
+    let Ok(entries) = fs::read_dir(boot) else {
+        return Vec::new();
+    };
+    let mut found: Vec<String> = entries
+        .flatten()
+        .filter_map(|entry| entry.file_name().into_string().ok())
+        .filter(|name| !garbage(name) && boot.join(name).is_file())
+        .filter_map(|name| name.strip_prefix(PREFIX).map(str::to_string))
+        .filter(|release| !release.is_empty())
+        .collect();
+    found.sort_by(|first, second| order(first, second));
+    found
+}
+
+fn image(boot: &Path, release: &str) -> PathBuf {
+    boot.join(format!("{PREFIX}{release}"))
+}
+
+fn owners(boot: &Path, releases: &[String]) -> HashMap<String, String> {
+    let paths: Vec<PathBuf> = releases.iter().map(|each| image(boot, each)).collect();
+    let mut found = HashMap::new();
+    if paths.is_empty() {
+        return found;
+    }
+    let mut args = vec![PathBuf::from("-S")];
+    args.extend(paths);
+    let Ok(output) = Limit::secs(30).english().capture("dpkg-query", &args) else {
+        return found;
+    };
+    for line in output.text().lines() {
+        let Some((name, path)) = line.split_once(": ") else {
+            continue;
+        };
+        let release = Path::new(path)
+            .file_name()
+            .and_then(|file| file.to_str())
+            .and_then(|file| file.strip_prefix(PREFIX));
+        if let Some(release) = release.filter(|_| !name.contains([' ', ','])) {
+            found.insert(release.to_string(), name.to_string());
+        }
+    }
+    found
+}
+
+fn versions(packages: &[&String]) -> HashMap<String, String> {
+    let mut found = HashMap::new();
+    if packages.is_empty() {
+        return found;
+    }
+    let mut args = vec![
+        "-W",
+        "-f",
+        "${Package}\\t${db:Status-Abbrev}\\t${Version}\\n",
+    ];
+    args.extend(packages.iter().map(|name| name.as_str()));
+    let Ok(output) = Limit::secs(30).english().capture("dpkg-query", &args) else {
+        return found;
+    };
+    for line in output.text().lines() {
+        let mut fields = line.split('\t');
+        let (Some(name), Some(status), Some(version)) =
+            (fields.next(), fields.next(), fields.next())
+        else {
+            continue;
+        };
+        if !matches!(status.chars().nth(1), Some('n' | 'c')) && !version.is_empty() {
+            found.insert(name.to_string(), version.to_string());
+        }
+    }
+    found
+}
+
+pub fn installed(boot: &Path) -> Vec<Kernel> {
+    let releases = releases(boot);
+    let owners = owners(boot, &releases);
+    let packages: Vec<&String> = owners.values().collect();
+    let versions = versions(&packages);
+    releases
+        .into_iter()
+        .map(|release| {
+            let package = owners.get(&release).cloned();
+            let version = package
+                .as_ref()
+                .and_then(|name| versions.get(name).cloned());
+            Kernel {
+                release,
+                package,
+                version,
+            }
+        })
+        .collect()
+}
+
+pub fn running() -> Option<String> {
+    let text = fs::read_to_string(RUNNING).ok()?;
+    Some(text.trim().to_string()).filter(|release| !release.is_empty())
+}
+
+fn unquoted(value: &str) -> &str {
+    for quote in ['\'', '"'] {
+        if let Some(rest) = value.strip_prefix(quote) {
+            return rest.split(quote).next().unwrap_or_default();
+        }
+    }
+    value.split_whitespace().next().unwrap_or_default()
+}
+
+fn chosen_in(text: &str) -> Option<String> {
+    text.lines()
+        .filter_map(|line| line.trim().strip_prefix(SETTING))
+        .map(|value| unquoted(value.trim()).to_string())
+        .last()
+}
+
+fn setting_files() -> Vec<PathBuf> {
+    let mut files = vec![PathBuf::from(SETTINGS)];
+    let mut more: Vec<PathBuf> = fs::read_dir(MORE_SETTINGS)
+        .map(|entries| entries.flatten().map(|entry| entry.path()).collect())
+        .unwrap_or_default();
+    more.retain(|path| path.extension().is_some_and(|end| end == "cfg"));
+    more.sort();
+    files.extend(more);
+    files
+}
+
+pub fn setting() -> String {
+    setting_files()
+        .iter()
+        .filter_map(|file| chosen_in(&fs::read_to_string(file).ok()?))
+        .last()
+        .unwrap_or_default()
+}
+
+pub fn environment() -> HashMap<String, String> {
+    let text = fs::read_to_string(ENVIRONMENT).unwrap_or_default();
+    text.lines()
+        .filter(|line| !line.starts_with('#'))
+        .filter_map(|line| line.split_once('='))
+        .map(|(key, value)| (key.to_string(), value.to_string()))
+        .collect()
+}
+
+fn entry_release(entry: &str) -> Option<String> {
+    static ENTRY: OnceLock<Option<Regex>> = OnceLock::new();
+    let pattern = ENTRY
+        .get_or_init(|| Regex::new(r"^gnulinux-(.+)-(?:advanced|recovery)-[^>]+$").ok())
+        .as_ref()?;
+    let last = entry.rsplit('>').next().unwrap_or(entry);
+    let found = pattern.captures(last)?;
+    Some(found[1].to_string())
+}
+
+pub fn start(entry: &str) -> Start {
+    let last = entry.rsplit('>').next().unwrap_or(entry);
+    if entry.is_empty() || entry == "0" || last.starts_with("gnulinux-simple-") {
+        return Start::Newest;
+    }
+    match entry_release(entry) {
+        Some(release) => Start::Kernel(release),
+        None => Start::Entry(entry.to_string()),
+    }
+}
+
+pub fn read() -> Kernels {
+    let kernels = installed(Path::new(BOOT));
+    let environment = environment();
+    let saved = |key: &str| environment.get(key).cloned().unwrap_or_default();
+    let mut chosen = setting();
+    if chosen == "saved" {
+        chosen = saved("saved_entry");
+    }
+    let once = Some(saved("next_entry")).filter(|entry| !entry.is_empty());
+    Kernels {
+        kernels,
+        running: running(),
+        starts: start(&chosen),
+        once: once.as_deref().map(start),
+    }
+}
+
+impl Kernels {
+    pub fn newest(&self) -> Option<&str> {
+        self.kernels.last().map(|kernel| kernel.release.as_str())
+    }
+
+    pub fn named(&self, start: &Start) -> Option<String> {
+        match start {
+            Start::Newest => self.newest().map(str::to_string),
+            Start::Kernel(release) | Start::Entry(release) => Some(release.clone()),
+        }
+    }
+
+    pub fn has(&self, release: &str) -> bool {
+        self.kernels.iter().any(|kernel| kernel.release == release)
+    }
+}
