@@ -32,13 +32,12 @@ fn started(on: bool) -> Span<'static> {
     Span::raw(if on { "> " } else { "  " })
 }
 
-fn entry(entry: &Entry, typed: &str, on: bool, width: usize) -> (Line<'static>, usize) {
+fn entry(entry: &Entry, on: bool, width: usize) -> (Line<'static>, usize) {
     let label = format!("{} ", pad(&entry.label, LABEL));
     let start = MARKER + wide(&label);
     let room = width.saturating_sub(start + 2);
     let writes = matches!(entry.kind, Kind::Text | Kind::Secret);
     let value = match entry.kind {
-        Kind::Secret if on => tail(&"*".repeat(typed.chars().count()), room),
         Kind::Text | Kind::Secret => tail(&entry.value, room),
         Kind::Pick | Kind::Switch => cut(&entry.value, room),
     };
@@ -89,7 +88,7 @@ fn body(desk: &Desk, at: usize, width: usize) -> Body {
             Row::Mark(status, text) => body.lines.extend(marked(*status, text, width)),
             Row::Bar(percent) => body.lines.push(bar(*percent)),
             Row::Entry(one) => {
-                let (line, place) = entry(one, desk.typed_in(one.field), on, width);
+                let (line, place) = entry(one, on, width);
                 cursor = place;
                 body.lines.push(line);
             }
