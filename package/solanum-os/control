@@ -9,4 +9,5 @@ Description: The tools that look after Solanum once it's installed
  solanum-kernel lists the kernels in /boot with the packages they come from,
  the one running, and the one GRUB starts, every time and at the next start
  only. It keeps the one you choose: GRUB starts it from then on, and apt
- keeps it installed.
+ keeps it installed. Then it lets it go again: GRUB starts the newest, and
+ apt may take it away once it's no longer needed.
