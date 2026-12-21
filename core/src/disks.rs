@@ -113,7 +113,7 @@ pub enum Refusal {
     Twin(String),
     Shared(Shared),
     Held(String),
-    Busy,
+    Busy(String),
     Changed,
     Unread(String),
 }
@@ -501,7 +501,7 @@ impl Refusal {
             Refusal::Twin(_) => "twin",
             Refusal::Shared(_) => "shared",
             Refusal::Held(_) => "held",
-            Refusal::Busy => "busy",
+            Refusal::Busy(_) => "busy",
             Refusal::Changed => "changed",
             Refusal::Unread(_) => "unread",
         }
@@ -530,9 +530,9 @@ impl Refusal {
                 "%s is using it, and the installer can't make that let go",
                 &[holder],
             ),
-            Refusal::Busy => t(
-                "Something is using it, and the installer can't see what",
-                &[],
+            Refusal::Busy(place) => t(
+                "Something is using %s, and the installer can't see what",
+                &[place],
             ),
             Refusal::Changed => t(
                 "It changed while the installer was reading it. Look at the disks again",

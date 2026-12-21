@@ -143,13 +143,19 @@ fn table_refusal(disk: &Device, table: Result<Option<Table>, String>) -> Option<
     }
 }
 
-fn busy(disk: &Device) -> Option<Refusal> {
-    let error = free(&disk.path).err()?;
-    match error.raw_os_error() {
-        Some(libc::EBUSY) if disk.idle() => Some(Refusal::Busy),
-        Some(libc::EBUSY) => None,
-        _ => Some(Refusal::Unread(error.to_string())),
+pub fn busy(disk: &Device, opens: impl Fn(&str) -> io::Result<()>) -> Option<Refusal> {
+    let unused = |each: &&Device| each.mounts.is_empty() && each.children.is_empty();
+    let mut quiet: Vec<&Device> = disk.all().into_iter().filter(unused).collect();
+    if disk.idle() && !disk.children.is_empty() {
+        quiet.push(disk);
     }
+    quiet.into_iter().find_map(|each| {
+        let error = opens(&each.path).err()?;
+        Some(match error.raw_os_error() {
+            Some(libc::EBUSY) => Refusal::Busy(each.short().to_string()),
+            _ => Refusal::Unread(error.to_string()),
+        })
+    })
 }
 
 impl Seen {
@@ -162,7 +168,7 @@ impl Seen {
             .filter(|_| root())
         {
             picked.extend(table_refusal(disk, Table::read(&disk.path)));
-            picked.extend(busy(disk));
+            picked.extend(busy(disk, free));
         }
         Ok(Seen {
             disks,
