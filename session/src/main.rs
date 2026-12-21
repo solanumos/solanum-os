@@ -5,7 +5,7 @@ use std::time::{Duration, Instant};
 
 use os_core::desk;
 use os_core::kept::{self, Kept};
-use os_core::session::{CAGE, Place, TEXT, WINDOW, Way, keyboard};
+use os_core::session::{CAGE, Ends, Place, TEXT, WINDOW, Way, keyboard};
 use solanum_common::log;
 
 const PAUSE: Duration = Duration::from_secs(1);
@@ -30,6 +30,8 @@ fn run(way: Way) -> io::Result<ExitStatus> {
 
 fn main() {
     log::start("installer-session");
+    let started = Instant::now();
+    let mut ends = Ends::default();
     let mut way = Place::read().first();
     loop {
         log::info(format_args!("the installer starts as {way:?}"));
@@ -44,7 +46,7 @@ fn main() {
                 None
             }
         };
-        way = way.next(began.elapsed(), code);
+        way = ends.next(way, started.elapsed(), began.elapsed(), code);
         thread::sleep(PAUSE);
     }
 }

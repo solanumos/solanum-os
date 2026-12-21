@@ -9,6 +9,8 @@ pub const WINDOW: &str = "/usr/bin/solanum-os-gtk";
 pub const TEXT: &str = "/usr/bin/solanum-os";
 pub const CAGE: &str = "/usr/bin/cage";
 const SOON: Duration = Duration::from_secs(10);
+const WHILE: Duration = Duration::from_secs(60);
+const ENDS: usize = 3;
 const ASKS_TEXT: &str = "solanum.text";
 const CMDLINE: &str = "/proc/cmdline";
 const SCREENS: &str = "/dev/dri";
@@ -18,6 +20,11 @@ const SCREEN: &str = "card";
 pub enum Way {
     Window,
     Text,
+}
+
+#[derive(Clone, Debug, Default)]
+pub struct Ends {
+    at: Vec<Duration>,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -59,6 +66,19 @@ impl Way {
         match self {
             Way::Window if code == Some(i32::from(AGAIN)) || ran >= SOON => Way::Window,
             _ => Way::Text,
+        }
+    }
+}
+
+impl Ends {
+    pub fn next(&mut self, way: Way, at: Duration, ran: Duration, code: Option<i32>) -> Way {
+        if code != Some(i32::from(AGAIN)) {
+            self.at.retain(|end| at.saturating_sub(*end) < WHILE);
+            self.at.push(at);
+        }
+        match self.at.len() >= ENDS {
+            true => Way::Text,
+            false => way.next(ran, code),
         }
     }
 }
