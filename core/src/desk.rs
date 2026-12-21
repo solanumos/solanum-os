@@ -286,10 +286,29 @@ impl Desk {
     }
 
     pub fn mapped(&mut self, found: Result<Keymap, String>) {
+        let early = matches!(self.keymap, Layout::Loading) && found.is_ok();
         self.keymap = match found {
             Ok(keymap) => Layout::Ready(keymap),
             Err(why) => Layout::Failed(why),
         };
+        let typed = [
+            &self.answers.password,
+            &self.twice,
+            &self.answers.secret,
+            &self.again,
+        ];
+        if early && typed.iter().any(|text| !text.is_empty()) {
+            self.forget();
+            let words = "Your keyboard's layout is loaded now. Type the passwords again";
+            self.note = Some((Status::Warn, t(words, &[])));
+        }
+    }
+
+    fn forget(&mut self) {
+        self.answers.password.clear();
+        self.answers.secret.clear();
+        self.twice.clear();
+        self.again.clear();
     }
 
     fn secret(&self) -> &str {
@@ -592,10 +611,7 @@ impl Desk {
             return Then::Stay;
         }
         self.answers.wishes.keyboard = id.to_string();
-        self.answers.password.clear();
-        self.answers.secret.clear();
-        self.twice.clear();
-        self.again.clear();
+        self.forget();
         self.keymap = Layout::Loading;
         Then::Keyboard(id.to_string())
     }
