@@ -1,0 +1,107 @@
+use std::sync::OnceLock;
+
+use regex::Regex;
+
+const NVIDIA: u16 = 0x10de;
+const FIRST_SUPPORTED: u16 = 0x1340;
+const FIRST_OPEN: u16 = 0x1e00;
+const DISPLAYS: [&str; 3] = ["0300", "0302", "0380"];
+const LINE: &str = r"^\S+ [^\[]*\[([0-9a-f]{4})\]: .*\[([0-9a-f]{4}):([0-9a-f]{4})\]";
+
+const OPEN: [&str; 6] = [
+    "linux-headers-amd64",
+    "nvidia-open-kernel-dkms",
+    "nvidia-driver",
+    "firmware-nvidia-gsp",
+    "nvidia-suspend-common",
+    "nvidia-vaapi-driver",
+];
+
+const CLOSED: [&str; 6] = [
+    "linux-headers-amd64",
+    "nvidia-kernel-dkms",
+    "nvidia-driver",
+    "firmware-nvidia-gsp",
+    "nvidia-suspend-common",
+    "nvidia-vaapi-driver",
+];
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Card {
+    pub vendor: u16,
+    pub device: u16,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Driver {
+    InImage,
+    Nouveau,
+    Open,
+    Closed,
+}
+
+impl Card {
+    fn of(class: &str, vendor: &str, device: &str) -> Option<Card> {
+        if !DISPLAYS.contains(&class) {
+            return None;
+        }
+        Some(Card {
+            vendor: u16::from_str_radix(vendor, 16).ok()?,
+            device: u16::from_str_radix(device, 16).ok()?,
+        })
+    }
+
+    pub fn nvidia(&self) -> bool {
+        self.vendor == NVIDIA
+    }
+
+    pub fn supported(&self) -> bool {
+        self.nvidia() && self.device >= FIRST_SUPPORTED
+    }
+
+    pub fn open(&self) -> bool {
+        self.nvidia() && self.device >= FIRST_OPEN
+    }
+}
+
+impl Driver {
+    pub fn packages(self) -> &'static [&'static str] {
+        match self {
+            Driver::Open => &OPEN,
+            Driver::Closed => &CLOSED,
+            Driver::InImage | Driver::Nouveau => &[],
+        }
+    }
+}
+
+fn shape() -> Option<&'static Regex> {
+    static SHAPE: OnceLock<Option<Regex>> = OnceLock::new();
+    SHAPE.get_or_init(|| Regex::new(LINE).ok()).as_ref()
+}
+
+pub fn listed(lspci: &str) -> Vec<Card> {
+    let Some(shape) = shape() else {
+        return Vec::new();
+    };
+    lspci
+        .lines()
+        .filter_map(|line| shape.captures(line))
+        .filter_map(|found| Card::of(&found[1], &found[2], &found[3]))
+        .collect()
+}
+
+pub fn driver(cards: &[Card]) -> Driver {
+    let supported: Vec<&Card> = cards.iter().filter(|card| card.supported()).collect();
+    if !supported.is_empty() {
+        return if supported.iter().all(|card| card.open()) {
+            Driver::Open
+        } else {
+            Driver::Closed
+        };
+    }
+    if cards.iter().any(Card::nvidia) {
+        Driver::Nouveau
+    } else {
+        Driver::InImage
+    }
+}
