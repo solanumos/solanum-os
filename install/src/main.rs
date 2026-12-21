@@ -13,8 +13,8 @@ use os_core::hands::Face;
 use os_core::here::{Here, PROGRAMS};
 use os_core::report;
 use os_core::request::{self, Request};
+use os_core::turn;
 use solanum_common::events::{self, Event, Kind};
-use solanum_common::lock;
 use solanum_common::log;
 use solanum_common::words::{self, t};
 
@@ -57,6 +57,7 @@ fn guard() {
 
 fn plan() -> Result<(), String> {
     let wishes = report::asked(io::stdin().lock())?;
+    let _held = turn::mine("os-install")?;
     let report = report::live(&wishes, PROGRAMS)?;
     let why: Vec<&str> = report
         .refusals
@@ -78,7 +79,7 @@ fn asked() -> Result<Request, String> {
 fn apply() -> Result<u8, String> {
     guard();
     let request = asked()?;
-    let _held = lock::changing("os-install").map_err(|busy| busy.to_string())?;
+    let _held = turn::mine("os-install")?;
     log::info(format_args!(
         "apply on {:?} begins",
         request.answers.wishes.disk
