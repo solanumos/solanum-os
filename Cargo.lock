@@ -192,6 +192,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "solanum-disk"
+version = "0.1.0"
+dependencies = [
+ "libc",
+ "os-core",
+ "solanum-common",
+]
+
+[[package]]
 name = "solanum-kernel"
 version = "0.1.0"
 dependencies = [

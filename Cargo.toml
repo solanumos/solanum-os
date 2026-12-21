@@ -1,5 +1,5 @@
 [workspace]
-members = ["core", "kernel", "helper", "reset"]
+members = ["core", "kernel", "helper", "reset", "disk"]
 resolver = "3"
 
 [workspace.package]
