@@ -52,6 +52,7 @@ pub struct Wishes {
     pub locale: String,
     #[serde(rename = "recovery_key")]
     pub key: bool,
+    pub free_driver: bool,
 }
 
 #[derive(Clone, Default, PartialEq, Eq, Deserialize)]
@@ -305,6 +306,7 @@ impl Default for Wishes {
             keyboard: String::new(),
             locale: String::new(),
             key: true,
+            free_driver: false,
         }
     }
 }
