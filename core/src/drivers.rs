@@ -1,12 +1,17 @@
+use std::fs;
+use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
 
 use regex::Regex;
+use solanum_common::run::Limit;
 
 const NVIDIA: u16 = 0x10de;
 const FIRST_SUPPORTED: u16 = 0x1340;
 const FIRST_OPEN: u16 = 0x1e00;
 const DISPLAYS: [&str; 3] = ["0300", "0302", "0380"];
 const LINE: &str = r"^\S+ [^\[]*\[([0-9a-f]{4})\]: .*\[([0-9a-f]{4}):([0-9a-f]{4})\]";
+const DEVICES: &str = "/sys/bus/pci/devices";
+const SECONDS: u64 = 10;
 
 const OPEN: [&str; 6] = [
     "linux-headers-amd64",
@@ -88,6 +93,36 @@ pub fn listed(lspci: &str) -> Vec<Card> {
         .filter_map(|line| shape.captures(line))
         .filter_map(|found| Card::of(&found[1], &found[2], &found[3]))
         .collect()
+}
+
+fn field(device: &Path, name: &str) -> String {
+    let text = fs::read_to_string(device.join(name)).unwrap_or_default();
+    text.trim().trim_start_matches("0x").to_string()
+}
+
+fn on_bus(device: &Path) -> Option<Card> {
+    let class = field(device, "class");
+    Card::of(
+        class.get(..4)?,
+        &field(device, "vendor"),
+        &field(device, "device"),
+    )
+}
+
+fn bus() -> Vec<Card> {
+    let Ok(entries) = fs::read_dir(DEVICES) else {
+        return Vec::new();
+    };
+    let mut devices: Vec<PathBuf> = entries.flatten().map(|entry| entry.path()).collect();
+    devices.sort();
+    devices.iter().filter_map(|device| on_bus(device)).collect()
+}
+
+pub fn cards() -> Vec<Card> {
+    match Limit::secs(SECONDS).english().capture("lspci", &["-nn"]) {
+        Ok(output) if output.ok() => listed(&output.text()),
+        _ => bus(),
+    }
 }
 
 pub fn driver(cards: &[Card]) -> Driver {
