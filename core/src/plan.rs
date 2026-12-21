@@ -1,3 +1,4 @@
+use std::collections::BTreeSet;
 use std::fs;
 use std::path::Path;
 
@@ -14,6 +15,7 @@ use crate::layout::{Ids, MAPPER};
 use crate::texts;
 
 pub const LOG: &str = "/target/var/log/solanum/install";
+const LISTS_IMAGE: &str = "lsinitrd";
 const KEY: &str = "/usr/share/keyrings/solanum.asc";
 const POWER: &str = "options nvidia NVreg_DynamicPowerManagement=0x02\n";
 const GROUPS: [&str; 9] = [
@@ -145,6 +147,20 @@ impl Machine {
             Driver::Open | Driver::Closed if wishes.free_driver => Driver::Nouveau,
             driver => driver,
         }
+    }
+}
+
+impl Plan {
+    pub fn programs(&self) -> BTreeSet<String> {
+        let mut found = BTreeSet::from([LISTS_IMAGE.to_string()]);
+        for step in self.steps.iter().filter(|step| step.crucial) {
+            for work in &step.work {
+                if let Work::Run(command) = work {
+                    found.insert(command.runs().to_string());
+                }
+            }
+        }
+        found
     }
 }
 

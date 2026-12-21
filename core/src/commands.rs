@@ -87,6 +87,13 @@ impl From<luks::Command> for Command {
 }
 
 impl Command {
+    pub fn runs(&self) -> &str {
+        match (self.program.as_str(), self.args.get(1)) {
+            ("chroot", Some(program)) => program,
+            (program, _) => program,
+        }
+    }
+
     fn may_fail(mut self) -> Command {
         self.may_fail = true;
         self

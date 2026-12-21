@@ -1,4 +1,7 @@
+use std::collections::BTreeSet;
 use std::io::{self, Read, Write};
+use std::os::unix::fs::PermissionsExt;
+use std::path::Path;
 
 use serde::Serialize;
 use solanum_common::words::t;
@@ -106,6 +109,27 @@ pub fn asked(from: impl Read) -> Result<Wishes, String> {
         let place = "it isn't the JSON of a request, at line %d, column %d";
         odd(&t(place, &[&error.line(), &error.column()]))
     })
+}
+
+fn runnable(path: &Path) -> bool {
+    let info = path.metadata();
+    info.is_ok_and(|info| info.is_file() && info.permissions().mode() & 0o111 != 0)
+}
+
+pub fn missing(programs: &BTreeSet<String>, folders: &str) -> Vec<String> {
+    let there = |program: &str| match program.starts_with('/') {
+        true => runnable(Path::new(program)),
+        false => std::env::split_paths(folders).any(|folder| runnable(&folder.join(program))),
+    };
+    let gone = programs.iter().filter(|program| !there(program));
+    gone.cloned().collect()
+}
+
+pub fn live(wishes: &Wishes, folders: &str) -> Result<Report, String> {
+    let seen = Seen::read(wishes)?;
+    let report = report(wishes, &seen, &Ids::fresh()?);
+    let programs = report.plan.as_ref().map(Plan::programs);
+    Ok(report.lacking(&missing(&programs.unwrap_or_default(), folders)))
 }
 
 fn table_refusal(disk: &Device, table: Result<Option<Table>, String>) -> Option<Refusal> {
@@ -297,6 +321,17 @@ pub fn report(wishes: &Wishes, seen: &Seen, ids: &Ids) -> Report {
 }
 
 impl Report {
+    pub fn lacking(mut self, programs: &[String]) -> Report {
+        if !programs.is_empty() {
+            let words = "This stick lacks what an install needs, so nothing is erased: %s";
+            let lacks = t(words, &[&programs.join(", ")]);
+            self.blocks.push(said("missing-programs", lacks));
+            self.ready = false;
+            self.plan = None;
+        }
+        self
+    }
+
     pub fn print(&self) -> Result<(), String> {
         let failed = |why: &dyn std::fmt::Display| t("The plan can't be written: %s", &[why]);
         let json = serde_json::to_string(self).map_err(|error| failed(&error))?;

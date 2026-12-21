@@ -2,8 +2,7 @@ use std::env;
 use std::io;
 use std::process::ExitCode;
 
-use os_core::layout::Ids;
-use os_core::report::{self, Seen};
+use os_core::report;
 use solanum_common::log;
 use solanum_common::words::{self, t};
 
@@ -12,8 +11,7 @@ const REFUSED: u8 = 2;
 
 fn plan() -> Result<(), String> {
     let wishes = report::asked(io::stdin().lock())?;
-    let seen = Seen::read(&wishes)?;
-    let report = report::report(&wishes, &seen, &Ids::fresh()?);
+    let report = report::live(&wishes, PROGRAMS)?;
     let why: Vec<&str> = report
         .refusals
         .iter()
