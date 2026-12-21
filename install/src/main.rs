@@ -1,5 +1,3 @@
-mod wipe;
-
 use std::env;
 use std::fs::File;
 use std::io;
@@ -11,6 +9,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 
 use os_core::apply::{self, Places, REFUSED};
 use os_core::disks::Disks;
+use os_core::guard::{self, Wiping};
 use os_core::hands::Face;
 use os_core::here::{Here, PROGRAMS};
 use os_core::log::PACKED;
@@ -27,13 +26,8 @@ const USAGE: &str = "usage: os-install plan|apply|save-key|save-log <REQUEST";
 const VERBS: [&str; 4] = ["plan", "apply", "save-key", "save-log"];
 const ENDS: [libc::c_int; 4] = [libc::SIGINT, libc::SIGTERM, libc::SIGHUP, libc::SIGQUIT];
 
-const NO_CORE: libc::rlimit = libc::rlimit {
-    rlim_cur: 0,
-    rlim_max: 0,
-};
-
 #[global_allocator]
-static MEMORY: wipe::Wiping = wipe::Wiping;
+static MEMORY: Wiping = Wiping;
 
 static ENDED: AtomicBool = AtomicBool::new(false);
 
@@ -54,10 +48,10 @@ extern "C" fn ended(_: libc::c_int) {
 }
 
 fn guard() {
+    guard::no_core();
     unsafe {
         libc::umask(0o022);
         libc::prctl(libc::PR_SET_DUMPABLE, 0);
-        libc::setrlimit(libc::RLIMIT_CORE, &NO_CORE);
         for signal in ENDS {
             libc::signal(
                 signal,

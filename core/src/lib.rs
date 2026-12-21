@@ -10,6 +10,7 @@ pub mod drivers;
 pub mod ends;
 pub mod facts;
 pub mod groups;
+pub mod guard;
 pub mod hands;
 pub mod here;
 pub mod holds;

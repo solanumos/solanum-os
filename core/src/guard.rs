@@ -1,5 +1,10 @@
 use std::alloc::{GlobalAlloc, Layout, System};
 
+const NO_CORE: libc::rlimit = libc::rlimit {
+    rlim_cur: 0,
+    rlim_max: 0,
+};
+
 pub struct Wiping;
 
 unsafe impl GlobalAlloc for Wiping {
@@ -17,4 +22,8 @@ unsafe impl GlobalAlloc for Wiping {
             System.dealloc(place, layout);
         }
     }
+}
+
+pub fn no_core() {
+    unsafe { libc::setrlimit(libc::RLIMIT_CORE, &NO_CORE) };
 }
