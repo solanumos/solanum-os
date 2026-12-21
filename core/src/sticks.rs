@@ -15,6 +15,7 @@ use crate::recovery;
 
 pub const FOLDER: &str = "/run/solanum/stick";
 const SHOWN: u32 = 0o644;
+const PRIVATE: u32 = 0o600;
 
 #[derive(Clone, Default, Deserialize, Serialize)]
 #[serde(default)]
@@ -29,6 +30,7 @@ pub struct Save {
 pub struct Paper {
     pub name: String,
     pub data: Vec<u8>,
+    pub mode: u32,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -91,6 +93,7 @@ impl Paper {
         Ok(Paper {
             name: format!("solanum-recovery-key-{host}-{}.txt", now.stamp()),
             data: text.into_bytes(),
+            mode: PRIVATE,
         })
     }
 
@@ -100,13 +103,17 @@ impl Paper {
             _ => t("Can't read %s: %s", &[&packed.display(), &error]),
         })?;
         let name = format!("solanum-install-{}.zip", now.stamp());
-        Ok(Paper { name, data })
+        Ok(Paper {
+            name,
+            data,
+            mode: SHOWN,
+        })
     }
 
     pub fn write(&self, folder: &Path) -> io::Result<()> {
         let path = folder.join(&self.name);
         let mut options = OpenOptions::new();
-        options.write(true).create_new(true).mode(SHOWN);
+        options.write(true).create_new(true).mode(self.mode);
         let mut file = options.open(&path)?;
         let written = file.write_all(&self.data).and_then(|()| file.sync_all());
         if written.is_err() {
