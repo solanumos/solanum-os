@@ -189,6 +189,7 @@ pub fn run(call: &Call) -> Done {
     kernels::startable(release, package.as_deref())?;
     let id = entry(release)?;
     let before = kept_now()?;
+    let owned = package.is_some();
     let switched = mark_manual(package)?;
     if let Err(why) = apply(&id) {
         put_back(before);
@@ -197,7 +198,10 @@ pub fn run(call: &Call) -> Done {
         }
         return Err(why);
     }
-    let kept = "The computer starts %s from now on, and apt keeps it installed";
+    let kept = match owned {
+        true => "The computer starts %s from now on, and apt keeps it installed",
+        false => "The computer starts %s from now on",
+    };
     events::send(&Event::new(Kind::Text, &t(kept, &[&release])));
     Ok(())
 }
