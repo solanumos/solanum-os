@@ -153,12 +153,12 @@ pub fn unmark(packages: &[String]) -> Done {
         if kernels::installed_package(package)? {
             ran("apt-mark", &["auto", package], 120)?;
         }
+        let left: Vec<String> = marked()?
+            .into_iter()
+            .filter(|name| name != package)
+            .collect();
+        write_marked(&left)?;
     }
-    let left: Vec<String> = marked()?
-        .into_iter()
-        .filter(|name| !packages.contains(name))
-        .collect();
-    write_marked(&left)?;
     Ok(())
 }
 
