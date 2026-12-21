@@ -297,7 +297,7 @@ fn graphics(wishes: &Wishes, machine: &Machine) -> Step {
         return graphics;
     }
     graphics.work.push(Work::Write {
-        path: POOL_LIST.to_string(),
+        path: inside(POOL_LIST),
         mode: 0o644,
         text: commands::pool_source(KEY),
     });

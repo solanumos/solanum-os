@@ -13,9 +13,12 @@ use crate::luks::{self, Input};
 
 pub const TARGET: &str = "/target";
 pub const POOL_LIST: &str = "/run/solanum-pool.list";
+const RUN: &str = "/run";
+const DEVICES: &str = "/run/udev";
+const LOCKS: &str = "/run/lock";
 const ROOT_NAME: &str = "solanum";
 const POOL_PLACE: &str = "/mnt";
-const BOUND: [&str; 5] = ["/dev", "/dev/pts", "/proc", "/sys", "/run"];
+const BOUND: [&str; 4] = ["/dev", "/dev/pts", "/proc", "/sys"];
 const EFIVARS: &str = "/sys/firmware/efi/efivars";
 const LEFT_OUT: &str = "?and(?installed,?name(nvidia),?not(?name(^firmware-nvidia-graphics$)))";
 
@@ -300,9 +303,20 @@ fn bind(from: &str, to: &str) -> Command {
 }
 
 pub fn enter() -> Vec<Command> {
-    let mut all = vec![make_folders(&["/dev", "/proc", "/sys", "/run", POOL_PLACE])];
+    let own = [
+        "--types",
+        "tmpfs",
+        "--options",
+        "mode=755",
+        "tmpfs",
+        &at(RUN),
+    ];
+    let mut all = vec![make_folders(&["/dev", "/proc", "/sys", RUN, POOL_PLACE])];
     all.extend(BOUND.iter().map(|place| bind(place, place)));
     all.push(bind(EFIVARS, EFIVARS).may_fail());
+    all.push(command("mount", &own));
+    all.push(make_folders(&[DEVICES, LOCKS]));
+    all.push(bind(DEVICES, DEVICES));
     all
 }
 
