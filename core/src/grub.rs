@@ -1,5 +1,6 @@
 use std::fs;
 use std::io;
+use std::os::unix::fs::MetadataExt;
 use std::path::Path;
 use std::sync::OnceLock;
 
@@ -14,33 +15,41 @@ use crate::runs::Runs;
 
 pub const UPDATE: &str = "update-grub";
 const SETTINGS: u32 = 0o644;
-const MENU: u32 = 0o600;
-const ENVIRONMENT: u32 = 0o644;
 const ONCE: &str = "next_entry";
 const NO_WRITES_ON: [&str; 2] = ["diskfilter", "lvm"];
 const NO_WRITES_IN: [&str; 8] = [
     "btrfs", "cpiofs", "newc", "odc", "romfs", "squash4", "tarfs", "zfs",
 ];
 
+#[derive(Clone, Debug, PartialEq, Eq)]
+struct Held {
+    data: Vec<u8>,
+    mode: u32,
+}
+
 pub struct Grub<'a> {
     pub places: &'a Places,
     pub runs: &'a mut dyn Runs,
 }
 
-fn held(file: &Path) -> Result<Option<Vec<u8>>, String> {
-    match fs::read(file) {
-        Ok(data) => Ok(Some(data)),
+fn held(file: &Path) -> Result<Option<Held>, String> {
+    let read = || {
+        let mode = fs::metadata(file)?.mode();
+        fs::read(file).map(|data| Held { data, mode })
+    };
+    match read() {
+        Ok(held) => Ok(Some(held)),
         Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(None),
         Err(error) => Err(t("Can't read %s: %s", &[&file.display(), &error])),
     }
 }
 
-fn put(file: &Path, data: Option<&[u8]>, mode: u32) -> io::Result<()> {
-    if let Some(data) = data {
+fn put(file: &Path, held: Option<&Held>) -> io::Result<()> {
+    if let Some(Held { data, mode }) = held {
         if let Some(folder) = file.parent() {
             fs::create_dir_all(folder)?;
         }
-        return solanum_common::fs::install(file, data, mode);
+        return solanum_common::fs::install(file, data, *mode);
     }
     fs::remove_file(file).or_else(|error| match error.kind() {
         io::ErrorKind::NotFound => Ok(()),
@@ -169,11 +178,10 @@ impl Grub<'_> {
     fn tried(
         &mut self,
         file: &Path,
-        text: Option<&str>,
+        fresh: Option<&Held>,
         right: impl FnOnce(&str) -> Result<(), String>,
     ) -> Result<(), String> {
-        put(file, text.map(str::as_bytes), SETTINGS)
-            .map_err(|error| t("Can't write %s: %s", &[&file.display(), &error]))?;
+        put(file, fresh).map_err(|error| t("Can't write %s: %s", &[&file.display(), &error]))?;
         self.update()?;
         right(&self.menu())
     }
@@ -181,19 +189,19 @@ impl Grub<'_> {
     fn put_back(
         &mut self,
         file: &Path,
-        before: Option<&[u8]>,
-        menu: Option<&[u8]>,
+        before: Option<&Held>,
+        menu: Option<&Held>,
     ) -> Result<(), String> {
         let failed = "Putting %s back failed too: %s, so GRUB's settings may still hold the change";
-        put(file, before, SETTINGS).map_err(|error| t(failed, &[&file.display(), &error]))?;
+        put(file, before).map_err(|error| t(failed, &[&file.display(), &error]))?;
         let Err(why) = self.update() else {
             return Ok(());
         };
         let place = self.places.grub_menu();
-        if held(&place)?.as_deref() == menu {
+        if held(&place)?.as_ref() == menu {
             return Ok(());
         }
-        put(&place, menu, MENU).map_err(|error| {
+        put(&place, menu).map_err(|error| {
             let again = "%s is back as it was, but %s. %s couldn't be put back either: %s, so it may still hold the change";
             t(again, &[&file.display(), &why, &place.display(), &error])
         })
@@ -209,10 +217,14 @@ impl Grub<'_> {
         let file = self.places.more_grub_settings().join(name);
         let before = held(&file)?;
         let menu = held(&self.places.grub_menu())?;
-        let Err(why) = self.tried(&file, text, right) else {
+        let fresh = text.map(|text| Held {
+            data: text.into(),
+            mode: before.as_ref().map_or(SETTINGS, |before| before.mode),
+        });
+        let Err(why) = self.tried(&file, fresh.as_ref(), right) else {
             return Ok(());
         };
-        match self.put_back(&file, before.as_deref(), menu.as_deref()) {
+        match self.put_back(&file, before.as_ref(), menu.as_ref()) {
             Ok(()) => Err(why),
             Err(left) => Err(format!("{why}. {left}")),
         }
@@ -260,7 +272,7 @@ impl Grub<'_> {
         };
         let failed =
             "%s. Putting %s back failed too: %s, so the next start may be another kernel's";
-        put(&place, before.as_deref(), ENVIRONMENT)
+        put(&place, before.as_ref())
             .map_err(|error| t(failed, &[&why, &place.display(), &error]))?;
         Err(why)
     }
