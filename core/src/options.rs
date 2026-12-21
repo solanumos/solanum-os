@@ -65,10 +65,13 @@ const FIRST: &[&str] = &[
 const STOPS: &[&str] = &[
     "enforcing",
     "i8042.nokbd",
+    "initcall_blacklist",
     "mem",
     "memmap",
     "nomodule",
     "nousb",
+    "sysctl.kernel.modprobe",
+    "sysctl.kernel.modules_disabled",
     "usbcore.authorized_default",
     "usbcore.nousb",
 ];
