@@ -47,6 +47,7 @@ pub trait Talks {
 
 #[derive(Default)]
 pub struct Here {
+    places: Places,
     held: Option<(Held, Hold)>,
 }
 
@@ -85,11 +86,9 @@ fn in_memory(data: &[u8]) -> io::Result<File> {
 }
 
 impl Credentials {
-    fn new(pin: &str) -> io::Result<Credentials> {
+    fn new(places: &Places, pin: &str) -> io::Result<Credentials> {
         let file = in_memory(pin.as_bytes())?;
-        let folder = Places::default()
-            .aside()
-            .join(format!("pin-{}", std::process::id()));
+        let folder = places.aside().join(format!("pin-{}", std::process::id()));
         DirBuilder::new().mode(0o700).create(&folder)?;
         let made = Credentials { folder, _pin: file };
         let place = format!("/proc/self/fd/{}", made._pin.as_raw_fd());
@@ -102,6 +101,12 @@ impl Drop for Credentials {
     fn drop(&mut self) {
         let _ = fs::remove_file(self.folder.join(CREDENTIAL));
         let _ = fs::remove_dir(&self.folder);
+    }
+}
+
+impl Here {
+    pub fn under(places: Places) -> Here {
+        Here { places, held: None }
     }
 }
 
@@ -123,7 +128,7 @@ impl Runs for Here {
     }
 
     fn enrol(&mut self, command: &Command, secret: &str, pin: &str) -> Result<Output, String> {
-        let credentials = Credentials::new(pin)
+        let credentials = Credentials::new(&self.places, pin)
             .map_err(|error| t("The PIN can't be handed over: %s", &[&error]))?;
         let folder = OsString::from(&credentials.folder);
         let limit = limit(command, &[secret])?.env("CREDENTIALS_DIRECTORY", folder);
