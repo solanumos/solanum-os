@@ -1,6 +1,6 @@
 use std::collections::BTreeMap;
 
-use solanum_common::run::Output;
+use solanum_common::run::{Limit, Output};
 use solanum_common::words::t;
 
 use crate::bootimage::{self, Problem};
@@ -13,6 +13,7 @@ pub const SPLASH: &str = "etc/default/keyboard";
 const LOADS: &str = "loadkeys ";
 const PLACE: &str = "/etc/console-setup/";
 const ALTGR: &str = "AltGr";
+const LONGEST: u64 = 20;
 const LEVELS: usize = 4;
 const WITHOUT_ALTGR: usize = 2;
 
@@ -73,7 +74,7 @@ impl Keymap {
     }
 }
 
-pub fn of(hands: &mut dyn Hands, id: &str) -> Result<Keymap, String> {
+pub fn made(hands: &mut dyn Hands, id: &str) -> Result<String, String> {
     let failed = |why: &str| {
         let words = "The keyboard layout %s can't be made ready for the start: %s";
         t(words, &[&id, &why])
@@ -84,9 +85,25 @@ pub fn of(hands: &mut dyn Hands, id: &str) -> Result<Keymap, String> {
         let errors = made.errors();
         return Err(failed(errors.trim().lines().last().unwrap_or_default()));
     }
-    match Keymap::parse(&made.text()) {
-        map if map == Keymap::default() => Err(failed(&t("its keymap is empty", &[]))),
-        map => Ok(map),
+    let text = made.text();
+    match Keymap::parse(&text) == Keymap::default() {
+        true => Err(failed(&t("its keymap is empty", &[]))),
+        false => Ok(text),
+    }
+}
+
+pub fn of(hands: &mut dyn Hands, id: &str) -> Result<Keymap, String> {
+    made(hands, id).map(|text| Keymap::parse(&text))
+}
+
+pub fn load(text: &str) -> Result<(), String> {
+    let limit = Limit::secs(LONGEST).english().feed(text);
+    let output = limit.capture("loadkeys", &["--quiet", "-"]);
+    let words = "This console keeps its old layout: %s";
+    match output {
+        Ok(output) if output.ok() => Ok(()),
+        Ok(output) => Err(t(words, &[&output.errors().trim()])),
+        Err(error) => Err(t(words, &[&error])),
     }
 }
 
