@@ -19,6 +19,9 @@ const LISTS_DISKS: &str = "lsblk";
 const LISTS_IMAGE: &str = "lsinitrd";
 const BOOT_ORDER: &str = "efibootmgr";
 const KEY: &str = "/usr/share/keyrings/solanum.asc";
+const GRUB_NAME: &str = "GRUB_DISTRIBUTOR=Debian";
+const GRUB_ANSWERS: &str = "/run/solanum-grub.answers";
+const GRUB_FALLBACK: &str = "grub-efi-amd64 grub2/force_efi_extra_removable boolean true\n";
 const POWER: &str = "options nvidia NVreg_DynamicPowerManagement=0x02\n";
 const GROUPS: [&str; 9] = [
     "adm",
@@ -63,6 +66,10 @@ pub enum Work {
         to: String,
     },
     TurnOn {
+        path: String,
+        line: String,
+    },
+    Set {
         path: String,
         line: String,
     },
@@ -339,7 +346,15 @@ fn boot_image(rebuild: &Rebuild, ids: &Ids, machine: &Machine) -> Step {
 }
 
 fn boot_loader() -> Step {
-    let mut work = vec![Work::KeepBootOrder];
+    let mut work = vec![
+        Work::Set {
+            path: inside("/etc/default/grub"),
+            line: GRUB_NAME.to_string(),
+        },
+        write(GRUB_ANSWERS, GRUB_FALLBACK.to_string()),
+        Work::Run(commands::keep_fallback(GRUB_ANSWERS)),
+        Work::KeepBootOrder,
+    ];
     work.extend(run(commands::install_boot_loader()));
     let mut loader = step("Install the boot loader", work);
     loader.undo = vec![Work::PutBootOrderBack];

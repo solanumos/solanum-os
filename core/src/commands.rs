@@ -401,12 +401,17 @@ pub fn put_boot_image(rebuild: &Rebuild) -> Command {
     )
 }
 
+pub fn keep_fallback(answers: &str) -> Command {
+    inside("debconf-set-selections", &[answers])
+}
+
 pub fn install_boot_loader() -> Vec<Command> {
     let args = [
         "--target=x86_64-efi",
         "--efi-directory=/boot/efi",
         "--bootloader-id=debian",
         "--recheck",
+        "--no-uefi-secure-boot",
         "--force-extra-removable",
     ];
     let mut quiet = args.to_vec();

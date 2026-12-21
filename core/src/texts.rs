@@ -76,3 +76,23 @@ pub fn with_language(locale_gen: &str, line: &str) -> String {
     }
     lines.join("\n") + "\n"
 }
+
+pub fn with_setting(text: &str, line: &str) -> String {
+    let start = &line[..line.find('=').map_or(line.len(), |at| at + 1)];
+    let mut lines: Vec<&str> = Vec::new();
+    let mut found = false;
+    for each in text.lines() {
+        match each.trim_start().starts_with(start) {
+            true if found => {}
+            true => {
+                found = true;
+                lines.push(line);
+            }
+            false => lines.push(each),
+        }
+    }
+    if !found {
+        lines.push(line);
+    }
+    lines.join("\n") + "\n"
+}
