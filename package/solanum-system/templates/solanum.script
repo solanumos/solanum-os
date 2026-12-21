@@ -136,7 +136,7 @@ fun show_question() {
 }
 
 fun show_message() {
-  show(message, message_words, foreground, small, Window.GetHeight() - 80 * step);
+  show(message, message_words, foreground, small, middle() + 220 * step);
 }
 
 fun place() {
