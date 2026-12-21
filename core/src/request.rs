@@ -2,6 +2,7 @@ use std::io::Read;
 
 use serde::Deserialize;
 use serde::de::DeserializeOwned;
+use serde_json::json;
 use solanum_common::words::t;
 
 use crate::answers::Answers;
@@ -39,6 +40,14 @@ pub fn line(mut from: impl Read) -> Result<Vec<u8>, String> {
         }
     }
     Ok(line)
+}
+
+pub fn written(answers: &Answers, typed: &str) -> String {
+    let mut request = json!(answers.wishes);
+    request["password"] = answers.password.as_str().into();
+    request["secret"] = answers.secret.as_str().into();
+    request["typed"] = typed.into();
+    request.to_string()
 }
 
 pub fn parse<T: DeserializeOwned>(line: &[u8]) -> Result<T, String> {

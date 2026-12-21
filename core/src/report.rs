@@ -3,8 +3,8 @@ use std::io::{self, Read, Write};
 use std::os::unix::fs::PermissionsExt;
 use std::path::Path;
 
-use serde::Serialize;
 use serde::de::DeserializeOwned;
+use serde::{Deserialize, Serialize};
 use solanum_common::words::t;
 
 use crate::answers::Wishes;
@@ -33,13 +33,13 @@ pub struct Recorded {
     pub pvs: Option<String>,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Deserialize, Serialize)]
 pub struct Said {
     pub why: String,
     pub words: String,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Deserialize, Serialize)]
 pub struct Shown {
     pub path: String,
     pub name: String,
@@ -53,14 +53,14 @@ pub struct Shown {
     pub refusals: Vec<Said>,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Deserialize, Serialize)]
 pub struct Part {
     pub path: String,
     pub size: u64,
     pub words: String,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Deserialize, Serialize)]
 pub struct Erased {
     pub path: String,
     pub name: String,
@@ -69,7 +69,7 @@ pub struct Erased {
     pub partitions: Vec<Part>,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Deserialize, Serialize)]
 pub struct Graphics {
     pub cards: Vec<String>,
     pub driver: String,
@@ -78,7 +78,7 @@ pub struct Graphics {
     pub free_offered: bool,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Deserialize, Serialize)]
 pub struct Report {
     pub ready: bool,
     pub blocks: Vec<Said>,
@@ -87,6 +87,7 @@ pub struct Report {
     pub disks: Vec<Shown>,
     pub erases: Option<Erased>,
     pub graphics: Graphics,
+    #[serde(skip_deserializing)]
     pub plan: Option<Plan>,
 }
 

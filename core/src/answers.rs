@@ -3,7 +3,7 @@ use std::path::Path;
 use std::sync::OnceLock;
 
 use regex::Regex;
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 use solanum_common::words::t;
 
 use crate::choices::{self, LANGUAGES};
@@ -39,7 +39,7 @@ const TAKEN: [&str; 22] = [
     "installer",
 ];
 
-#[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Deserialize, Serialize)]
 #[serde(default)]
 pub struct Wishes {
     pub disk: String,
@@ -77,6 +77,11 @@ pub enum Field {
     Zone,
     Keyboard,
     Locale,
+    Key,
+    Free,
+    Same,
+    Typed,
+    Back,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -366,6 +371,11 @@ impl Field {
             Field::Zone => "zone",
             Field::Keyboard => "keyboard",
             Field::Locale => "locale",
+            Field::Key => "recovery_key",
+            Field::Free => "free_driver",
+            Field::Same => "same",
+            Field::Typed => "typed",
+            Field::Back => "back",
         }
     }
 }
