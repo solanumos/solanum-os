@@ -3,6 +3,7 @@ pub mod bootimage;
 pub mod commands;
 pub mod disks;
 pub mod drivers;
+pub mod groups;
 pub mod kernels;
 pub mod keyboards;
 pub mod layout;

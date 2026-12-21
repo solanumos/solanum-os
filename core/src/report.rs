@@ -7,8 +7,9 @@ use serde::Serialize;
 use solanum_common::words::t;
 
 use crate::answers::Wishes;
-use crate::disks::{Contents, Device, Disks, Refusal, free, size};
+use crate::disks::{Contents, Device, Disks, Refusal, free, root, size};
 use crate::drivers::{self, Card, Driver};
+use crate::groups::Volumes;
 use crate::layout::Ids;
 use crate::live::{self, Block, Live};
 use crate::plan::{self, Machine, Plan};
@@ -22,6 +23,13 @@ pub struct Seen {
     pub picked: Vec<Refusal>,
     pub blocks: Vec<Block>,
     pub machine: Machine,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Recorded {
+    pub lsblk: String,
+    pub sfdisk: Option<String>,
+    pub pvs: Option<String>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
@@ -58,7 +66,6 @@ pub struct Erased {
     pub size: u64,
     pub words: String,
     pub partitions: Vec<Part>,
-    pub shared: Vec<String>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
@@ -91,10 +98,6 @@ fn said(why: &str, words: String) -> Said {
 
 fn refused(refusal: &Refusal) -> Said {
     said(refusal.word(), refusal.words())
-}
-
-fn root() -> bool {
-    unsafe { libc::geteuid() == 0 }
 }
 
 pub fn asked(from: impl Read) -> Result<Wishes, String> {
@@ -171,13 +174,16 @@ impl Seen {
 
     pub fn recorded(
         wishes: &Wishes,
-        lsblk: &str,
-        sfdisk: Option<&str>,
+        listings: &Recorded,
         live: Live,
         machine: Machine,
     ) -> Result<Seen, String> {
-        let disks = Disks::parse(lsblk, live)?;
+        let mut disks = Disks::parse(&listings.lsblk, live)?;
+        if let Some(report) = &listings.pvs {
+            disks.volumes = Volumes::parse(report);
+        }
         let mut picked = Vec::new();
+        let sfdisk = listings.sfdisk.as_deref();
         if let (Some(dump), Ok(disk)) = (sfdisk, disks.find(&wishes.disk, &wishes.disk_id)) {
             picked.extend(table_refusal(disk, Table::parse(dump).map(Some)));
         }
@@ -220,25 +226,18 @@ fn part(part: &Device) -> Part {
     }
 }
 
-fn erased(disks: &Disks, disk: &Device) -> Erased {
+fn erased(disk: &Device) -> Erased {
     let words = match disk.contents() {
         Contents::Windows => "Windows and everything else on %s is erased",
         Contents::Linux => "Linux and everything else on %s is erased",
         _ => "Everything on %s is erased",
     };
-    let shared = disks.shared(disk);
-    let lost = "%s (%s) is on %s too, and all of it is lost";
-    let lines = shared.iter().map(|each| {
-        let place = each.path.rsplit('/').next().unwrap_or(&each.path);
-        t(lost, &[&place, &size(each.size), &each.disks.join(", ")])
-    });
     Erased {
         path: disk.path.clone(),
         name: disk.short().to_string(),
         size: disk.size,
         words: t(words, &[&disk.name()]),
         partitions: disk.partitions().into_iter().map(part).collect(),
-        shared: lines.collect(),
     }
 }
 
@@ -312,7 +311,7 @@ pub fn report(wishes: &Wishes, seen: &Seen, ids: &Ids) -> Report {
             .into_iter()
             .map(|disk| shown(disks, disk))
             .collect(),
-        erases: taken.map(|disk| erased(disks, disk)),
+        erases: taken.map(erased),
         graphics: graphics(wishes, &seen.machine),
         plan: taken
             .filter(|_| ready)

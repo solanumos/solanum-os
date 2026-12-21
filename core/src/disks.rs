@@ -1,4 +1,3 @@
-use std::collections::HashSet;
 use std::fs::OpenOptions;
 use std::io;
 use std::os::unix::fs::OpenOptionsExt;
@@ -8,6 +7,7 @@ use serde::{Deserialize, Deserializer};
 use solanum_common::run::Limit;
 use solanum_common::words::t;
 
+use crate::groups::{self, Shared, Volumes};
 use crate::live::{Live, PLACES};
 
 pub const SMALLEST: u64 = 40 << 30;
@@ -17,7 +17,7 @@ pub const LISTING: [&str; 5] = [
     "--bytes",
     "--tree",
     "--output",
-    "KNAME,PATH,SIZE,TYPE,MODEL,TRAN,RM,HOTPLUG,RO,PTTYPE,PTUUID,FSTYPE,PARTTYPE,PARTLABEL,MOUNTPOINTS,SERIAL,WWN",
+    "KNAME,PATH,SIZE,TYPE,MODEL,TRAN,RM,HOTPLUG,RO,PTTYPE,PTUUID,FSTYPE,UUID,PARTTYPE,PARTLABEL,PARTUUID,MOUNTPOINTS,SERIAL,WWN",
 ];
 const SECONDS: u64 = 10;
 const SWAP: &str = "[SWAP]";
@@ -69,10 +69,14 @@ pub struct Device {
     pub table_id: String,
     #[serde(rename = "fstype", deserialize_with = "text")]
     pub system: String,
+    #[serde(rename = "uuid", deserialize_with = "text")]
+    pub system_id: String,
     #[serde(rename = "parttype", deserialize_with = "text")]
     pub part_type: String,
     #[serde(rename = "partlabel", deserialize_with = "text")]
     pub part_name: String,
+    #[serde(rename = "partuuid", deserialize_with = "text")]
+    pub part_id: String,
     #[serde(rename = "mountpoints", deserialize_with = "places")]
     pub mounts: Vec<String>,
     #[serde(deserialize_with = "text")]
@@ -107,6 +111,7 @@ pub enum Refusal {
     Small,
     Nameless,
     Twin(String),
+    Shared(Shared),
     Held(String),
     Busy,
     Changed,
@@ -128,16 +133,10 @@ pub struct Stick {
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub struct Shared {
-    pub path: String,
-    pub size: u64,
-    pub disks: Vec<String>,
-}
-
-#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Disks {
     pub devices: Vec<Device>,
     pub live: Live,
+    pub volumes: Volumes,
 }
 
 fn text<'de, D: Deserializer<'de>>(value: D) -> Result<String, D::Error> {
@@ -169,6 +168,10 @@ pub fn size(bytes: u64) -> String {
             }
         }
     }
+}
+
+pub fn root() -> bool {
+    unsafe { libc::geteuid() == 0 }
 }
 
 pub fn free(path: &str) -> io::Result<()> {
@@ -334,7 +337,11 @@ impl Disks {
         {
             return Err(odd(&format!("{} isn't in /dev", other.path)));
         }
-        Ok(Disks { devices, live })
+        Ok(Disks {
+            devices,
+            live,
+            volumes: Volumes::Unasked,
+        })
     }
 
     pub fn read() -> Result<Disks, String> {
@@ -347,7 +354,11 @@ impl Disks {
             let errors = output.errors();
             return Err(t("%s failed: %s", &[&"lsblk", &errors.trim()]));
         }
-        Disks::parse(&output.text(), Live::read())
+        let mut found = Disks::parse(&output.text(), Live::read())?;
+        if root() && found.devices.iter().any(groups::holds_volumes) {
+            found.volumes = Volumes::read();
+        }
+        Ok(found)
     }
 
     pub fn all(&self) -> Vec<&Device> {
@@ -400,9 +411,8 @@ impl Disks {
         } else if let Some(twin) = self.twin(disk) {
             found.push(Refusal::Twin(twin.short().to_string()));
         }
-        if let Some(holder) = disk.held() {
-            found.push(Refusal::Held(holder.short().to_string()));
-        }
+        let held = || Some(Refusal::Held(disk.held()?.short().to_string()));
+        found.extend(groups::refusal(self, disk).or_else(held));
         found
     }
 
@@ -421,28 +431,6 @@ impl Disks {
             Some(disk) => Err(Lost::Moved(disk.short().to_string())),
             None => Err(Lost::Gone),
         }
-    }
-
-    pub fn shared(&self, disk: &Device) -> Vec<Shared> {
-        let mut seen = HashSet::new();
-        let mut found = Vec::new();
-        for each in disk.all().into_iter().skip(1) {
-            let others: Vec<String> = self
-                .all()
-                .into_iter()
-                .filter(|other| other.path != disk.path)
-                .filter(|other| other.any(|part| part.path == each.path))
-                .map(|other| other.short().to_string())
-                .collect();
-            if !others.is_empty() && seen.insert(&each.path) {
-                found.push(Shared {
-                    path: each.path.clone(),
-                    size: each.size,
-                    disks: others,
-                });
-            }
-        }
-        found
     }
 
     fn keeps_files(&self, disk: &Device, target: &str) -> bool {
@@ -511,6 +499,7 @@ impl Refusal {
             Refusal::Small => "small",
             Refusal::Nameless => "nameless",
             Refusal::Twin(_) => "twin",
+            Refusal::Shared(_) => "shared",
             Refusal::Held(_) => "held",
             Refusal::Busy => "busy",
             Refusal::Changed => "changed",
@@ -536,6 +525,7 @@ impl Refusal {
                 "It has the same WWN and serial as %s, so the installer can't tell the two apart",
                 &[other],
             ),
+            Refusal::Shared(shared) => shared.words(),
             Refusal::Held(holder) => t(
                 "%s is using it, and the installer can't make that let go",
                 &[holder],
