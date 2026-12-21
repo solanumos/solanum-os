@@ -1,15 +1,20 @@
 Package: solanum-installer
 Architecture: any
 Maintainer: Ahmadlolbit <ahmadyassin714@gmail.com>
-Depends: ${shlibs:Depends}, mount, fdisk, gdisk, parted, udev, lvm2, cryptsetup-bin, systemd-cryptsetup, btrfs-progs, dosfstools, e2fsprogs, squashfs-tools, efibootmgr, pciutils
+Depends: ${shlibs:Depends}, mount, fdisk, gdisk, parted, udev, lvm2, cryptsetup-bin, systemd-cryptsetup, btrfs-progs, dosfstools, e2fsprogs, squashfs-tools, efibootmgr, pciutils, pkexec
 Section: admin
 Priority: optional
 Homepage: https://github.com/solanumos/solanum-os
 Description: The installer of Solanum's ISO
- os-install reads the answers and the disks, and says what an install would
- do: every step and command in order, what is erased by name and size, the
- graphics driver, and why a disk can't take the system. It only reads, and
- no password is ever in what it says. solanum-os plan says the same without
- root, from the disks or from recordings of them.
+ os-install plan reads the answers and the disks, and says what an install
+ would do: every step and command in order, what is erased by name and size,
+ the graphics driver, and why a disk can't take the system. solanum-os plan
+ says the same without root, from the disks or from recordings of them.
  .
- Only the ISO holds it: an installed system has no use for it.
+ os-install apply does it: it makes the plan again, erases only the disk
+ whose name you typed and whose WWN or serial still matches, stops at the
+ first step that fails, closes what it opened, and keeps a log that holds
+ no password.
+ .
+ Only the ISO holds it: an installed system has no use for it, and its
+ policy lets nobody run it there.
