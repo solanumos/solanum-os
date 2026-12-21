@@ -124,7 +124,7 @@ fn write_marked(names: &[String]) -> io::Result<()> {
 fn auto(package: &str) -> Result<bool, Box<dyn Error>> {
     let output = Limit::secs(120)
         .english()
-        .capture("apt-mark", &["showauto", package])
+        .capture("apt-mark", &["showauto", "--", package])
         .map_err(|error| t("Can't start %s: %s", &[&"apt-mark", &error]))?;
     if !output.ok() {
         return Err(t("apt-mark failed: %s", &[&output.errors().trim()]).into());
@@ -140,18 +140,23 @@ fn mark_manual(package: Option<String>) -> Result<Option<String>, Box<dyn Error>
         return Ok(None);
     }
     let mut names = marked()?;
+    ran("apt-mark", &["manual", "--", &package], 120)?;
     if !names.contains(&package) {
         names.push(package.clone());
     }
-    write_marked(&names)?;
-    ran("apt-mark", &["manual", &package], 120)?;
+    if let Err(error) = write_marked(&names) {
+        if let Err(undone) = ran("apt-mark", &["auto", "--", &package], 120) {
+            log::error(format_args!("{package} stays manual: {undone}"));
+        }
+        return Err(t("Can't write %s: %s", &[&MARKED, &error]).into());
+    }
     Ok(Some(package))
 }
 
 pub fn unmark(packages: &[String]) -> Done {
     for package in packages {
         if kernels::installed_package(package)? {
-            ran("apt-mark", &["auto", package], 120)?;
+            ran("apt-mark", &["auto", "--", package], 120)?;
         }
         let left: Vec<String> = marked()?
             .into_iter()
@@ -160,6 +165,16 @@ pub fn unmark(packages: &[String]) -> Done {
         write_marked(&left)?;
     }
     Ok(())
+}
+
+fn apply(id: &str) -> Done {
+    if let Some(folder) = Path::new(KEPT).parent() {
+        fs::create_dir_all(folder)?;
+    }
+    let line = format!("GRUB_DEFAULT='{id}'\n");
+    solanum_common::fs::install(Path::new(KEPT), line.as_bytes(), 0o644)?;
+    ran(UPDATE_GRUB, &[], GRUB_TIME)?;
+    starts(id)
 }
 
 pub fn run(call: &Call) -> Done {
@@ -175,12 +190,7 @@ pub fn run(call: &Call) -> Done {
     let id = entry(release)?;
     let before = kept_now()?;
     let switched = mark_manual(package)?;
-    if let Some(folder) = Path::new(KEPT).parent() {
-        fs::create_dir_all(folder)?;
-    }
-    let line = format!("GRUB_DEFAULT='{id}'\n");
-    solanum_common::fs::install(Path::new(KEPT), line.as_bytes(), 0o644)?;
-    if let Err(why) = ran(UPDATE_GRUB, &[], GRUB_TIME).and_then(|()| starts(&id)) {
+    if let Err(why) = apply(&id) {
         put_back(before);
         if let Err(error) = unmark(&switched.into_iter().collect::<Vec<_>>()) {
             log::error(format_args!("apt's mark wasn't put back: {error}"));
