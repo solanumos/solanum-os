@@ -80,6 +80,7 @@ pub struct Desk {
     pub typed: String,
     pub back: String,
     pub looking: bool,
+    looks: usize,
     pub unread: String,
     pub report: Option<Report>,
     pub note: Option<(Status, String)>,
@@ -201,6 +202,7 @@ impl Desk {
             typed: String::new(),
             back: String::new(),
             looking: false,
+            looks: 0,
             unread: String::new(),
             report: None,
             note: None,
@@ -243,6 +245,7 @@ impl Desk {
     }
 
     pub fn looks(&mut self) -> Wishes {
+        self.looks += 1;
         self.looking = true;
         let wishes = self.wishes();
         self.asked = (wishes.disk.clone(), wishes.disk_id.clone());
@@ -250,11 +253,15 @@ impl Desk {
     }
 
     pub fn looked(&mut self, asked: &Wishes, found: Result<Report, String>) -> Then {
+        self.looks = self.looks.saturating_sub(1);
         let same = |wishes: &Wishes| wishes.disk == asked.disk && wishes.disk_id == asked.disk_id;
         if !same(self.wishes()) {
-            return Then::Look;
+            return match self.looks {
+                0 => Then::Look,
+                _ => Then::Stay,
+            };
         }
-        self.looking = false;
+        self.looking = self.looks > 0;
         match found {
             Ok(report) => {
                 self.unread.clear();

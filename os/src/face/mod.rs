@@ -41,7 +41,6 @@ pub struct Face {
     held: Option<Id>,
     size: (usize, usize),
     over: Option<Over>,
-    looks: usize,
 }
 
 impl Face {
@@ -57,7 +56,6 @@ impl Face {
             held: None,
             size: (0, 0),
             over: None,
-            looks: 0,
         };
         let layout = face.desk.wishes().keyboard.clone();
         face.go(Then::Keyboard(layout));
@@ -90,7 +88,6 @@ impl Face {
         match then {
             Then::Stay => {}
             Then::Look => {
-                self.looks += 1;
                 let wishes = self.desk.looks();
                 self.outside.does(Work::Look(wishes));
             }
@@ -171,12 +168,9 @@ impl Face {
     pub fn told(&mut self, told: Told) {
         match told {
             Told::Looked(looked) => {
-                self.looks = self.looks.saturating_sub(1);
                 let (asked, found) = *looked;
                 let then = self.desk.looked(&asked, found);
-                if self.looks == 0 {
-                    self.go(then);
-                }
+                self.go(then);
             }
             Told::Mapped(id, keymap, loaded) => {
                 if id == self.desk.wishes().keyboard {
