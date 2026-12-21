@@ -15,6 +15,7 @@ use crate::runs::Runs;
 
 pub const UPDATE: &str = "update-grub";
 const SETTINGS: u32 = 0o644;
+const CHOICE: &str = "GRUB_DEFAULT='";
 const ONCE: &str = "next_entry";
 const NO_WRITES_ON: [&str; 2] = ["diskfilter", "lvm"];
 const NO_WRITES_IN: [&str; 8] = [
@@ -55,6 +56,15 @@ fn put(file: &Path, held: Option<&Held>) -> io::Result<()> {
         io::ErrorKind::NotFound => Ok(()),
         _ => Err(error),
     })
+}
+
+pub fn by_another(file: &Path, program: &str) -> String {
+    let words = "%s holds something %s didn't write. Move your own lines to another file in /etc/default/grub.d, such as zz-yours.cfg, and delete this one";
+    t(words, &[&file.display(), &program])
+}
+
+fn chosen(id: &str) -> String {
+    format!("{CHOICE}{id}'\n")
 }
 
 fn plain(id: &str) -> bool {
@@ -230,8 +240,22 @@ impl Grub<'_> {
         }
     }
 
+    fn ours(&self) -> Result<(), String> {
+        let file = self.places.more_grub_settings().join(KEPT);
+        let Some(Held { data, .. }) = held(&file)? else {
+            return Ok(());
+        };
+        let text = String::from_utf8_lossy(&data);
+        let id = text.trim_start_matches(CHOICE).trim_end_matches("'\n");
+        match plain(id) && chosen(id) == text {
+            true => Ok(()),
+            false => Err(by_another(&file, "solanum-kernel")),
+        }
+    }
+
     pub fn start(&mut self, id: &str) -> Result<(), String> {
-        let line = format!("GRUB_DEFAULT='{id}'\n");
+        self.ours()?;
+        let line = chosen(id);
         self.changed(KEPT, Some(&line), |menu| {
             let later = "GRUB still starts another kernel: a file in /etc/default/grub.d after %s chooses it";
             match kernels::menu_default(menu).as_deref() == Some(id) {
@@ -242,6 +266,7 @@ impl Grub<'_> {
     }
 
     pub fn newest(&mut self) -> Result<(), String> {
+        self.ours()?;
         self.changed(KEPT, None, |menu| {
             let other = "GRUB still starts another kernel: GRUB_DEFAULT in /etc/default/grub or a file in /etc/default/grub.d chooses it";
             let found = kernels::menu_default(menu);

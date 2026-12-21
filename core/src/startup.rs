@@ -169,8 +169,7 @@ impl Choices {
         if known && choices.text().unwrap_or_default() == text {
             return Ok(choices);
         }
-        let other = "%s holds something solanum-boot didn't write. Move your own lines to another file in /etc/default/grub.d, such as zz-yours.cfg, and delete this one";
-        Err(t(other, &[&file.display()]))
+        Err(grub::by_another(&file, "solanum-boot"))
     }
 }
 
