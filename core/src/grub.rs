@@ -65,6 +65,15 @@ fn normal(id: &str) -> bool {
     id.starts_with("gnulinux-simple-") || id.starts_with("gnulinux-") && id.contains("-advanced-")
 }
 
+pub fn missing(places: &Places) -> Option<String> {
+    (!places.grub_menu().exists()).then(|| {
+        t(
+            "GRUB doesn't start this computer: there's no /boot/grub/grub.cfg",
+            &[],
+        )
+    })
+}
+
 pub fn timeout(menu: &str) -> Option<(String, i64)> {
     let mut found = None;
     let mut lines = menu.lines().map(str::trim);
@@ -136,6 +145,9 @@ impl Grub<'_> {
     }
 
     pub fn entry(&mut self, release: &str) -> Result<String, String> {
+        if let Some(why) = missing(self.places) {
+            return Err(why);
+        }
         let found = match kernels::entry(&self.menu(), release) {
             Some(id) => id,
             None => {

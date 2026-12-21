@@ -185,15 +185,6 @@ fn newer(places: &Places) -> bool {
     times.max().is_some_and(|last| last > menu)
 }
 
-pub fn missing(places: &Places) -> Option<String> {
-    (!places.grub_menu().exists()).then(|| {
-        t(
-            "GRUB doesn't start this computer: there's no /boot/grub/grub.cfg",
-            &[],
-        )
-    })
-}
-
 fn waits(seconds: i64) -> String {
     match seconds {
         ..0 => t("GRUB's menu shows until you choose", &[]),
@@ -215,7 +206,7 @@ fn said(shown: bool, seconds: i64) -> String {
 
 impl State {
     pub fn read(places: &Places) -> Result<State, String> {
-        if let Some(why) = missing(places) {
+        if let Some(why) = grub::missing(places) {
             return Err(why);
         }
         Ok(State {
@@ -299,7 +290,7 @@ fn holds(menu: &str, right: impl Fn(&[String]) -> bool) -> Result<(), String> {
 impl Boot<'_> {
     fn begun(&mut self) -> Result<Choices, String> {
         self.runs.begin()?;
-        match missing(self.places) {
+        match grub::missing(self.places) {
             Some(why) => Err(why),
             None => Choices::read(self.places),
         }
