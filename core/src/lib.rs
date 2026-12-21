@@ -10,3 +10,4 @@ pub mod recovery;
 pub mod root;
 pub mod runs;
 pub mod tpm;
+pub mod unlock;
