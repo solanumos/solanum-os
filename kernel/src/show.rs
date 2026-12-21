@@ -54,8 +54,10 @@ fn json(kernels: &Kernels) -> String {
         .iter()
         .map(|kernel| {
             let is = |release: &Option<String>| release.as_deref() == Some(&kernel.release);
+            let marks = Some(marks(kernels, &kernel.release)).filter(|words| !words.is_empty());
             json!({"release": kernel.release, "package": kernel.package, "version": kernel.version,
-                "running": is(&kernels.running), "starts": is(&starts), "next_start": is(&once)})
+                "running": is(&kernels.running), "starts": is(&starts), "next_start": is(&once),
+                "marks": marks})
         })
         .collect();
     json!({"kernels": rows, "running": kernels.running, "newest": kernels.newest(),
