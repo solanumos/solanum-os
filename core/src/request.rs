@@ -1,6 +1,7 @@
 use std::io::Read;
 
 use serde::Deserialize;
+use serde::de::DeserializeOwned;
 use solanum_common::words::t;
 
 use crate::answers::Answers;
@@ -40,11 +41,9 @@ pub fn line(mut from: impl Read) -> Result<Vec<u8>, String> {
     Ok(line)
 }
 
-impl Request {
-    pub fn parse(line: &[u8]) -> Result<Request, String> {
-        match serde_json::from_slice::<Said>(line) {
-            Ok(said) if said.kind == ANSWER => read(said.text.as_bytes()),
-            _ => read(line),
-        }
+pub fn parse<T: DeserializeOwned>(line: &[u8]) -> Result<T, String> {
+    match serde_json::from_slice::<Said>(line) {
+        Ok(said) if said.kind == ANSWER => read(said.text.as_bytes()),
+        _ => read(line),
     }
 }

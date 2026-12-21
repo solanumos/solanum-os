@@ -7,7 +7,7 @@ use solanum_common::words::t;
 
 use crate::answers::Answers;
 use crate::bootimage::Rebuild;
-use crate::disks::{Device, UNFINISHED};
+use crate::disks::{Device, ROOT_NAME, Stick, UNFINISHED};
 use crate::drivers::Driver;
 use crate::holds::Holds;
 use crate::layout::{Ids, MAPPER, VOLUMES, Volume, partition};
@@ -20,7 +20,6 @@ pub const POOL_LIST: &str = "/run/solanum-pool.list";
 const RUN: &str = "/run";
 const DEVICES: &str = "/run/udev";
 const LOCKS: &str = "/run/lock";
-const ROOT_NAME: &str = "solanum";
 const POOL_PLACE: &str = "/mnt";
 const BOUND: [&str; 4] = ["/dev", "/dev/pts", "/proc", "/sys"];
 const EFIVARS: &str = "/sys/firmware/efi/efivars";
@@ -558,6 +557,20 @@ pub fn unmount_system() -> Command {
 
 pub fn close_disk() -> Command {
     close(MAPPER).may_fail(STAYS_OPEN)
+}
+
+pub fn mount_stick(stick: &Stick, place: &str) -> Command {
+    let system = match stick.system.as_str() {
+        "ntfs" => "ntfs3",
+        system => system,
+    };
+    let safely = "nosuid,nodev,noexec,nosymfollow";
+    let args = ["--types", system, "--options", safely, &stick.path, place];
+    command("mount", &args)
+}
+
+pub fn unmount_stick(place: &str) -> Command {
+    command("umount", &[place])
 }
 
 pub fn time_now() -> Command {

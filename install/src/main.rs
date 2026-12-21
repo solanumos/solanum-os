@@ -5,20 +5,26 @@ use std::fs::File;
 use std::io;
 use std::mem::ManuallyDrop;
 use std::os::fd::FromRawFd;
+use std::path::Path;
 use std::process::ExitCode;
 use std::sync::atomic::{AtomicBool, Ordering};
 
 use os_core::apply::{self, Places, REFUSED};
+use os_core::disks::Disks;
 use os_core::hands::Face;
 use os_core::here::{Here, PROGRAMS};
+use os_core::log::PACKED;
 use os_core::report;
 use os_core::request::{self, Request};
+use os_core::sticks::{self, FOLDER, Moment, Paper, Save};
 use os_core::turn;
+use serde::de::DeserializeOwned;
 use solanum_common::events::{self, Event, Kind};
 use solanum_common::log;
 use solanum_common::words::{self, t};
 
-const USAGE: &str = "usage: os-install plan|apply <REQUEST";
+const USAGE: &str = "usage: os-install plan|apply|save-key|save-log <REQUEST";
+const VERBS: [&str; 4] = ["plan", "apply", "save-key", "save-log"];
 const ENDS: [libc::c_int; 4] = [libc::SIGINT, libc::SIGTERM, libc::SIGHUP, libc::SIGQUIT];
 
 const NO_CORE: libc::rlimit = libc::rlimit {
@@ -77,14 +83,14 @@ fn plan() -> Result<(), String> {
     report.print()
 }
 
-fn asked() -> Result<Request, String> {
+fn asked<T: DeserializeOwned>() -> Result<T, String> {
     let input = ManuallyDrop::new(unsafe { File::from_raw_fd(0) });
-    Request::parse(&request::line(&*input)?)
+    request::parse(&request::line(&*input)?)
 }
 
 fn apply() -> Result<u8, String> {
     guard();
-    let request = asked()?;
+    let request: Request = asked()?;
     let _held = turn::mine("os-install")?;
     log::info(format_args!(
         "apply on {:?} begins",
@@ -100,6 +106,29 @@ fn apply() -> Result<u8, String> {
     Ok(code)
 }
 
+fn save(verb: &str) -> Result<String, String> {
+    guard();
+    let asked: Save = asked()?;
+    let _held = turn::mine("os-install")?;
+    let stick = sticks::find(&Disks::read()?, &asked)?;
+    let paper = match verb {
+        "save-key" => Paper::key(&asked, Moment::now()),
+        _ => Paper::log(Path::new(PACKED), Moment::now()),
+    }?;
+    sticks::keep(&mut Here::default(), &stick, Path::new(FOLDER), &paper)?;
+    log::info(format_args!("{verb} put {} on {}", paper.name, stick.path));
+    Ok(t("Saved to %s as %s", &[&stick.name, &paper.name]))
+}
+
+fn saved(verb: &str) -> ExitCode {
+    let (kind, text, code) = match save(verb) {
+        Ok(text) => (Kind::Ok, text, ExitCode::SUCCESS),
+        Err(why) => (Kind::Fail, why, ExitCode::FAILURE),
+    };
+    events::send(&Event::new(kind, &text));
+    code
+}
+
 fn refused(why: &str) -> ExitCode {
     eprintln!("{why}");
     ExitCode::from(REFUSED)
@@ -110,7 +139,7 @@ fn main() -> ExitCode {
     unsafe { env::set_var("PATH", PROGRAMS) };
     let args: Vec<String> = env::args().skip(1).collect();
     let verb = match args.as_slice() {
-        [verb] if ["plan", "apply"].contains(&verb.as_str()) => verb.as_str(),
+        [verb] if VERBS.contains(&verb.as_str()) => verb.as_str(),
         _ => return refused(&t(USAGE, &[])),
     };
     if unsafe { libc::geteuid() } != 0 {
@@ -123,6 +152,9 @@ fn main() -> ExitCode {
             events::send(&Event::new(Kind::Fail, &why));
             REFUSED
         }));
+    }
+    if verb != "plan" {
+        return saved(verb);
     }
     match plan() {
         Ok(()) => ExitCode::SUCCESS,

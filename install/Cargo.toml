@@ -9,3 +9,4 @@ publish.workspace = true
 solanum-common.workspace = true
 os-core.workspace = true
 libc.workspace = true
+serde.workspace = true

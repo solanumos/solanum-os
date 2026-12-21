@@ -13,6 +13,7 @@ use crate::live::{Live, PLACES};
 
 pub const SMALLEST: u64 = 40 << 30;
 pub const UNFINISHED: &str = "solanum-unfinished";
+pub const ROOT_NAME: &str = "solanum";
 pub const LISTING: [&str; 5] = [
     "--json",
     "--bytes",
@@ -20,6 +21,7 @@ pub const LISTING: [&str; 5] = [
     "--output",
     "KNAME,PATH,SIZE,TYPE,MODEL,TRAN,RM,HOTPLUG,RO,PTTYPE,PTUUID,FSTYPE,UUID,PARTTYPE,PARTLABEL,PARTUUID,MOUNTPOINTS,SERIAL,WWN",
 ];
+const INSTALLED: [&str; 2] = [UNFINISHED, ROOT_NAME];
 const SECONDS: u64 = 10;
 const SWAP: &str = "[SWAP]";
 const MAPPED: &str = "/dev/mapper/";
@@ -131,8 +133,9 @@ pub enum Lost {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Stick {
     pub path: String,
+    pub id: String,
     pub name: String,
-    pub mounted: Option<String>,
+    pub system: String,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -250,11 +253,6 @@ impl Device {
 
     pub fn swaps(&self) -> bool {
         self.mounts.iter().any(|place| place == SWAP)
-    }
-
-    fn place(&self) -> Option<String> {
-        let place = |place: &&String| *place != SWAP && !place.is_empty();
-        self.mounts.iter().find(place).cloned()
     }
 
     pub fn partitions(&self) -> Vec<&Device> {
@@ -442,11 +440,15 @@ impl Disks {
             && disk.path != target
             && !self.holds_medium(disk)
             && !disk.live_image()
+            && !disk.any(|each| INSTALLED.contains(&each.part_name.as_str()))
             && !disk.any(|each| each.mounts.iter().any(|place| place == "/"))
     }
 
     pub fn sticks(&self, target: &str) -> Vec<Stick> {
         let mut found = Vec::new();
+        if self.live.started && !self.medium_known() {
+            return found;
+        }
         for disk in self.all() {
             if !self.keeps_files(disk, target) {
                 continue;
@@ -459,8 +461,9 @@ impl Disks {
                 };
                 found.push(Stick {
                     path: each.path.clone(),
+                    id: disk.id(),
                     name,
-                    mounted: each.place(),
+                    system: each.system.clone(),
                 });
             }
         }
