@@ -11,11 +11,10 @@ use crate::keyboards;
 const LONGEST_USER: usize = 32;
 const LONGEST_HOST: usize = 63;
 const STRONG: usize = 12;
-const LIVE_USER: &str = "installer";
 const ACCOUNTS: [&str; 2] = ["/etc/passwd", "/etc/group"];
 const ZONES: &str = "/usr/share/zoneinfo";
 const LANGUAGES: &str = "/usr/share/i18n/SUPPORTED";
-const TAKEN: [&str; 21] = [
+const TAKEN: [&str; 22] = [
     "root",
     "daemon",
     "bin",
@@ -37,6 +36,7 @@ const TAKEN: [&str; 21] = [
     "messagebus",
     "sddm",
     "polkitd",
+    "installer",
 ];
 
 #[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
@@ -165,9 +165,6 @@ fn typable(text: &str) -> bool {
 }
 
 fn known(name: &str) -> bool {
-    if name == LIVE_USER {
-        return false;
-    }
     ACCOUNTS.iter().any(|path| {
         let text = fs::read_to_string(path).unwrap_or_default();
         text.lines()
