@@ -273,6 +273,12 @@ impl Device {
             .collect()
     }
 
+    pub fn unfinished(&self, id: &str) -> bool {
+        self.partitions().into_iter().any(|part| {
+            part.part_id.eq_ignore_ascii_case(id) && part.part_name == UNFINISHED && !id.is_empty()
+        })
+    }
+
     pub fn extended(&self) -> bool {
         EXTENDED.contains(&self.part_type.as_str())
     }

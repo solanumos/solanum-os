@@ -68,6 +68,11 @@ pub enum Work {
     Unused {
         path: String,
     },
+    Name {
+        disk: Same,
+        root: String,
+        run: Command,
+    },
     BootImage {
         release: String,
         mapper: String,
@@ -143,6 +148,10 @@ impl Same {
             size: disk.size,
         }
     }
+
+    pub fn is(&self, disk: &Device) -> bool {
+        Same::of(disk) == *self && !self.id.is_empty()
+    }
 }
 
 impl Machine {
@@ -172,7 +181,7 @@ impl Plan {
         let mut found = BTreeSet::from([LISTS_IMAGE.to_string()]);
         for step in self.steps.iter().filter(|step| step.crucial) {
             for work in &step.work {
-                if let Work::Run(command) = work {
+                if let Work::Run(command) | Work::Name { run: command, .. } = work {
                     found.insert(command.runs().to_string());
                 }
             }
@@ -328,13 +337,14 @@ fn log() -> Step {
     step("Keep the log", vec![Work::KeepLog { folder }])
 }
 
-fn closing(disk: &Device) -> Step {
-    let all = vec![
-        commands::unmount_system(),
-        commands::close_disk(),
-        commands::finish(disk),
-    ];
-    step("Close the new system", run(all))
+fn closing(disk: &Device, ids: &Ids) -> Step {
+    let mut work = run(vec![commands::unmount_system(), commands::close_disk()]);
+    work.push(Work::Name {
+        disk: Same::of(disk),
+        root: ids.root.clone(),
+        run: commands::finish(disk),
+    });
+    step("Close the new system", work)
 }
 
 pub fn whole(wishes: &Wishes, disk: &Device, ids: &Ids, machine: &Machine) -> Plan {
@@ -354,7 +364,7 @@ pub fn whole(wishes: &Wishes, disk: &Device, ids: &Ids, machine: &Machine) -> Pl
         boot_loader(),
         restore_point(),
         log(),
-        closing(disk),
+        closing(disk, ids),
     ];
     for (at, step) in steps.iter_mut().enumerate() {
         step.number = at + 1;
