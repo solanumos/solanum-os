@@ -1,0 +1,405 @@
+use std::collections::HashSet;
+use std::path::Path;
+
+use serde::Serialize;
+
+use crate::bootimage::Rebuild;
+use crate::disks::{Device, UNFINISHED};
+use crate::drivers::Driver;
+use crate::layout::{Ids, MAPPER, VOLUMES, Volume, partition};
+use crate::live::{IMAGE, POOL};
+use crate::luks::{self, Input};
+
+pub const TARGET: &str = "/target";
+pub const POOL_LIST: &str = "/run/solanum-pool.list";
+const ROOT_NAME: &str = "solanum";
+const POOL_PLACE: &str = "/mnt";
+const BOUND: [&str; 6] = [
+    "/dev",
+    "/dev/pts",
+    "/proc",
+    "/sys",
+    "/sys/firmware/efi/efivars",
+    "/run",
+];
+const LEFT_OUT: &str = "?and(?installed,?name(nvidia),?not(?name(^firmware-nvidia-graphics$)))";
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum Secret {
+    DiskPassword,
+    Login,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum Gone {
+    Mount(String),
+    Device(String),
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize)]
+pub struct Command {
+    pub program: String,
+    pub args: Vec<String>,
+    pub input: Option<Secret>,
+    pub shows_key: bool,
+    pub may_fail: bool,
+    pub fine_once_gone: Option<Gone>,
+    pub otherwise: Option<Box<Command>>,
+}
+
+fn command(program: &str, args: &[&str]) -> Command {
+    Command {
+        program: program.to_string(),
+        args: args.iter().map(|arg| arg.to_string()).collect(),
+        ..Command::default()
+    }
+}
+
+fn inside(program: &str, args: &[&str]) -> Command {
+    let mut all = vec![TARGET, program];
+    all.extend(args);
+    command("chroot", &all)
+}
+
+fn opened() -> String {
+    format!("/dev/mapper/{MAPPER}")
+}
+
+fn at(place: &str) -> String {
+    match place {
+        "/" => TARGET.to_string(),
+        place => format!("{TARGET}{place}"),
+    }
+}
+
+impl From<luks::Command> for Command {
+    fn from(from: luks::Command) -> Command {
+        let secret = from.input != Input::Nothing;
+        Command {
+            program: from.program.to_string(),
+            args: from.args,
+            input: secret.then_some(Secret::DiskPassword),
+            ..Command::default()
+        }
+    }
+}
+
+impl Command {
+    fn may_fail(mut self) -> Command {
+        self.may_fail = true;
+        self
+    }
+
+    fn unless_gone(mut self, gone: Gone) -> Command {
+        self.fine_once_gone = Some(gone);
+        self
+    }
+
+    fn or(mut self, other: Command) -> Command {
+        self.otherwise = Some(Box::new(other));
+        self
+    }
+}
+
+fn unmount(place: &str) -> Command {
+    command("umount", &["--recursive", place]).unless_gone(Gone::Mount(place.to_string()))
+}
+
+fn close(name: &str) -> Command {
+    let device = Gone::Device(format!("/dev/mapper/{name}"));
+    Command::from(luks::close(name)).unless_gone(device)
+}
+
+fn make_folders(places: &[&str]) -> Command {
+    let mut args = vec!["--parents".to_string()];
+    args.extend(places.iter().map(|place| at(place)));
+    command(
+        "mkdir",
+        &args.iter().map(String::as_str).collect::<Vec<_>>(),
+    )
+}
+
+pub fn let_go(disk: &Device) -> Vec<Command> {
+    let mut all: Vec<Command> = disk.mounted().iter().map(|place| unmount(place)).collect();
+    let mut seen = HashSet::new();
+    for each in disk.deepest_first() {
+        if !seen.insert(&each.path) {
+            continue;
+        }
+        if each.swaps() {
+            all.push(command("swapoff", &[&each.path]));
+        }
+        let gone = Gone::Device(each.path.clone());
+        match each.kind.as_str() {
+            "lvm" => {
+                let off = command("lvchange", &["--activate", "n", &each.path]);
+                all.push(off.unless_gone(gone));
+            }
+            "crypt" => all.push(close(each.mapped())),
+            _ => {}
+        }
+    }
+    if !all.is_empty() {
+        all.push(command("udevadm", &["settle"]));
+    }
+    all
+}
+
+pub fn wipe(disk: &Device) -> Command {
+    let mut args = vec!["--all"];
+    let old = disk
+        .partitions()
+        .into_iter()
+        .filter(|each| !each.extended());
+    args.extend(old.map(|each| each.path.as_str()));
+    args.push(&disk.path);
+    command("wipefs", &args)
+}
+
+pub fn divide(disk: &Device, ids: &Ids) -> Vec<Command> {
+    let names = [
+        format!("--partition-guid=1:{}", ids.efi),
+        format!("--partition-guid=2:{}", ids.boot),
+        format!("--partition-guid=3:{}", ids.root),
+        format!("--change-name=3:{UNFINISHED}"),
+    ];
+    let make = [
+        "--new=1:0:+1G",
+        "--typecode=1:ef00",
+        &names[0],
+        "--change-name=1:EFI",
+        "--new=2:0:+1G",
+        "--typecode=2:8300",
+        &names[1],
+        "--change-name=2:boot",
+        "--new=3:0:0",
+        "--typecode=3:8309",
+        &names[2],
+        &names[3],
+        &disk.path,
+    ];
+    let made = [&ids.efi, &ids.boot, &ids.root].map(|id| partition(id));
+    let wait = [
+        "wait",
+        "--settle",
+        "--timeout=60",
+        &made[0],
+        &made[1],
+        &made[2],
+    ];
+    vec![
+        command("sgdisk", &["--zap-all", &disk.path]),
+        command("sgdisk", &make),
+        command("partprobe", &[&disk.path]),
+        command("udevadm", &wait),
+    ]
+}
+
+pub fn start_partitions(ids: &Ids) -> Vec<Command> {
+    let (efi, boot) = (partition(&ids.efi), partition(&ids.boot));
+    let fat = ["-F", "32", "-n", "EFI", "-i", &ids.fat(), &efi];
+    let ext4 = ["-F", "-q", "-L", "boot", "-U", &ids.boot, &boot];
+    vec![command("mkfs.vfat", &fat), command("mkfs.ext4", &ext4)]
+}
+
+pub fn encrypt(ids: &Ids, key: bool) -> Vec<Command> {
+    let root = partition(&ids.root);
+    let mut all = vec![Command::from(luks::format(&root, &ids.root))];
+    if key {
+        let mut make = Command::from(luks::add_recovery(&root)).may_fail();
+        make.shows_key = true;
+        all.push(make);
+    }
+    all.push(Command::from(luks::open(&root, MAPPER)));
+    all
+}
+
+fn mount_volume(name: &str, place: &str) -> Command {
+    command("mount", &["--options", name, &opened(), &at(place)])
+}
+
+pub fn make_system(ids: &Ids) -> Vec<Command> {
+    let make = [
+        "--force",
+        "--quiet",
+        "--label",
+        ROOT_NAME,
+        "--uuid",
+        &ids.system,
+        &opened(),
+    ];
+    let mut all = vec![
+        command("mkfs.btrfs", &make),
+        make_folders(&["/"]),
+        mount_volume("subvolid=5", "/"),
+    ];
+    for volume in &VOLUMES {
+        let place = format!("{TARGET}/{}", volume.name);
+        all.push(command("btrfs", &["subvolume", "create", &place]));
+    }
+    all.push(command("umount", &[TARGET]));
+    all
+}
+
+pub fn mount_system(ids: &Ids) -> Vec<Command> {
+    let (root, others) = (VOLUMES[0], &VOLUMES[1..]);
+    let mut places: Vec<&str> = others.iter().map(|volume| volume.place).collect();
+    places.push("/boot");
+    let mut all = vec![
+        mount_volume(&root.mounting(), root.place),
+        make_folders(&places),
+    ];
+    let mount = |volume: &Volume| mount_volume(&volume.mounting(), volume.place);
+    all.extend(others.iter().map(mount));
+    all.push(command("mount", &[&partition(&ids.boot), &at("/boot")]));
+    all.push(make_folders(&["/boot/efi"]));
+    all.push(command("mount", &[&partition(&ids.efi), &at("/boot/efi")]));
+    all
+}
+
+pub fn copy() -> Command {
+    command(
+        "unsquashfs",
+        &["-force", "-quiet", "-percentage", "-dest", TARGET, IMAGE],
+    )
+}
+
+fn bind(from: &str, to: &str) -> Command {
+    command("mount", &["--bind", "--make-private", from, &at(to)])
+}
+
+pub fn enter() -> Vec<Command> {
+    let mut all = vec![make_folders(&["/dev", "/proc", "/sys", "/run", POOL_PLACE])];
+    all.extend(BOUND.iter().map(|place| bind(place, place)));
+    all
+}
+
+pub fn new_machine_id() -> Command {
+    let root = format!("--root={TARGET}");
+    command("systemd-machine-id-setup", &[&root])
+}
+
+pub fn new_host_keys() -> Command {
+    inside("ssh-keygen", &["-A"])
+}
+
+pub fn make_account(user: &str, name: &str, groups: &[String]) -> Vec<Command> {
+    let groups = groups.join(",");
+    let mut args = vec!["--create-home", "--shell", "/bin/bash", "--comment", name];
+    if !groups.is_empty() {
+        args.extend(["--groups", &groups]);
+    }
+    args.push(user);
+    let mut password = inside("chpasswd", &[]);
+    password.input = Some(Secret::Login);
+    vec![inside("useradd", &args), password]
+}
+
+pub fn make_languages() -> Command {
+    inside("locale-gen", &[])
+}
+
+fn apt(args: &[&str]) -> Command {
+    let list = format!("--option=Dir::Etc::SourceList={POOL_LIST}");
+    let mut all = vec![
+        "DEBIAN_FRONTEND=noninteractive",
+        "apt-get",
+        &list,
+        "--option=Dir::Etc::SourceParts=/dev/null",
+        "--option=Dir::Etc::Preferences=/dev/null",
+        "--option=Dir::Etc::PreferencesParts=/dev/null",
+    ];
+    all.extend(args);
+    inside("env", &all)
+}
+
+pub fn pool_source(key: &str) -> String {
+    format!("deb [signed-by={key}] file:{POOL_PLACE} pool main\n")
+}
+
+pub fn install_driver(driver: Driver, release: &str) -> Vec<Command> {
+    let mut packages = vec!["--yes", "install"];
+    packages.extend(driver.packages());
+    let release = format!("--set-version={release}");
+    let mut all = vec![bind(POOL, POOL_PLACE), apt(&["update"]), apt(&packages)];
+    all.extend(
+        driver
+            .module()
+            .map(|name| inside("modinfo", &[&release, name])),
+    );
+    all.push(unmount(&at(POOL_PLACE)));
+    all
+}
+
+pub fn take_driver_out() -> Vec<Command> {
+    vec![
+        unmount(&at(POOL_PLACE)),
+        apt(&["--yes", "--fix-broken", "purge", LEFT_OUT]).may_fail(),
+    ]
+}
+
+pub fn build_boot_image(rebuild: &Rebuild) -> Command {
+    let args: Vec<&str> = rebuild.make.args.iter().map(String::as_str).collect();
+    inside(rebuild.make.program, &args)
+}
+
+pub fn put_boot_image(rebuild: &Rebuild) -> Command {
+    let place = |path: &Path| at(&path.to_string_lossy());
+    command(
+        "mv",
+        &["--force", &place(&rebuild.fresh), &place(&rebuild.image)],
+    )
+}
+
+pub fn install_boot_loader() -> Vec<Command> {
+    let args = [
+        "--target=x86_64-efi",
+        "--efi-directory=/boot/efi",
+        "--bootloader-id=debian",
+        "--recheck",
+        "--force-extra-removable",
+    ];
+    let mut quiet = args.to_vec();
+    quiet.push("--no-nvram");
+    vec![
+        inside("grub-install", &args).or(inside("grub-install", &quiet)),
+        inside("update-grub", &[]),
+    ]
+}
+
+pub fn read_boot_order() -> Command {
+    command("efibootmgr", &[])
+}
+
+pub fn boot_order(listing: &str) -> Option<String> {
+    let mut lines = listing.lines();
+    let order = lines.find_map(|line| line.strip_prefix("BootOrder: "))?;
+    Some(order.trim().to_string())
+}
+
+pub fn put_boot_order_back(order: &str) -> Option<Command> {
+    let entry =
+        |entry: &str| entry.len() == 4 && entry.chars().all(|digit| digit.is_ascii_hexdigit());
+    let whole = order.split(',').all(entry);
+    whole.then(|| command("efibootmgr", &["--bootorder", order]).may_fail())
+}
+
+pub fn take_restore_point(words: &str) -> Command {
+    inside("/usr/lib/solanum/restore-helper", &["setup", words])
+}
+
+pub fn unmount_system() -> Command {
+    let lazy = command("umount", &["--recursive", "--lazy", TARGET]);
+    unmount(TARGET).or(lazy)
+}
+
+pub fn close_disk() -> Command {
+    close(MAPPER).may_fail()
+}
+
+pub fn finish(disk: &Device) -> Command {
+    let name = format!("--change-name=3:{ROOT_NAME}");
+    command("sgdisk", &[&name, &disk.path]).may_fail()
+}

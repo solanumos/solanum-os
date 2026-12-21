@@ -1,5 +1,6 @@
 pub mod answers;
 pub mod bootimage;
+pub mod commands;
 pub mod disks;
 pub mod drivers;
 pub mod kernels;
