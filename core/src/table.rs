@@ -76,6 +76,12 @@ impl Table {
 
     pub fn is_of(&self, disk: &Device) -> bool {
         let known = !self.id.is_empty() && !disk.table_id.is_empty();
-        self.device == disk.path && (!known || plain(&self.id) == plain(&disk.table_id))
+        let same = !known || plain(&self.id) == plain(&disk.table_id);
+        let mut slots: Vec<&str> = self.slots.iter().map(|slot| slot.node.as_str()).collect();
+        let parts = disk.partitions().into_iter();
+        let mut parts: Vec<&str> = parts.map(|part| part.path.as_str()).collect();
+        slots.sort_unstable();
+        parts.sort_unstable();
+        self.device == disk.path && same && slots == parts
     }
 }
