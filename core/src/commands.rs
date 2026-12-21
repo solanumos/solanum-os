@@ -9,6 +9,7 @@ use crate::answers::Answers;
 use crate::bootimage::Rebuild;
 use crate::disks::{Device, UNFINISHED};
 use crate::drivers::Driver;
+use crate::holds::Holds;
 use crate::layout::{Ids, MAPPER, VOLUMES, Volume, partition};
 use crate::live::{IMAGE, POOL};
 use crate::luks::{self, Input};
@@ -196,39 +197,34 @@ fn make_folders(places: &[&str]) -> Command {
     )
 }
 
-pub fn let_go(disk: &Device) -> Vec<Command> {
-    let places = disk.mounted();
-    let mut all = vec![unmount(TARGET)];
-    all.extend(
-        places
-            .iter()
-            .filter(|place| *place != TARGET)
-            .map(|place| unmount(place)),
-    );
-    let left_open = opened();
+pub fn let_go(disk: &Device, holds: &Holds) -> Vec<(Gone, Command)> {
+    let places = holds.places(&disk.kname).into_iter();
+    let mut all: Vec<(Gone, Command)> = places
+        .map(|place| (Gone::Mount(place.clone()), command("umount", &[&place])))
+        .collect();
     let mut seen = HashSet::new();
     for each in disk.deepest_first() {
         if !seen.insert(each.path.as_str()) {
             continue;
         }
+        let held = Gone::Device(each.path.clone());
         if each.swaps() {
-            all.push(command("swapoff", &[&each.path]));
+            all.push((held.clone(), command("swapoff", &[&each.path])));
         }
-        let gone = Gone::Device(each.path.clone());
         match each.kind.as_str() {
             "lvm" => {
                 let off = command("lvchange", &["--activate", "n", &each.path]);
-                all.push(off.unless_gone(gone));
+                all.push((held, off));
             }
-            "crypt" => all.push(close(each.mapped())),
+            "crypt" => all.push((held, close(each.mapped()))),
             _ => {}
         }
     }
-    if !seen.contains(left_open.as_str()) {
-        all.push(close(MAPPER));
-    }
-    all.push(command("udevadm", &["settle"]));
     all
+}
+
+pub fn settle() -> Command {
+    command("udevadm", &["settle"])
 }
 
 pub fn wipe(disk: &Device) -> Command {

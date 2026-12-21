@@ -7,9 +7,10 @@ use solanum_common::words::t;
 
 use crate::answers::Wishes;
 use crate::bootimage;
-use crate::commands::{self, Command, MAKES_KEYMAPS, POOL_LIST, TARGET};
+use crate::commands::{self, Command, Gone, MAKES_KEYMAPS, POOL_LIST, TARGET};
 use crate::disks::Device;
 use crate::drivers::{self, Card, Driver};
+use crate::holds::Holds;
 use crate::kernels::{self, BOOT};
 use crate::layout::{Ids, MAPPER};
 use crate::texts;
@@ -84,6 +85,11 @@ pub enum Work {
         start: String,
     },
     SameDisk(Same),
+    LetGo {
+        disk: String,
+        held: Gone,
+        run: Command,
+    },
     Unused {
         path: String,
     },
@@ -184,7 +190,7 @@ impl Same {
 impl Work {
     fn program(&self) -> Option<&str> {
         match self {
-            Work::Run(command) | Work::Name { run: command, .. } => Some(command.runs()),
+            Work::Run(run) | Work::LetGo { run, .. } | Work::Name { run, .. } => Some(run.runs()),
             Work::SameDisk(_) => Some(LISTS_DISKS),
             Work::BootImage { .. } => Some(LISTS_IMAGE),
             Work::KeepBootOrder | Work::PutBootOrderBack => Some(BOOT_ORDER),
@@ -234,9 +240,15 @@ pub fn groups(table: &str) -> Vec<String> {
     wanted.map(str::to_string).collect()
 }
 
-fn let_go(disk: &Device) -> Step {
+fn let_go(disk: &Device, holds: &Holds) -> Step {
     let mut work = vec![Work::SameDisk(Same::of(disk))];
-    work.extend(run(commands::let_go(disk)));
+    let held = commands::let_go(disk, holds).into_iter();
+    work.extend(held.map(|(held, run)| Work::LetGo {
+        disk: disk.kname.clone(),
+        held,
+        run,
+    }));
+    work.push(Work::Run(commands::settle()));
     work.push(Work::SameDisk(Same::of(disk)));
     work.push(Work::Unused {
         path: disk.path.clone(),
@@ -408,9 +420,9 @@ fn closing(disk: &Device, ids: &Ids) -> Step {
     step("Close the new system", work)
 }
 
-pub fn whole(wishes: &Wishes, disk: &Device, ids: &Ids, machine: &Machine) -> Plan {
+pub fn whole(wishes: &Wishes, disk: &Device, holds: &Holds, ids: &Ids, machine: &Machine) -> Plan {
     let mut steps = vec![
-        let_go(disk),
+        let_go(disk, holds),
         partitions(disk, ids),
         encryption(ids, wishes),
         system(ids),

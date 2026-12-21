@@ -8,6 +8,7 @@ use solanum_common::run::Limit;
 use solanum_common::words::t;
 
 use crate::groups::{self, Shared, Volumes};
+use crate::holds::Holds;
 use crate::live::{Live, PLACES};
 
 pub const SMALLEST: u64 = 40 << 30;
@@ -113,6 +114,8 @@ pub enum Refusal {
     Twin(String),
     Shared(Shared),
     Held(String),
+    Beside(String),
+    Left(String),
     Busy(String),
     Changed,
     Unread(String),
@@ -137,6 +140,7 @@ pub struct Disks {
     pub devices: Vec<Device>,
     pub live: Live,
     pub volumes: Volumes,
+    pub holds: Holds,
 }
 
 fn text<'de, D: Deserializer<'de>>(value: D) -> Result<String, D::Error> {
@@ -248,19 +252,6 @@ impl Device {
         self.mounts.iter().any(|place| place == SWAP)
     }
 
-    pub fn mounted(&self) -> Vec<String> {
-        let mut found: Vec<String> = self
-            .all()
-            .into_iter()
-            .flat_map(|each| each.mounts.iter())
-            .filter(|place| *place != SWAP && !place.is_empty())
-            .cloned()
-            .collect();
-        found.sort_by(|one, other| other.cmp(one));
-        found.dedup();
-        found
-    }
-
     fn place(&self) -> Option<String> {
         let place = |place: &&String| *place != SWAP && !place.is_empty();
         self.mounts.iter().find(place).cloned()
@@ -343,10 +334,12 @@ impl Disks {
         {
             return Err(odd(&format!("{} isn't in /dev", other.path)));
         }
+        let holds = Holds::of(&devices);
         Ok(Disks {
             devices,
             live,
             volumes: Volumes::Unasked,
+            holds,
         })
     }
 
@@ -361,6 +354,7 @@ impl Disks {
             return Err(t("%s failed: %s", &[&"lsblk", &errors.trim()]));
         }
         let mut found = Disks::parse(&output.text(), Live::read())?;
+        found.holds = Holds::read();
         if root() && found.devices.iter().any(groups::holds_volumes) {
             found.volumes = Volumes::read();
         }
@@ -419,6 +413,9 @@ impl Disks {
         }
         let held = || Some(Refusal::Held(disk.held()?.short().to_string()));
         found.extend(groups::refusal(self, disk).or_else(held));
+        let beside = self.holds.beside(&disk.kname).map(str::to_string);
+        found.extend(beside.map(Refusal::Beside));
+        found.extend(self.holds.left(&disk.kname).map(Refusal::Left));
         found
     }
 
@@ -507,6 +504,8 @@ impl Refusal {
             Refusal::Twin(_) => "twin",
             Refusal::Shared(_) => "shared",
             Refusal::Held(_) => "held",
+            Refusal::Beside(_) => "beside",
+            Refusal::Left(_) => "left",
             Refusal::Busy(_) => "busy",
             Refusal::Changed => "changed",
             Refusal::Unread(_) => "unread",
@@ -535,6 +534,14 @@ impl Refusal {
             Refusal::Held(holder) => t(
                 "%s is using it, and the installer can't make that let go",
                 &[holder],
+            ),
+            Refusal::Beside(place) => t(
+                "Something from another disk is mounted inside it, at %s. Unmount that first",
+                &[place],
+            ),
+            Refusal::Left(place) => t(
+                "An install that stopped partway left %s open, and it isn't on this disk. Restart from the stick, and start again",
+                &[place],
             ),
             Refusal::Busy(place) => t(
                 "Something is using %s, and the installer can't see what",

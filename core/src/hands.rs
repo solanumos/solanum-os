@@ -7,6 +7,7 @@ use solanum_common::run::Output;
 
 use crate::answers::Wishes;
 use crate::commands::Command;
+use crate::holds::Holds;
 use crate::layout::Ids;
 use crate::report::Seen;
 
@@ -20,6 +21,8 @@ pub trait Hands {
     fn free(&mut self, device: &str) -> io::Result<()>;
 
     fn mounted(&mut self, place: &str) -> bool;
+
+    fn holds(&mut self) -> Holds;
 
     fn there(&mut self, device: &str) -> bool;
 

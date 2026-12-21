@@ -329,7 +329,7 @@ pub fn report(wishes: &Wishes, seen: &Seen, ids: &Ids) -> Report {
         graphics: graphics(wishes, &seen.machine),
         plan: taken
             .filter(|_| ready)
-            .map(|disk| plan::whole(wishes, disk, ids, &seen.machine)),
+            .map(|disk| plan::whole(wishes, disk, &disks.holds, ids, &seen.machine)),
     }
 }
 

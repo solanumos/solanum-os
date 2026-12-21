@@ -12,6 +12,7 @@ use crate::commands::{self, Command, Gone, NAME_STAYS, TARGET};
 use crate::disks::{Device, Refusal};
 use crate::facts;
 use crate::hands::{Face, Hands};
+use crate::holds::Sits;
 use crate::keymap::{self, Keymap};
 use crate::layout::MAPPER;
 use crate::log::{FOLDER, Log, PACKED};
@@ -273,6 +274,7 @@ impl Install<'_> {
         match work {
             Work::Run(command) => return self.command(command),
             Work::SameDisk(same) => return self.same(same),
+            Work::LetGo { disk, held, run } => return self.let_go(disk, held, run),
             Work::Unused { path } => {
                 let used = |error| t("Something still uses %s: %s", &[path, &error]);
                 self.hands.free(path).map_err(used)?;
@@ -336,6 +338,21 @@ impl Install<'_> {
             same.path
         ));
         Ok(())
+    }
+
+    fn let_go(&mut self, disk: &str, held: &Gone, run: &Command) -> Done {
+        match self.hands.holds().sits(held, disk) {
+            Sits::Here => self.command(run),
+            Sits::Nowhere => {
+                self.log.line(&format!("not needed: {run}"));
+                Ok(())
+            }
+            Sits::Elsewhere => {
+                let (Gone::Mount(what) | Gone::Device(what)) = held;
+                let moved = "%s isn't on the disk you picked any more, so it stays as it is";
+                Err(Halt::Failed(t(moved, &[what])))
+            }
+        }
     }
 
     fn name(&mut self, same: &Same, root: &str, run: &Command) -> Done {

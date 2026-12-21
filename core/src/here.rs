@@ -14,6 +14,7 @@ use crate::bootimage;
 use crate::commands::{Command, TARGET};
 use crate::disks;
 use crate::hands::Hands;
+use crate::holds::{Holds, mount_points};
 use crate::layout::{Ids, partition};
 use crate::log;
 use crate::report::{Seen, missing};
@@ -30,20 +31,6 @@ const LONG: Duration = Duration::from_secs(2 * 60 * 60);
 const SLOW: [&str; 3] = ["unsquashfs", "apt-get", "dracut"];
 
 pub struct Here;
-
-pub fn mount_points(mountinfo: &str) -> Vec<String> {
-    let place = |line: &str| Some(unescaped(line.split(' ').nth(4)?));
-    mountinfo.lines().filter_map(place).collect()
-}
-
-fn unescaped(place: &str) -> String {
-    let codes = [("\\040", " "), ("\\011", "\t"), ("\\012", "\n")];
-    let plain = |text: String, (code, letter): (&str, &str)| text.replace(code, letter);
-    codes
-        .into_iter()
-        .fold(place.to_string(), plain)
-        .replace("\\134", "\\")
-}
 
 pub fn group(table: &str, name: &str) -> Option<u32> {
     table.lines().find_map(|line| {
@@ -108,6 +95,10 @@ impl Hands for Here {
     fn mounted(&mut self, place: &str) -> bool {
         let mounts = fs::read_to_string(MOUNTS).map(|text| mount_points(&text));
         mounts.map_or(true, |mounts| mounts.iter().any(|mount| mount == place))
+    }
+
+    fn holds(&mut self) -> Holds {
+        Holds::read()
     }
 
     fn there(&mut self, device: &str) -> bool {
