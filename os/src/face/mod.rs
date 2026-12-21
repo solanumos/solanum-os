@@ -173,11 +173,12 @@ impl Face {
                 self.go(then);
             }
             Told::Mapped(id, keymap, loaded) => {
+                let keymap = loaded.map_or(keymap, Err);
                 if id == self.desk.wishes().keyboard {
+                    if let Err(why) = &keymap {
+                        self.desk.note = Some((Status::Warn, why.clone()));
+                    }
                     self.desk.mapped(keymap);
-                }
-                if let Some(why) = loaded {
-                    self.desk.note = Some((Status::Warn, why));
                 }
             }
             Told::Heard(Heard::Said(event)) => self.desk.progress.heard(&event),
