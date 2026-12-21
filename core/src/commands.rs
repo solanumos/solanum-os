@@ -510,6 +510,10 @@ pub fn close_disk() -> Command {
     close(MAPPER).may_fail(STAYS_OPEN)
 }
 
+pub fn time_now() -> Command {
+    command("date", &["--iso-8601=seconds"])
+}
+
 pub fn disks_now() -> Command {
     command("lsblk", &["--output", SHOWN])
 }

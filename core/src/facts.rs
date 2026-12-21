@@ -67,6 +67,8 @@ fn answers(request: &Request) -> String {
 }
 
 pub fn before(request: &Request, hands: &mut dyn Hands, log: &mut Log) {
+    let now = read_only(hands, log, &commands::time_now());
+    log.line(&format!("the install begins at {}", now.trim()));
     log.file("answers.json", &answers(request));
     let hardware = hardware(hands, log);
     log.file("hardware.txt", &hardware);

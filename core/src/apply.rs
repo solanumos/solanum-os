@@ -1,3 +1,4 @@
+use std::fs;
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::path::{Path, PathBuf};
 
@@ -112,6 +113,7 @@ fn ready(request: &Request, hands: &mut dyn Hands) -> Result<Ready, String> {
 pub fn apply(request: &Request, hands: &mut dyn Hands, face: &mut dyn Face, places: &Places) -> u8 {
     let secrets = [&request.answers.password, &request.answers.secret];
     let begun = ready(request, hands).and_then(|ready| {
+        let _ = fs::remove_file(&places.packed);
         let log = Log::begin(&places.folder, &secrets.map(String::as_str))?;
         Ok((ready, log))
     });
