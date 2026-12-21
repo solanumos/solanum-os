@@ -45,8 +45,6 @@ fn main() {
             }
         };
         way = way.next(began.elapsed(), code);
-        if way == Way::Text {
-            thread::sleep(PAUSE);
-        }
+        thread::sleep(PAUSE);
     }
 }
