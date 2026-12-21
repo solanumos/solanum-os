@@ -1,3 +1,4 @@
+use std::collections::BTreeSet;
 use std::fs;
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::path::{Path, PathBuf};
@@ -8,7 +9,7 @@ use solanum_common::words::t;
 
 use crate::answers::Wishes;
 use crate::bootimage::{self, Image, Lock, Needs, Problem};
-use crate::commands::{self, Command, Gone, NAME_STAYS, TARGET};
+use crate::commands::{self, Command, DRIVER_STAYS, Gone, NAME_STAYS, TARGET};
 use crate::disks::{Device, Refusal};
 use crate::facts;
 use crate::hands::{Face, Hands};
@@ -66,6 +67,7 @@ struct Install<'a> {
     title: String,
     key: String,
     order: Option<String>,
+    packages: Option<BTreeSet<String>>,
     touched: bool,
     released: bool,
     erase: Erase,
@@ -159,6 +161,7 @@ pub fn apply(request: &Request, hands: &mut dyn Hands, face: &mut dyn Face, plac
         title: String::new(),
         key: String::new(),
         order: None,
+        packages: None,
         touched: false,
         released: false,
         erase: Erase::No,
@@ -292,6 +295,8 @@ impl Install<'_> {
             Work::BootImage { .. } => return self.boot_image(work),
             Work::KeepBootOrder => self.keep_order()?,
             Work::PutBootOrderBack => return self.order_back(),
+            Work::KeepPackages => self.packages = Some(self.installed()?),
+            Work::TakePackagesOut => return self.take_out(),
             Work::KeepLog { folder } => self.keep_log(folder)?,
             _ => self.file(work)?,
         }
@@ -527,6 +532,34 @@ impl Install<'_> {
         match back {
             Some(command) => self.command(&command),
             None => Ok(()),
+        }
+    }
+
+    fn installed(&mut self) -> Result<BTreeSet<String>, String> {
+        let command = commands::packages_now();
+        let output = self.ran(&command, false)?;
+        match output.ok() {
+            true => Ok(commands::packages(&output.text())),
+            false => Err(reason(&command, &output)),
+        }
+    }
+
+    fn take_out(&mut self) -> Done {
+        let Some(before) = self.packages.take() else {
+            return Ok(());
+        };
+        let now = match self.installed() {
+            Ok(now) => now,
+            Err(why) => {
+                self.log.line(&why);
+                self.told(Kind::Note, &t(DRIVER_STAYS, &[]));
+                return Ok(());
+            }
+        };
+        let added: Vec<&str> = now.difference(&before).map(String::as_str).collect();
+        match added.is_empty() {
+            true => Ok(()),
+            false => self.command(&commands::take_out(&added)),
         }
     }
 

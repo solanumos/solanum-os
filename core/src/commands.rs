@@ -1,4 +1,4 @@
-use std::collections::HashSet;
+use std::collections::{BTreeSet, HashSet};
 use std::fmt;
 use std::path::Path;
 
@@ -35,7 +35,7 @@ const FALLBACK_STAYS: &str =
     "Updates of GRUB won't reach the disk's fallback path, which some computers start from";
 const ORDER_STAYS: &str =
     "The firmware's boot order couldn't go back to %s, so the next start may stop at GRUB";
-const DRIVER_STAYS: &str = "Parts of NVIDIA's driver couldn't be taken out again, so the screen may start in a simple mode";
+pub const DRIVER_STAYS: &str = "Parts of NVIDIA's driver couldn't be taken out again, so the screen may start in a simple mode";
 const STILL_USED: &str = "Something still uses the new system, so it closes once that ends";
 const STAYS_OPEN: &str = "The encrypted disk stays open until the restart";
 pub const NAME_STAYS: &str = "The new partition keeps the name solanum-unfinished, so the installer would take this for an install that stopped partway";
@@ -43,7 +43,10 @@ const SHOWN: &str = "NAME,SIZE,TYPE,FSTYPE,LABEL,PARTLABEL,MOUNTPOINTS,MODEL,TRA
 const JOURNAL_LINES: &str = "--lines=50000";
 const ERASES: &str = "wipefs";
 pub const MAKES_KEYMAPS: &str = "ckbcomp";
-const LEFT_OUT: &str = "?and(?installed,?name(nvidia),?not(?name(^firmware-nvidia-graphics$)))";
+const LISTED: &str = "--showformat=${db:Status-Status} ${binary:Package}\\n";
+const NOT_THERE: [&str; 2] = ["not-installed", "config-files"];
+const ARCHIVES_STAY: &str =
+    "What apt downloaded couldn't be deleted, so it takes some room in /var/cache/apt";
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "kebab-case")]
@@ -450,14 +453,39 @@ pub fn install_driver(driver: Driver, release: &str) -> Vec<Command> {
         &["enable", SLEEP[0], SLEEP[1], SLEEP[2]],
     ));
     all.push(unmount(&at(POOL_PLACE)));
+    all.push(delete_archives());
     all
 }
 
-pub fn take_driver_out() -> Vec<Command> {
-    vec![
-        unmount(&at(POOL_PLACE)),
-        apt(&["--yes", "--fix-broken", "purge", LEFT_OUT]).may_fail(DRIVER_STAYS),
-    ]
+fn delete_archives() -> Command {
+    apt(&["clean"]).may_fail(ARCHIVES_STAY)
+}
+
+pub fn close_pool() -> Vec<Command> {
+    vec![unmount(&at(POOL_PLACE)), delete_archives()]
+}
+
+pub fn packages_now() -> Command {
+    inside("dpkg-query", &["--show", LISTED])
+}
+
+pub fn packages(listing: &str) -> BTreeSet<String> {
+    let letter = |letter: char| {
+        letter.is_ascii_lowercase() || letter.is_ascii_digit() || "+-.:".contains(letter)
+    };
+    let there = |line: &str| {
+        let (state, name) = line.split_once(' ')?;
+        let named = name.starts_with(|first: char| first.is_ascii_alphanumeric());
+        let fits = named && name.chars().all(letter) && !NOT_THERE.contains(&state);
+        fits.then(|| name.to_string())
+    };
+    listing.lines().filter_map(there).collect()
+}
+
+pub fn take_out(packages: &[&str]) -> Command {
+    let mut args = vec!["--yes", "--fix-broken", "purge"];
+    args.extend(packages);
+    apt(&args).may_fail(DRIVER_STAYS)
 }
 
 pub fn within(command: &luks::Command) -> Command {

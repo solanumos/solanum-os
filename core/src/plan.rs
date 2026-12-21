@@ -29,6 +29,8 @@ const NO_DRIVER: &str = "NVIDIA's driver didn't install, so the computer uses no
 const NO_POINT: &str = "The first restore point wasn't taken. After the restart, solanum-restore setup takes it, or says why it can't";
 const NO_LOG: &str =
     "The install's log couldn't go into the new system, so it's gone after the restart";
+const MODPROBE: &str = "/etc/modprobe.d";
+const POWER_FILE: &str = "solanum-nvidia-power.conf";
 const POWER: &str = "options nvidia NVreg_DynamicPowerManagement=0x02\n";
 const ADMIN: &str = "sudo";
 const GROUPS: [&str; 9] = [
@@ -108,6 +110,8 @@ pub enum Work {
     },
     KeepBootOrder,
     PutBootOrderBack,
+    KeepPackages,
+    TakePackagesOut,
     KeepLog {
         folder: String,
     },
@@ -348,6 +352,7 @@ fn graphics(wishes: &Wishes, machine: &Machine) -> Step {
     if driver.packages().is_empty() {
         return graphics;
     }
+    graphics.work.push(Work::KeepPackages);
     graphics.work.push(Work::Write {
         path: inside(POOL_LIST),
         mode: 0o644,
@@ -359,14 +364,16 @@ fn graphics(wishes: &Wishes, machine: &Machine) -> Step {
         text: STARTS_NOTHING.to_string(),
     });
     if drivers::two_makers(&machine.cards) {
-        let power = "/etc/modprobe.d/solanum-nvidia-power.conf";
-        graphics.work.push(write(power, POWER.to_string()));
+        let power = format!("{MODPROBE}/{POWER_FILE}");
+        graphics.work.push(write(&power, POWER.to_string()));
+        graphics.instead.push(remove(MODPROBE, POWER_FILE));
     }
     let install = commands::install_driver(driver, &machine.release);
     let starts_again = remove("/usr/sbin", "policy-rc.d");
     graphics.work.extend(run(install));
     graphics.work.push(starts_again.clone());
-    graphics.instead = run(commands::take_driver_out());
+    graphics.instead.push(Work::TakePackagesOut);
+    graphics.instead.extend(run(commands::close_pool()));
     graphics.instead.push(starts_again);
     graphics
 }
