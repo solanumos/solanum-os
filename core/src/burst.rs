@@ -32,20 +32,55 @@ fn lit(rows: &Rows, x: usize, y: usize) -> bool {
     (rows[y] >> (SIDE - 1 - x)) & 1 == 1
 }
 
+fn failed(error: png::EncodingError) -> String {
+    error.to_string()
+}
+
+fn bits(frames: &[Frame], scale: usize) -> Vec<u8> {
+    let width = SIDE * frames.len() * scale;
+    let mut bits = Vec::with_capacity(width / 8 * SIDE * scale);
+    for y in 0..SIDE {
+        let mut row = vec![0; width / 8];
+        for at in 0..width {
+            let x = at / scale;
+            if lit(&frames[x / SIDE].rows, x % SIDE, y) {
+                row[at / 8] |= 0x80 >> (at % 8);
+            }
+        }
+        bits.extend(row.repeat(scale));
+    }
+    bits
+}
+
+pub fn strip(scale: usize, colour: Colour) -> Result<Vec<u8>, String> {
+    let frames = frames();
+    let (width, height) = (SIDE * frames.len() * scale, SIDE * scale);
+    let mut data = Vec::new();
+    let mut encoder = png::Encoder::new(&mut data, width as u32, height as u32);
+    encoder.set_color(png::ColorType::Indexed);
+    encoder.set_depth(png::BitDepth::One);
+    encoder.set_palette(vec![0, 0, 0, colour.r, colour.g, colour.b]);
+    encoder.set_trns(vec![0, 255]);
+    let mut writer = encoder.write_header().map_err(failed)?;
+    writer
+        .write_image_data(&bits(&frames, scale))
+        .map_err(failed)?;
+    writer.finish().map_err(failed)?;
+    Ok(data)
+}
+
 fn picture(
-    width: usize,
-    height: usize,
+    side: usize,
     colour: Colour,
     on: impl Fn(usize, usize) -> bool,
 ) -> Result<Vec<u8>, String> {
-    let failed = |error: png::EncodingError| error.to_string();
-    let mut pixels = Vec::with_capacity(width * height * 4);
-    for at in 0..width * height {
-        let alpha = if on(at % width, at / width) { 255 } else { 0 };
+    let mut pixels = Vec::with_capacity(side * side * 4);
+    for at in 0..side * side {
+        let alpha = if on(at % side, at / side) { 255 } else { 0 };
         pixels.extend([colour.r, colour.g, colour.b, alpha]);
     }
     let mut data = Vec::new();
-    let mut encoder = png::Encoder::new(&mut data, width as u32, height as u32);
+    let mut encoder = png::Encoder::new(&mut data, side as u32, side as u32);
     encoder.set_color(png::ColorType::Rgba);
     encoder.set_depth(png::BitDepth::Eight);
     let mut writer = encoder.write_header().map_err(failed)?;
@@ -54,22 +89,15 @@ fn picture(
     Ok(data)
 }
 
-pub fn strip(scale: usize, colour: Colour) -> Result<Vec<u8>, String> {
-    let frames = frames();
-    let side = SIDE * scale;
-    picture(side * frames.len(), side, colour, |x, y| {
-        lit(&frames[x / side].rows, x % side / scale, y / scale)
-    })
-}
-
 pub fn still(scale: usize, colour: Colour) -> Result<Vec<u8>, String> {
     let frames = frames();
     let rows = frames.iter().find(|frame| frame.mark);
     let rows = rows.map_or([0; SIDE], |frame| frame.rows);
-    let side = SIDE * scale;
-    picture(side, side, colour, |x, y| lit(&rows, x / scale, y / scale))
+    picture(SIDE * scale, colour, |x, y| {
+        lit(&rows, x / scale, y / scale)
+    })
 }
 
 pub fn square(side: usize, colour: Colour) -> Result<Vec<u8>, String> {
-    picture(side, side, colour, |_, _| true)
+    picture(side, colour, |_, _| true)
 }
