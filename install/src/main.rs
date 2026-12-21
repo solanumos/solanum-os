@@ -1,13 +1,59 @@
-use std::env;
-use std::io;
-use std::process::ExitCode;
+mod wipe;
 
+use std::env;
+use std::fs::File;
+use std::io;
+use std::mem::ManuallyDrop;
+use std::os::fd::FromRawFd;
+use std::process::ExitCode;
+use std::sync::atomic::{AtomicBool, Ordering};
+
+use os_core::apply::{self, Places, REFUSED};
+use os_core::hands::Face;
+use os_core::here::{Here, PROGRAMS};
 use os_core::report;
+use os_core::request::{self, Request};
+use solanum_common::events::{self, Event, Kind};
+use solanum_common::lock;
 use solanum_common::log;
 use solanum_common::words::{self, t};
 
-const PROGRAMS: &str = "/usr/sbin:/usr/bin:/sbin:/bin";
-const REFUSED: u8 = 2;
+const USAGE: &str = "usage: os-install plan|apply <REQUEST";
+const ENDS: [libc::c_int; 4] = [libc::SIGINT, libc::SIGTERM, libc::SIGHUP, libc::SIGQUIT];
+
+#[global_allocator]
+static MEMORY: wipe::Wiping = wipe::Wiping;
+
+static ENDED: AtomicBool = AtomicBool::new(false);
+
+struct Caller;
+
+impl Face for Caller {
+    fn say(&mut self, event: &Event) {
+        events::send(event);
+    }
+
+    fn stopped(&mut self) -> bool {
+        ENDED.load(Ordering::SeqCst) || events::stopped()
+    }
+}
+
+extern "C" fn ended(_: libc::c_int) {
+    ENDED.store(true, Ordering::SeqCst);
+}
+
+fn guard() {
+    unsafe {
+        libc::umask(0o022);
+        libc::prctl(libc::PR_SET_DUMPABLE, 0);
+        for signal in ENDS {
+            libc::signal(
+                signal,
+                ended as extern "C" fn(libc::c_int) as libc::sighandler_t,
+            );
+        }
+    }
+}
 
 fn plan() -> Result<(), String> {
     let wishes = report::asked(io::stdin().lock())?;
@@ -24,6 +70,24 @@ fn plan() -> Result<(), String> {
     report.print()
 }
 
+fn asked() -> Result<Request, String> {
+    let input = ManuallyDrop::new(unsafe { File::from_raw_fd(0) });
+    Request::parse(&request::line(&*input)?)
+}
+
+fn apply() -> Result<u8, String> {
+    guard();
+    let request = asked()?;
+    let _held = lock::changing("os-install").map_err(|busy| busy.to_string())?;
+    log::info(format_args!(
+        "apply on {:?} begins",
+        request.answers.wishes.disk
+    ));
+    let code = apply::apply(&request, &mut Here, &mut Caller, &Places::default());
+    log::info(format_args!("apply ends with code {code}"));
+    Ok(code)
+}
+
 fn refused(why: &str) -> ExitCode {
     eprintln!("{why}");
     ExitCode::from(REFUSED)
@@ -33,13 +97,21 @@ fn main() -> ExitCode {
     words::start("solanum-os");
     unsafe { env::set_var("PATH", PROGRAMS) };
     let args: Vec<String> = env::args().skip(1).collect();
-    if args != ["plan"] {
-        return refused(&t("usage: os-install plan <REQUEST", &[]));
-    }
+    let verb = match args.as_slice() {
+        [verb] if ["plan", "apply"].contains(&verb.as_str()) => verb.as_str(),
+        _ => return refused(&t(USAGE, &[])),
+    };
     if unsafe { libc::geteuid() } != 0 {
         return refused(&t("%s works only as root", &[&"os-install"]));
     }
     log::start("os-install");
+    if verb == "apply" {
+        return ExitCode::from(apply().unwrap_or_else(|why| {
+            log::warn(&why);
+            events::send(&Event::new(Kind::Fail, &why));
+            REFUSED
+        }));
+    }
     match plan() {
         Ok(()) => ExitCode::SUCCESS,
         Err(why) => {
