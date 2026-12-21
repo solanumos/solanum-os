@@ -29,10 +29,16 @@ const FACE: &str = "JetBrains Mono";
 const LETTERS: &str = "0x20-0x7E,0xA0-0x52F,0x2000-0x206F,0x2190-0x21FF,0x2500-0x259F";
 const SIZES: [&str; 3] = ["16", "20", "28"];
 const OURS: &str = "solanum";
-const PIECES: [&str; 7] = [
+const PIECES: [&str; 13] = [
     "plymouthd",
+    "plymouthd.conf",
+    "solanum.plymouth",
     "script.so",
     "label-freetype.so",
+    "text.so",
+    "details.so",
+    "drm.so",
+    "frame-buffer.so",
     "Plymouth-monospace.ttf",
     SPLASH,
     STRIPS[0].0,
