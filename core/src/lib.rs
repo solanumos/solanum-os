@@ -28,6 +28,7 @@ pub mod recovery;
 pub mod report;
 pub mod request;
 pub mod rows;
+pub mod session;
 pub mod sticks;
 pub mod stream;
 pub mod table;

@@ -112,6 +112,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "installer-session"
+version = "0.1.0"
+dependencies = [
+ "os-core",
+ "solanum-common",
+]
+
+[[package]]
 name = "itoa"
 version = "1.0.14"
 source = "registry+https://github.com/rust-lang/crates.io-index"
