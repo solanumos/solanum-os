@@ -1,3 +1,5 @@
+use std::io::{self, Read, Write};
+
 use serde::Serialize;
 use solanum_common::words::t;
 
@@ -8,6 +10,8 @@ use crate::layout::Ids;
 use crate::live::{self, Block, Live};
 use crate::plan::{self, Machine, Plan};
 use crate::table::Table;
+
+const LONGEST: u64 = 1 << 16;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Seen {
@@ -88,6 +92,20 @@ fn refused(refusal: &Refusal) -> Said {
 
 fn root() -> bool {
     unsafe { libc::geteuid() == 0 }
+}
+
+pub fn asked(from: impl Read) -> Result<Wishes, String> {
+    let odd = |why: &dyn std::fmt::Display| t("The request can't be read: %s", &[why]);
+    let mut request = Vec::new();
+    let read = from.take(LONGEST + 1).read_to_end(&mut request);
+    read.map_err(|error| odd(&error))?;
+    if request.len() as u64 > LONGEST {
+        return Err(odd(&t("it's over %d bytes", &[&LONGEST])));
+    }
+    serde_json::from_slice(&request).map_err(|error| {
+        let place = "it isn't the JSON of a request, at line %d, column %d";
+        odd(&t(place, &[&error.line(), &error.column()]))
+    })
 }
 
 fn table_refusal(disk: &Device, table: Result<Option<Table>, String>) -> Option<Refusal> {
@@ -275,5 +293,15 @@ pub fn report(wishes: &Wishes, seen: &Seen, ids: &Ids) -> Report {
         plan: taken
             .filter(|_| ready)
             .map(|disk| plan::whole(wishes, disk, ids, &seen.machine)),
+    }
+}
+
+impl Report {
+    pub fn print(&self) -> Result<(), String> {
+        let failed = |why: &dyn std::fmt::Display| t("The plan can't be written: %s", &[why]);
+        let json = serde_json::to_string(self).map_err(|error| failed(&error))?;
+        let mut out = io::stdout().lock();
+        let written = writeln!(out, "{json}").and_then(|()| out.flush());
+        written.map_err(|error| failed(&error))
     }
 }
