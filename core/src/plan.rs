@@ -1,0 +1,332 @@
+use std::fs;
+use std::path::Path;
+
+use serde::{Serialize, Serializer};
+use solanum_common::words::t;
+
+use crate::answers::Wishes;
+use crate::bootimage::{self, Rebuild};
+use crate::commands::{self, Command, POOL_LIST, TARGET};
+use crate::disks::Device;
+use crate::drivers::{self, Card, Driver};
+use crate::kernels::{self, BOOT};
+use crate::layout::{Ids, MAPPER};
+use crate::texts;
+
+pub const LOG: &str = "/target/var/log/solanum/install";
+const KEY: &str = "/usr/share/keyrings/solanum.asc";
+const POWER: &str = "options nvidia NVreg_DynamicPowerManagement=0x02\n";
+const GROUPS: [&str; 9] = [
+    "adm",
+    "audio",
+    "bluetooth",
+    "lpadmin",
+    "netdev",
+    "plugdev",
+    "sudo",
+    "users",
+    "video",
+];
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Machine {
+    pub release: String,
+    pub groups: Vec<String>,
+    pub languages: Vec<String>,
+    pub cards: Vec<Card>,
+    pub ssh: bool,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum Work {
+    Run(Command),
+    Write {
+        path: String,
+        #[serde(serialize_with = "octal")]
+        mode: u32,
+        text: String,
+    },
+    Link {
+        path: String,
+        to: String,
+    },
+    TurnOn {
+        path: String,
+        line: String,
+    },
+    SameDisk {
+        path: String,
+        id: String,
+    },
+    BootImage {
+        release: String,
+        mapper: String,
+        uuid: String,
+        image: String,
+    },
+    KeepBootOrder,
+    PutBootOrderBack,
+    KeepLog {
+        folder: String,
+    },
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+pub struct Step {
+    pub number: usize,
+    pub title: String,
+    pub crucial: bool,
+    pub work: Vec<Work>,
+    pub instead: Vec<Work>,
+    pub undo: Vec<Work>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+pub struct Plan {
+    pub ids: Ids,
+    pub steps: Vec<Step>,
+}
+
+fn octal<S: Serializer>(mode: &u32, to: S) -> Result<S::Ok, S::Error> {
+    to.serialize_str(&format!("{mode:04o}"))
+}
+
+fn run(all: Vec<Command>) -> Vec<Work> {
+    all.into_iter().map(Work::Run).collect()
+}
+
+fn inside(path: &str) -> String {
+    format!("{TARGET}{path}")
+}
+
+fn write(path: &str, text: String) -> Work {
+    Work::Write {
+        path: inside(path),
+        mode: 0o644,
+        text,
+    }
+}
+
+fn link(path: &str, to: &str) -> Work {
+    Work::Link {
+        path: inside(path),
+        to: to.to_string(),
+    }
+}
+
+fn step(title: &str, work: Vec<Work>) -> Step {
+    Step {
+        number: 0,
+        title: t(title, &[]),
+        crucial: true,
+        work,
+        instead: Vec::new(),
+        undo: Vec::new(),
+    }
+}
+
+impl Machine {
+    pub fn read() -> Result<Machine, String> {
+        let releases = kernels::releases(Path::new(BOOT));
+        let newest = releases.last().cloned().or_else(kernels::running);
+        let text = |path: &str| fs::read_to_string(path).unwrap_or_default();
+        Ok(Machine {
+            release: newest.ok_or_else(|| t("There's no kernel in /boot", &[]))?,
+            groups: groups(&text("/etc/group")),
+            languages: texts::languages(&text("/etc/locale.gen")),
+            cards: drivers::cards(),
+            ssh: Path::new("/usr/sbin/sshd").exists(),
+        })
+    }
+
+    pub fn driver(&self, wishes: &Wishes) -> Driver {
+        match drivers::driver(&self.cards) {
+            Driver::Open | Driver::Closed if wishes.free_driver => Driver::Nouveau,
+            driver => driver,
+        }
+    }
+}
+
+pub fn groups(table: &str) -> Vec<String> {
+    let there = |name: &&str| {
+        table
+            .lines()
+            .any(|line| line.split(':').next() == Some(name))
+    };
+    let wanted = GROUPS.iter().copied().filter(there);
+    wanted.map(str::to_string).collect()
+}
+
+fn let_go(disk: &Device) -> Step {
+    let mut work = run(commands::let_go(disk));
+    work.push(Work::SameDisk {
+        path: disk.path.clone(),
+        id: disk.id(),
+    });
+    step("Let go of the disk", work)
+}
+
+fn partitions(disk: &Device, ids: &Ids) -> Step {
+    let mut all = vec![commands::wipe(disk)];
+    all.extend(commands::divide(disk, ids));
+    all.extend(commands::start_partitions(ids));
+    step("Make the partitions", run(all))
+}
+
+fn encryption(ids: &Ids, wishes: &Wishes) -> Step {
+    let mut encrypt = step("Encrypt the disk", run(commands::encrypt(ids, wishes.key)));
+    encrypt.undo = run(vec![commands::close_disk()]);
+    encrypt
+}
+
+fn system(ids: &Ids) -> Step {
+    let mut all = commands::make_system(ids);
+    all.extend(commands::mount_system(ids));
+    let mut system = step("Make the filesystem", run(all));
+    system.undo = run(vec![commands::unmount_system()]);
+    system
+}
+
+fn tables(ids: &Ids) -> Step {
+    let work = vec![
+        write("/etc/fstab", ids.fstab()),
+        write("/etc/crypttab", ids.crypttab()),
+    ];
+    step("Write fstab and crypttab", work)
+}
+
+fn identity(machine: &Machine) -> Step {
+    let mut work = run(commands::enter());
+    work.push(Work::Write {
+        path: inside("/etc/machine-id"),
+        mode: 0o444,
+        text: String::new(),
+    });
+    work.push(Work::Run(commands::new_machine_id()));
+    if machine.ssh {
+        work.push(Work::Run(commands::new_host_keys()));
+    }
+    step("Give the computer its own identity", work)
+}
+
+fn account(wishes: &Wishes, machine: &Machine) -> Step {
+    let all = commands::make_account(&wishes.user, &wishes.name, &machine.groups);
+    step("Make your account", run(all))
+}
+
+fn words(wishes: &Wishes, machine: &Machine) -> Step {
+    let zone = format!("/usr/share/zoneinfo/{}", wishes.zone);
+    let mut work = vec![
+        write("/etc/hostname", format!("{}\n", wishes.host)),
+        write("/etc/hosts", texts::hosts(&wishes.host)),
+        link("/etc/localtime", &zone),
+        write("/etc/timezone", format!("{}\n", wishes.zone)),
+        write("/etc/default/keyboard", texts::keyboard(&wishes.keyboard)),
+        link("/etc/vconsole.conf", "default/keyboard"),
+        write("/etc/locale.conf", format!("LANG={}\n", wishes.locale)),
+        link("/etc/default/locale", "../locale.conf"),
+    ];
+    let line = format!("{} UTF-8", wishes.locale);
+    if !machine.languages.contains(&line) {
+        work.push(Work::TurnOn {
+            path: inside("/etc/locale.gen"),
+            line,
+        });
+        work.push(Work::Run(commands::make_languages()));
+    }
+    step("Set the name, time zone, keyboard and language", work)
+}
+
+fn graphics(wishes: &Wishes, machine: &Machine) -> Step {
+    let driver = machine.driver(wishes);
+    let mut graphics = step("Install the graphics driver", Vec::new());
+    graphics.crucial = false;
+    if driver.packages().is_empty() {
+        return graphics;
+    }
+    graphics.work.push(Work::Write {
+        path: POOL_LIST.to_string(),
+        mode: 0o644,
+        text: commands::pool_source(KEY),
+    });
+    if drivers::two_makers(&machine.cards) {
+        let power = "/etc/modprobe.d/solanum-nvidia-power.conf";
+        graphics.work.push(write(power, POWER.to_string()));
+    }
+    let install = commands::install_driver(driver, &machine.release);
+    graphics.work.extend(run(install));
+    graphics.instead = run(commands::take_driver_out());
+    graphics
+}
+
+fn boot_image(rebuild: &Rebuild, ids: &Ids, machine: &Machine) -> Step {
+    let work = vec![
+        Work::Run(commands::build_boot_image(rebuild)),
+        Work::BootImage {
+            release: machine.release.clone(),
+            mapper: MAPPER.to_string(),
+            uuid: ids.root.clone(),
+            image: rebuild.fresh.to_string_lossy().into_owned(),
+        },
+        Work::Run(commands::put_boot_image(rebuild)),
+    ];
+    step("Build the boot image", work)
+}
+
+fn boot_loader() -> Step {
+    let mut work = vec![Work::KeepBootOrder];
+    work.extend(run(commands::install_boot_loader()));
+    let mut loader = step("Install the boot loader", work);
+    loader.undo = vec![Work::PutBootOrderBack];
+    loader
+}
+
+fn restore_point() -> Step {
+    let take = commands::take_restore_point(&t("Fresh install", &[]));
+    let mut point = step("Take the first restore point", run(vec![take]));
+    point.crucial = false;
+    point
+}
+
+fn log() -> Step {
+    let folder = LOG.to_string();
+    step("Keep the log", vec![Work::KeepLog { folder }])
+}
+
+fn closing(disk: &Device) -> Step {
+    let all = vec![
+        commands::unmount_system(),
+        commands::close_disk(),
+        commands::finish(disk),
+    ];
+    step("Close the new system", run(all))
+}
+
+pub fn whole(wishes: &Wishes, disk: &Device, ids: &Ids, machine: &Machine) -> Plan {
+    let rebuild = bootimage::rebuild(Path::new(BOOT), &machine.release);
+    let mut steps = vec![
+        let_go(disk),
+        partitions(disk, ids),
+        encryption(ids, wishes),
+        system(ids),
+        step("Copy the system", run(vec![commands::copy()])),
+        tables(ids),
+        identity(machine),
+        account(wishes, machine),
+        words(wishes, machine),
+        graphics(wishes, machine),
+        boot_image(&rebuild, ids, machine),
+        boot_loader(),
+        restore_point(),
+        log(),
+        closing(disk),
+    ];
+    for (at, step) in steps.iter_mut().enumerate() {
+        step.number = at + 1;
+    }
+    Plan {
+        ids: ids.clone(),
+        steps,
+    }
+}

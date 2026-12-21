@@ -8,6 +8,7 @@ pub mod keyboards;
 pub mod layout;
 pub mod live;
 pub mod luks;
+pub mod plan;
 pub mod recovery;
 pub mod table;
 pub mod texts;
