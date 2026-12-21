@@ -91,7 +91,7 @@ fn reset(names: &[&str], teller: &mut Teller) -> Done {
     let tools = picked(names)?;
     let all = names.is_empty();
     let _held = aside::lock()?;
-    aside::tidy();
+    aside::tidy(None);
     let moved = lists::apart(tools.iter().flat_map(Tool::yours).collect());
     let themed = all || names.contains(&settle::THEMES);
     let theme = match themed {
@@ -138,8 +138,9 @@ fn reset(names: &[&str], teller: &mut Teller) -> Done {
 
 fn undo(teller: &mut Teller) -> Done {
     let _held = aside::lock()?;
-    aside::tidy();
-    let last = aside::last().ok_or_else(|| t("There's no reset to put back", &[]))?;
+    let last = aside::last();
+    aside::tidy(last.as_ref().map(|last| last.folder.as_path()));
+    let last = last.ok_or_else(|| t("There's no reset to put back", &[]))?;
     let home = paths::home();
     let back = last.held();
     let there = |path: &&String| home.join(path).symlink_metadata().is_ok();
@@ -198,7 +199,7 @@ fn list(names: &[&str], json: bool) -> Done {
 
 fn tidy() -> Done {
     let _held = aside::lock()?;
-    aside::tidy();
+    aside::tidy(None);
     Ok(ExitCode::SUCCESS)
 }
 

@@ -190,13 +190,14 @@ impl Kept {
     }
 
     fn old(&self, now: i64) -> bool {
-        now - self.record.at > DAYS * DAY
+        self.record.at > 0 && now - self.record.at > DAYS * DAY
     }
 }
 
-pub fn tidy() {
+pub fn tidy(keep: Option<&Path>) {
     let now = time::now();
-    for kept in kept().iter().filter(|kept| kept.old(now)) {
+    let gone = |kept: &&Kept| kept.old(now) && Some(kept.folder.as_path()) != keep;
+    for kept in kept().iter().filter(gone) {
         if let Err(error) = kept.forget() {
             log::warn(format_args!("{} stays: {error}", kept.folder.display()));
         }
