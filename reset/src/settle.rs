@@ -4,7 +4,7 @@ use std::path::Path;
 
 use solanum_common::run::{Limit, Output};
 use solanum_common::words::t;
-use solanum_common::{fs as files, log, paths};
+use solanum_common::{fs as files, paths};
 
 pub const THEMES: &str = "themes";
 pub const DEFAULT: &str = "Solanum Dark";
@@ -39,18 +39,30 @@ pub fn running(moved: &[String]) -> Vec<String> {
     units(moved).into_iter().filter(active).collect()
 }
 
-pub fn tell_systemd(moved: &[String], action: &str, names: &[String]) {
+pub fn tell_systemd(moved: &[String], action: &str, names: &[String]) -> Vec<String> {
+    let mut problems = Vec::new();
     if units(moved).is_empty() {
-        return;
+        return problems;
     }
     if !systemctl(&["daemon-reload"]) {
-        log::warn("systemctl --user daemon-reload didn't work");
+        problems.push(t(
+            "systemd reads your units again at your next login: systemctl --user daemon-reload didn't work",
+            &[],
+        ));
     }
-    for name in names {
-        if !systemctl(&[action, name]) {
-            log::warn(format_args!("systemctl --user {action} {name} didn't work"));
-        }
-    }
+    let failed = |name: &String| match action {
+        "stop" => t(
+            "%s keeps running: systemctl --user stop didn't work",
+            &[name],
+        ),
+        _ => t(
+            "%s stays stopped: systemctl --user start didn't work",
+            &[name],
+        ),
+    };
+    let refused = |name: &&String| !systemctl(&[action, name.as_str()]);
+    problems.extend(names.iter().filter(refused).map(failed));
+    problems
 }
 
 pub fn settings() -> Vec<[String; 3]> {
@@ -78,14 +90,16 @@ pub fn clear_settings() -> Option<String> {
     ))
 }
 
-pub fn give_settings(before: &[[String; 3]]) {
+pub fn give_settings(before: &[[String; 3]]) -> Vec<String> {
     let now = settings();
-    for [schema, key, value] in before.iter().filter(|each| !now.contains(each)) {
+    let refused = |[schema, key, value]: &&[String; 3]| {
         let done = ran(QUICK, "gsettings", &["set", schema, key, value]);
-        if !done.is_ok_and(|output| output.ok()) {
-            log::warn(format_args!("gsettings didn't put {schema} {key} back"));
-        }
-    }
+        !done.is_ok_and(|output| output.ok())
+    };
+    let failed =
+        |[_, key, _]: &[String; 3]| t("%s stays as it is: gsettings didn't put it back", &[key]);
+    let changed = before.iter().filter(|each| !now.contains(each));
+    changed.filter(refused).map(failed).collect()
 }
 
 pub fn theme() -> String {

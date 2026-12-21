@@ -74,17 +74,46 @@ fn picked(names: &[&str]) -> Result<Vec<Tool>, String> {
     Ok(picked)
 }
 
-fn aside_words(kept: &Kept, tool: &Tool, yours: &[String]) -> String {
+fn aside_words(kept: &Kept, tool: &Tool, yours: &[String]) -> (Kind, String) {
     let held = kept.held();
-    let moved = |path: &&String| held.iter().any(|folder| lists::within(path, folder));
-    let moved: Vec<String> = yours.iter().filter(moved).cloned().collect();
-    match moved.as_slice() {
-        [] => t("%s: nothing put aside", &[&tool.label()]),
-        _ => {
-            let count = show::count(&moved, &kept.home());
-            t("%s: %s put aside", &[&tool.label(), &count])
-        }
+    let under = |list: &[String], path: &str| list.iter().any(|folder| lists::within(path, folder));
+    let moved: Vec<String> = yours
+        .iter()
+        .filter(|path| under(&held, path))
+        .cloned()
+        .collect();
+    let stayed = yours
+        .iter()
+        .any(|path| under(&kept.record.moved, path) && !under(&held, path));
+    let label = tool.label();
+    let count = show::count(&moved, &kept.home());
+    match (moved.is_empty(), stayed) {
+        (true, false) => (Kind::Ok, t("%s: nothing put aside", &[&label])),
+        (false, false) => (Kind::Ok, t("%s: %s put aside", &[&label, &count])),
+        (true, true) => (
+            Kind::Warn,
+            t("%s: nothing put aside, it stays as it was", &[&label]),
+        ),
+        (false, true) => (
+            Kind::Warn,
+            t(
+                "%s: %s put aside, the rest stays as it was",
+                &[&label, &count],
+            ),
+        ),
     }
+}
+
+fn put_aside(kept: &Kept, tools: &[Tool], teller: &mut Teller) {
+    let yours: Vec<Vec<String>> = tools.iter().map(Tool::yours).collect();
+    let problems = kept.take();
+    let stopped = settle::tell_systemd(&kept.record.moved, "stop", &kept.record.units);
+    for (tool, yours) in tools.iter().zip(&yours) {
+        let (kind, words) = aside_words(kept, tool, yours);
+        teller.say(kind, &words);
+    }
+    teller.problems(&problems);
+    teller.problems(&stopped);
 }
 
 fn reset(names: &[&str], teller: &mut Teller) -> Done {
@@ -113,27 +142,55 @@ fn reset(names: &[&str], teller: &mut Teller) -> Done {
         theme,
         ..Record::default()
     })?;
-    let yours: Vec<Vec<String>> = tools.iter().map(Tool::yours).collect();
-    let problems = kept.take();
-    settle::tell_systemd(&kept.record.moved, "stop", &kept.record.units);
-    for (tool, yours) in tools.iter().zip(&yours) {
-        teller.say(Kind::Ok, &aside_words(&kept, tool, yours));
-    }
-    teller.problems(&problems);
+    put_aside(&kept, &tools, teller);
     if all {
         teller.problems(&settle::clear_settings().into_iter().collect::<Vec<_>>());
     }
     let theme = themed.then_some(settle::DEFAULT);
     teller.problems(&settle::tools(&kept.record.tools, theme));
     log::info(format_args!("reset {}", kept.record.tools.join(", ")));
-    teller.say(
-        Kind::Result,
-        &t(
+    let words = match teller.failed {
+        false => t(
             "Back to the defaults. What was yours is kept for %d days: solanum-reset undo puts it back",
             &[&DAYS],
         ),
-    );
+        true => t(
+            "Not all of it is back to the defaults, as said above. What moved is kept for %d days: solanum-reset undo puts it back",
+            &[&DAYS],
+        ),
+    };
+    teller.say(Kind::Result, &words);
     Ok(teller.code())
+}
+
+fn keep_since(last: &Kept, back: &[String], teller: &mut Teller) -> Result<(), String> {
+    let home = paths::home();
+    let there = |path: &&String| home.join(path).symlink_metadata().is_ok();
+    let now: Vec<String> = back.iter().filter(there).cloned().collect();
+    if now.is_empty() {
+        return Ok(());
+    }
+    let record = Record {
+        tools: last.record.tools.clone(),
+        moved: now,
+        replaced: true,
+        ..Record::default()
+    };
+    let replaced = Kept::start(record)?;
+    teller.problems(&replaced.take());
+    if replaced.held().is_empty() {
+        return Ok(());
+    }
+    let folder = replaced.folder.strip_prefix(&home);
+    let folder = folder.unwrap_or(&replaced.folder).display();
+    teller.say(
+        Kind::Note,
+        &t(
+            "What was there since is in ~/%s for %d days",
+            &[&folder, &DAYS],
+        ),
+    );
+    Ok(())
 }
 
 fn undo(teller: &mut Teller) -> Done {
@@ -141,33 +198,13 @@ fn undo(teller: &mut Teller) -> Done {
     let last = aside::last();
     aside::tidy(last.as_ref().map(|last| last.folder.as_path()));
     let last = last.ok_or_else(|| t("There's no reset to put back", &[]))?;
-    let home = paths::home();
     let back = last.held();
-    let there = |path: &&String| home.join(path).symlink_metadata().is_ok();
-    let now: Vec<String> = back.iter().filter(there).cloned().collect();
-    if !now.is_empty() {
-        let record = Record {
-            tools: last.record.tools.clone(),
-            moved: now,
-            replaced: true,
-            ..Record::default()
-        };
-        let replaced = Kept::start(record)?;
-        teller.problems(&replaced.take());
-        let folder = replaced.folder.strip_prefix(&home);
-        let folder = folder.unwrap_or(&replaced.folder).display();
-        teller.say(
-            Kind::Note,
-            &t(
-                "What was there since is in ~/%s for %d days",
-                &[&folder, &DAYS],
-            ),
-        );
-    }
+    keep_since(&last, &back, teller)?;
     let problems = last.give();
-    settle::tell_systemd(&back, "start", &last.record.units);
+    let started = settle::tell_systemd(&back, "start", &last.record.units);
     teller.problems(&problems);
-    settle::give_settings(&last.record.settings);
+    teller.problems(&started);
+    teller.problems(&settle::give_settings(&last.record.settings));
     let theme = Some(last.record.theme.as_str()).filter(|theme| !theme.is_empty());
     teller.problems(&settle::tools(&last.record.tools, theme));
     if last.held().is_empty() {
@@ -178,13 +215,17 @@ fn undo(teller: &mut Teller) -> Done {
     let when = time::when(last.record.at);
     let names = last.record.tools.join(", ");
     log::info(format_args!("put back {names}"));
-    teller.say(
-        Kind::Result,
-        &t(
+    let words = match teller.failed {
+        false => t(
             "Your settings are as they were before the reset of %s: %s",
             &[&when, &names],
         ),
-    );
+        true => t(
+            "Not all your settings are as they were before the reset of %s, as said above: %s",
+            &[&when, &names],
+        ),
+    };
+    teller.say(Kind::Result, &words);
     Ok(teller.code())
 }
 
