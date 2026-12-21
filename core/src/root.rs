@@ -1,9 +1,11 @@
+use std::collections::BTreeSet;
 use std::fmt;
 use std::fs;
 use std::path::{Path, PathBuf};
 
 use solanum_common::words::t;
 
+use crate::bootimage;
 use crate::places::Places;
 
 const LUKS2: &str = "CRYPT-LUKS2-";
@@ -53,14 +55,14 @@ fn names(folder: PathBuf) -> Vec<String> {
     names
 }
 
-fn mounted(mounts: &str) -> Option<(String, String)> {
-    let root = |line: &str| {
-        let (place, source) = line.split_once(" - ")?;
-        (place.split(' ').nth(4) == Some("/")).then_some(())?;
+fn mounted(mounts: &str, place: &str) -> Option<(String, String)> {
+    let there = |line: &str| {
+        let (at, source) = line.split_once(" - ")?;
+        (at.split(' ').nth(4) == Some(place)).then_some(())?;
         let mut fields = source.split(' ');
         Some((fields.next()?.to_string(), fields.next()?.to_string()))
     };
-    mounts.lines().filter_map(root).last()
+    mounts.lines().filter_map(there).last()
 }
 
 fn block(places: &Places, source: &str) -> Option<String> {
@@ -68,14 +70,41 @@ fn block(places: &Places, source: &str) -> Option<String> {
     Some(path.file_name()?.to_str()?.to_string())
 }
 
-fn together(places: &Places, block: &str) -> usize {
+fn together(places: &Places, block: &str) -> Vec<String> {
     let pools = names(places.btrfs());
     let devices = |pool: &String| names(places.btrfs().join(pool).join("devices"));
     let pool = pools
         .iter()
         .map(devices)
         .find(|names| names.iter().any(|name| name == block));
-    pool.map_or(1, |names| names.len())
+    pool.unwrap_or_else(|| vec![block.to_string()])
+}
+
+fn below(places: &Places, block: &str, deep: usize) -> Vec<String> {
+    let under = names(places.blocks().join(block).join("slaves"));
+    if under.is_empty() || deep == 0 {
+        return vec![block.to_string()];
+    }
+    let each = |name: &String| below(places, name, deep - 1);
+    under.iter().flat_map(each).collect()
+}
+
+pub fn modules(places: &Places) -> BTreeSet<String> {
+    let mounts = fs::read_to_string(places.mounts()).unwrap_or_default();
+    let mut found = BTreeSet::new();
+    for (filesystem, source) in ["/", "/boot"]
+        .iter()
+        .filter_map(|place| mounted(&mounts, place))
+    {
+        found.insert(filesystem);
+        let blocks = block(places, &source).map(|block| together(places, &block));
+        for block in blocks.iter().flatten() {
+            for device in below(places, block, DEEPEST) {
+                found.extend(bootimage::drivers(&places.blocks().join(device)));
+            }
+        }
+    }
+    found
 }
 
 fn dashed(hex: &str) -> Option<String> {
@@ -124,13 +153,13 @@ fn locked(places: &Places, block: &str) -> Result<(String, String, String), Abse
 pub fn find(places: &Places) -> Result<Root, Absent> {
     let mounts = fs::read_to_string(places.mounts())
         .map_err(|error| Absent::Unknown(format!("{}: {error}", places.mounts().display())))?;
-    let Some((filesystem, source)) = mounted(&mounts) else {
+    let Some((filesystem, source)) = mounted(&mounts, "/") else {
         return Err(Absent::Unknown("/".to_string()));
     };
     let Some(block) = block(places, &source) else {
         return Err(Absent::Unknown(source));
     };
-    if together(places, &block) > 1 {
+    if together(places, &block).len() > 1 {
         return Err(Absent::Several);
     }
     let (mapper, device, uuid) = locked(places, &block)?;

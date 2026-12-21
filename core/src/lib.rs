@@ -7,6 +7,7 @@ pub mod kernels;
 pub mod keyboards;
 pub mod look;
 pub mod luks;
+pub mod options;
 pub mod places;
 pub mod qr;
 pub mod recovery;
