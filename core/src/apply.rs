@@ -43,6 +43,13 @@ enum Halt {
 
 type Done = Result<(), Halt>;
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Erase {
+    No,
+    Begun,
+    Done,
+}
+
 struct Ready {
     plan: Plan,
     picked: Device,
@@ -60,7 +67,8 @@ struct Install<'a> {
     key: String,
     order: Option<String>,
     touched: bool,
-    erased: bool,
+    released: bool,
+    erase: Erase,
 }
 
 impl From<String> for Halt {
@@ -152,7 +160,8 @@ pub fn apply(request: &Request, hands: &mut dyn Hands, face: &mut dyn Face, plac
         key: String::new(),
         order: None,
         touched: false,
-        erased: false,
+        released: false,
+        erase: Erase::No,
     };
     install.whole(&ready.plan, places)
 }
@@ -342,7 +351,11 @@ impl Install<'_> {
 
     fn let_go(&mut self, disk: &str, held: &Gone, run: &Command) -> Done {
         match self.hands.holds().sits(held, disk) {
-            Sits::Here => self.command(run),
+            Sits::Here => {
+                self.command(run)?;
+                self.released = true;
+                Ok(())
+            }
             Sits::Nowhere => {
                 self.log.line(&format!("not needed: {run}"));
                 Ok(())
@@ -383,7 +396,12 @@ impl Install<'_> {
             }
         }
         let why = match self.ran(command, true) {
-            Ok(output) if output.ok() => return self.showed(command, &output),
+            Ok(output) if output.ok() => {
+                if command.erases() {
+                    self.erase = Erase::Done;
+                }
+                return self.showed(command, &output);
+            }
             Ok(output) => reason(command, &output),
             Err(why) => why,
         };
@@ -421,7 +439,9 @@ impl Install<'_> {
 
     fn ran(&mut self, command: &Command, aloud: bool) -> Result<Output, String> {
         self.touched = true;
-        self.erased |= command.erases();
+        if command.erases() {
+            self.erase = Erase::Begun;
+        }
         self.log.line(&format!("$ {command}"));
         let answers = &self.request.answers;
         let input = command.input.map(|secret| secret.input(answers, &self.key));
@@ -555,16 +575,20 @@ impl Install<'_> {
     }
 
     fn left(&mut self) {
-        let (word, words) = match (self.erased, self.touched) {
-            (true, _) => (
+        let (word, words) = match (self.erase, self.released) {
+            (Erase::Done, _) => (
                 "erased",
-                "%s was erased, and the install on it isn't finished, so nothing starts from it. You can install on it again",
+                "%s was erased, and the install on it isn't finished. You can install on it again",
             ),
-            (false, true) => (
+            (Erase::Begun, _) => (
+                "erasing",
+                "The install stopped while it was erasing %s, so what was on it may be gone. You can install on it again",
+            ),
+            (Erase::No, true) => (
                 "let-go",
-                "Nothing on %s was erased. What was mounted from it isn't mounted any more",
+                "Nothing on %s was erased. Some of what was mounted or opened from it isn't any more",
             ),
-            (false, false) => ("untouched", "Nothing on %s was changed"),
+            (Erase::No, false) => ("untouched", "Nothing on %s was changed"),
         };
         self.say(Kind::Result, DISK, &[word]);
         let name = self.picked.name();
