@@ -289,7 +289,7 @@ fn holds(menu: &str, right: impl Fn(&[String]) -> bool) -> Result<(), String> {
 
 impl Boot<'_> {
     fn begun(&mut self) -> Result<Choices, String> {
-        self.runs.begin()?;
+        self.runs.without_apt()?;
         match grub::missing(self.places) {
             Some(why) => Err(why),
             None => Choices::read(self.places),

@@ -121,7 +121,7 @@ pub fn chosen(places: &Places, release: &str) -> Result<Option<String>, Box<dyn 
 
 pub fn run(call: &Call) -> Done {
     let (places, mut here) = (Places::default(), Here::default());
-    here.begin()?;
+    here.without_apt()?;
     let release = call.args.first().map(String::as_str).unwrap_or_default();
     let package = chosen(&places, release)?;
     let mut grub = Grub {

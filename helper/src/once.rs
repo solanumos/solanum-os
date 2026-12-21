@@ -11,7 +11,7 @@ use crate::keep;
 
 pub fn run(call: &Call) -> Result<(), Box<dyn Error>> {
     let (places, mut here) = (Places::default(), Here::default());
-    here.begin()?;
+    here.without_apt()?;
     let release = call.args.first().map(String::as_str).unwrap_or_default();
     keep::chosen(&places, release)?;
     let mut grub = Grub {

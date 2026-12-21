@@ -12,7 +12,7 @@ use crate::keep;
 
 pub fn run(_call: &Call) -> Result<(), Box<dyn Error>> {
     let (places, mut here) = (Places::default(), Here::default());
-    here.begin()?;
+    here.without_apt()?;
     let marks = keep::marked()?;
     let mut grub = Grub {
         places: &places,

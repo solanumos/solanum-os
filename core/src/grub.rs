@@ -129,6 +129,7 @@ impl Grub<'_> {
     }
 
     pub fn update(&mut self) -> Result<(), String> {
+        self.runs.without_apt()?;
         self.ran(UPDATE, &[]).map(drop)
     }
 
@@ -204,6 +205,7 @@ impl Grub<'_> {
         text: Option<&str>,
         right: impl FnOnce(&str) -> Result<(), String>,
     ) -> Result<(), String> {
+        self.runs.without_apt()?;
         let file = self.places.more_grub_settings().join(name);
         let before = held(&file)?;
         let menu = held(&self.places.grub_menu())?;
@@ -243,6 +245,7 @@ impl Grub<'_> {
             let by_hand = "GRUB can't write to this /boot, so it would start %s every time, not once. Choose it yourself: restart, press Esc right after the computer's logo, open Advanced options and pick %s";
             return Err(t(by_hand, &[&release, &release]));
         }
+        self.runs.without_apt()?;
         let id = self.entry(release)?;
         let place = self.places.grub_environment();
         let before = held(&place)?;
