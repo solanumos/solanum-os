@@ -54,12 +54,20 @@ impl Desk {
         self.same = kept.same;
         self.page = match kept.page {
             page if page.asks() => page,
-            Page::Installing => {
-                let words = "The installer's screen closed while it was installing, which stops the install. What was on the disk may be gone. You can install on it again";
-                self.note = Some((Status::Warn, t(words, &[])));
-                Page::Review
-            }
             _ => Page::Review,
         };
+        let words = match kept.page {
+            Page::Installing => {
+                "The installer's screen closed while it was installing, which may stop the install. What was on the disk may be gone. You can install on it again"
+            }
+            Page::Done => {
+                "SolanumOS was installed before this screen closed, and its recovery key can't be shown again. Install once more for a new key, or go back to the first page to restart"
+            }
+            Page::Stopped => {
+                "The install had stopped before this screen closed. What was on the disk may be gone. You can install on it again"
+            }
+            _ => return,
+        };
+        self.note = Some((Status::Warn, t(words, &[])));
     }
 }
