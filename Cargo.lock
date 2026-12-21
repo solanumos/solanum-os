@@ -175,6 +175,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "solanum-kernel"
+version = "0.1.0"
+dependencies = [
+ "os-core",
+ "serde_json",
+ "solanum-common",
+]
+
+[[package]]
 name = "swayipc"
 version = "3.0.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
