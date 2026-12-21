@@ -1,0 +1,8 @@
+[Plymouth Theme]
+Name=Solanum
+Description=The burst, and the disk password's question
+ModuleName=script
+
+[script]
+ImageDir=/var/lib/solanum/system/splash
+ScriptFile=/var/lib/solanum/system/splash/solanum.script

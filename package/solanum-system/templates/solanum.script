@@ -1,0 +1,240 @@
+fun paint(red, green, blue) {
+  local.mix = [];
+  mix.red = red / 255;
+  mix.green = green / 255;
+  mix.blue = blue / 255;
+  return mix;
+}
+
+background = paint({{ background_rgb }});
+foreground = paint({{ foreground_rgb }});
+accent = paint({{ accent_rgb }});
+muted = paint({{ muted_rgb }});
+Window.SetBackgroundTopColor(background.red, background.green, background.blue);
+Window.SetBackgroundBottomColor(background.red, background.green, background.blue);
+
+frames = 63;
+mark = 51;
+for (i = 0; i < frames; i++)
+  hold[i] = 1;
+hold[0] = 62;
+hold[10] = 62;
+hold[22] = 61;
+hold[34] = 61;
+hold[45] = 63;
+hold[46] = 2;
+hold[49] = 3;
+hold[50] = 2;
+hold[51] = 62;
+
+burst = Sprite();
+question = Sprite();
+answer = Sprite();
+hint = Sprite();
+note = Sprite();
+message = Sprite();
+
+step = 0;
+shot = [];
+frame = mark;
+left = hold[frame];
+asking = 0;
+keyboard_stays = 1;
+prompt_now = "";
+prompt_before = "";
+answer_words = "";
+note_words = "";
+message_words = "";
+said = "";
+
+fun size() {
+  if (Window.GetWidth() >= 2560 || Window.GetHeight() >= 1440)
+    return 2;
+  return 1;
+}
+
+fun load() {
+  if (step == size())
+    return;
+  global.step = size();
+  global.side = 128 * step;
+  global.large = "DejaVu Sans Mono " + 18 * step;
+  global.normal = "DejaVu Sans Mono " + 13 * step;
+  global.small = "DejaVu Sans Mono " + 12 * step;
+  local.strip = Image("burst-" + 4 * step + ".png");
+  if (strip)
+    for (local.i = 0; i < frames; i++)
+      shot[i] = strip.Crop(i * side, 0, side, side);
+}
+
+fun show(sprite, words, colour, font, y) {
+  if (words == "") {
+    sprite.SetOpacity(0);
+    return;
+  }
+  local.image = Image.Text(words, colour.red, colour.green, colour.blue, 1, font);
+  sprite.SetImage(image);
+  sprite.SetPosition(Window.GetWidth() / 2 - image.GetWidth() / 2, y, 2);
+  sprite.SetOpacity(1);
+}
+
+fun middle() {
+  return Window.GetHeight() / 2;
+}
+
+fun draw() {
+  if (shot[frame])
+    burst.SetImage(shot[frame]);
+}
+
+fun caps_lock() {
+  return keyboard_stays && Plymouth.GetCapslockState();
+}
+
+fun say() {
+  local.words = note_words;
+  if (caps_lock())
+    words = "Caps Lock is on";
+  if (words == said)
+    return;
+  global.said = words;
+  show(note, words, foreground, small, middle() + 180 * step);
+}
+
+fun has(text, part) {
+  for (local.at = 0; at + part.Length() <= text.Length(); at++)
+    if (text.SubString(at, at + part.Length()) == part)
+      return 1;
+  return 0;
+}
+
+fun asked(prompt) {
+  if (prompt == "")
+    return "Password";
+  if (has(prompt, "PIN"))
+    return "Your PIN";
+  if (!has(prompt, "solanum"))
+    return prompt;
+  if (has(prompt, "passphrase or recovery key"))
+    return "Your disk password, or the recovery key";
+  if (has(prompt, "recovery key"))
+    return "Your recovery key";
+  return "Your disk password";
+}
+
+fun show_answer() {
+  show(answer, answer_words + "_", accent, large, middle() + 100 * step);
+}
+
+fun show_question() {
+  show(question, asked(prompt_now), foreground, normal, middle() + 60 * step);
+  show(hint, "Type it, then press Enter", muted, small, middle() + 140 * step);
+  show_answer();
+  note.SetOpacity(0);
+  global.said = "";
+  say();
+}
+
+fun show_message() {
+  show(message, message_words, foreground, small, Window.GetHeight() - 80 * step);
+}
+
+fun place() {
+  load();
+  draw();
+  burst.SetPosition(Window.GetWidth() / 2 - side / 2, middle() - side, 1);
+  show_message();
+  if (asking)
+    show_question();
+}
+
+fun refresh() {
+  if (asking) {
+    say();
+    return;
+  }
+  global.left = left - 1;
+  if (left > 0)
+    return;
+  global.frame = frame + 1;
+  if (frame >= frames)
+    global.frame = 0;
+  global.left = hold[frame];
+  draw();
+}
+
+fun missed(prompt) {
+  if (prompt_before == "")
+    return "";
+  if (prompt == prompt_before && has(prompt, "PIN"))
+    return "That isn't the PIN. Try again";
+  if (prompt == prompt_before)
+    return "That doesn't open the disk. Try again";
+  if (has(prompt_before, "PIN"))
+    return "The PIN didn't open the disk, so type its password";
+  return "";
+}
+
+fun ask(prompt, words) {
+  global.answer_words = words;
+  if (asking && prompt == prompt_now) {
+    show_answer();
+    return;
+  }
+  global.asking = 1;
+  global.prompt_now = prompt;
+  global.note_words = missed(prompt);
+  global.frame = mark;
+  draw();
+  show_question();
+}
+
+fun display_password(prompt, bullets) {
+  local.dot = "• ";
+  if (bullets > 30)
+    dot = "•";
+  local.words = "";
+  for (local.i = 0; i < bullets; i++)
+    words = words + dot;
+  ask(prompt, words);
+}
+
+fun display_question(prompt, entry) {
+  ask(prompt, entry);
+}
+
+fun display_normal() {
+  if (asking)
+    global.prompt_before = prompt_now;
+  global.asking = 0;
+  global.left = hold[frame];
+  question.SetOpacity(0);
+  answer.SetOpacity(0);
+  hint.SetOpacity(0);
+  note.SetOpacity(0);
+}
+
+fun display_message(text) {
+  global.message_words = text;
+  show_message();
+}
+
+fun hide_message(text) {
+  if (text == message_words)
+    display_message("");
+}
+
+fun display_hotplug() {
+  global.keyboard_stays = 0;
+  place();
+}
+
+place();
+
+Plymouth.SetRefreshFunction(refresh);
+Plymouth.SetDisplayPasswordFunction(display_password);
+Plymouth.SetDisplayQuestionFunction(display_question);
+Plymouth.SetDisplayNormalFunction(display_normal);
+Plymouth.SetDisplayMessageFunction(display_message);
+Plymouth.SetHideMessageFunction(hide_message);
+Plymouth.SetDisplayHotplugFunction(display_hotplug);
