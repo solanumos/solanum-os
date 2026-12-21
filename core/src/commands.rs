@@ -70,10 +70,15 @@ fn at(place: &str) -> String {
 }
 
 impl Secret {
-    pub fn input(self, answers: &Answers) -> String {
+    pub fn input(self, answers: &Answers) -> Result<Vec<u8>, String> {
         match self {
-            Secret::DiskPassword => answers.password.clone(),
-            Secret::Login => format!("{}:{}\n", answers.wishes.user, answers.secret),
+            Secret::DiskPassword => luks::one_line(&answers.password),
+            Secret::Login => {
+                let mut line = format!("{}:", answers.wishes.user).into_bytes();
+                line.extend(luks::one_line(&answers.secret)?);
+                line.push(b'\n');
+                Ok(line)
+            }
         }
     }
 }

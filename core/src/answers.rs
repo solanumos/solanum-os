@@ -236,12 +236,16 @@ pub fn host_fault(host: &str) -> Option<Fault> {
     None
 }
 
+fn secret_fault(secret: &str) -> Option<Fault> {
+    fault(Field::Secret, &weak(weakness(secret)?, false))
+}
+
 pub fn you_fault(answers: &Answers, again: &str) -> Option<Fault> {
     if answers.secret.is_empty() {
         return fault(Field::Secret, &t("Type a password for logging in", &[]));
     }
-    if let Some(weakness) = weakness(&answers.secret) {
-        return fault(Field::Secret, &weak(weakness, false));
+    if let Some(weak) = secret_fault(&answers.secret) {
+        return Some(weak);
     }
     if answers.secret != again {
         let differ = "The two passwords differ: type the second again";
@@ -343,12 +347,7 @@ impl Answers {
         if let Some(field) = missing {
             return fault(field, &t("A password is missing", &[]));
         }
-        let breaking = "A password can't have a tab or a line break in it";
-        match (breaks(&self.password), breaks(&self.secret)) {
-            (true, _) => fault(Field::Password, &t(breaking, &[])),
-            (false, true) => fault(Field::Secret, &t(breaking, &[])),
-            (false, false) => None,
-        }
+        lock_fault(&self.password, &self.password).or_else(|| secret_fault(&self.secret))
     }
 
     pub fn fault(&self) -> Option<Fault> {

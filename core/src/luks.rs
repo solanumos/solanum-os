@@ -222,6 +222,16 @@ pub fn proven(device: &str, output: &Output) -> Result<Proof, Unproven> {
     ))))
 }
 
+pub fn one_line(secret: &str) -> Result<Vec<u8>, String> {
+    if secret.is_empty() {
+        return Err(t("A password can't be empty", &[]));
+    }
+    if secret.contains(['\n', '\0']) {
+        return Err(t("A password can't have a line break in it", &[]));
+    }
+    Ok(secret.as_bytes().to_vec())
+}
+
 impl Command {
     pub fn fed(&self, secrets: &[&str]) -> Result<Vec<u8>, String> {
         let wanted = match self.input {
@@ -233,11 +243,8 @@ impl Command {
             let count = "%s takes %d secrets on its input, not %d";
             return Err(t(count, &[&self.program, &wanted, &secrets.len()]));
         }
-        if secrets.iter().any(|secret| secret.is_empty()) {
-            return Err(t("A password can't be empty", &[]));
-        }
-        if secrets.iter().any(|secret| secret.contains(['\n', '\0'])) {
-            return Err(t("A password can't have a line break in it", &[]));
+        for secret in secrets {
+            one_line(secret)?;
         }
         Ok(match secrets {
             [old, new] if old == new => {
