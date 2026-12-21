@@ -111,8 +111,22 @@ fn inside(home: &Path, path: &Path) -> io::Result<bool> {
     Ok(fs::canonicalize(folder)?.starts_with(fs::canonicalize(home)?))
 }
 
-fn shift(from: &Path, to: &Path) -> Result<(), String> {
+fn linked(home: &Path, path: &str) -> Option<String> {
+    let link = Path::new(path).ancestors().skip(1).find(|folder| {
+        let meta = home.join(folder).symlink_metadata();
+        !folder.as_os_str().is_empty() && meta.is_ok_and(|meta| meta.file_type().is_symlink())
+    })?;
+    Some(t(
+        "%s stays where it is: ~/%s is a link",
+        &[&path, &link.display()],
+    ))
+}
+
+fn shift(from: &Path, to: &Path, path: &str) -> Result<(), String> {
     let home = paths::home();
+    if let Some(why) = linked(&home, path) {
+        return Err(why);
+    }
     let failed = |error: io::Error| {
         t(
             "%s stays where it is: %s",
@@ -170,7 +184,7 @@ impl Kept {
 
     pub fn take(&self) -> Vec<String> {
         let home = paths::home();
-        let each = |path: &String| shift(&home.join(path), &self.place(path)).err();
+        let each = |path: &String| shift(&home.join(path), &self.place(path), path).err();
         self.record.moved.iter().filter_map(each).collect()
     }
 
@@ -181,7 +195,7 @@ impl Kept {
 
     pub fn give(&self) -> Vec<String> {
         let home = paths::home();
-        let each = |path: &String| shift(&self.place(path), &home.join(path)).err();
+        let each = |path: &String| shift(&self.place(path), &home.join(path), path).err();
         self.held().iter().filter_map(each).collect()
     }
 
