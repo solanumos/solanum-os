@@ -19,7 +19,13 @@ fn main() -> ExitCode {
         eprintln!("{}", t("os offers no fix: %s", &[&args.join(" ")]));
         return ExitCode::FAILURE;
     }
-    let found = kernels::read();
+    let found = match kernels::read() {
+        Ok(found) => found,
+        Err(why) => {
+            finding("skip", &why, "");
+            return ExitCode::SUCCESS;
+        }
+    };
     let Some(newest) = found.newest() else {
         return ExitCode::SUCCESS;
     };

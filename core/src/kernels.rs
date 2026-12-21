@@ -99,18 +99,18 @@ fn image(boot: &Path, release: &str) -> PathBuf {
     boot.join(format!("{PREFIX}{release}"))
 }
 
-fn owners(boot: &Path, releases: &[String]) -> HashMap<String, String> {
-    let paths: Vec<PathBuf> = releases.iter().map(|each| image(boot, each)).collect();
+fn owners(boot: &Path, releases: &[String]) -> Result<HashMap<String, String>, String> {
     let mut found = HashMap::new();
-    if paths.is_empty() {
-        return found;
+    if releases.is_empty() {
+        return Ok(found);
     }
-    let mut args = vec![PathBuf::from("-S")];
-    args.extend(paths);
-    let Ok(output) = Limit::secs(30).english().capture("dpkg-query", &args) else {
-        return found;
-    };
-    for line in output.text().lines() {
+    let paths: Vec<String> = releases
+        .iter()
+        .map(|each| image(boot, each).to_string_lossy().into_owned())
+        .collect();
+    let mut args = vec!["-S"];
+    args.extend(paths.iter().map(String::as_str));
+    for line in query(&args)?.lines() {
         let Some((name, path)) = line.split_once(": ") else {
             continue;
         };
@@ -122,13 +122,13 @@ fn owners(boot: &Path, releases: &[String]) -> HashMap<String, String> {
             found.insert(release.to_string(), name.to_string());
         }
     }
-    found
+    Ok(found)
 }
 
-fn versions(packages: &[&String]) -> HashMap<String, String> {
+fn versions(packages: &[&String]) -> Result<HashMap<String, String>, String> {
     let mut found = HashMap::new();
     if packages.is_empty() {
-        return found;
+        return Ok(found);
     }
     let mut args = vec![
         "-W",
@@ -136,10 +136,7 @@ fn versions(packages: &[&String]) -> HashMap<String, String> {
         "${Package}\\t${db:Status-Abbrev}\\t${Version}\\n",
     ];
     args.extend(packages.iter().map(|name| name.as_str()));
-    let Ok(output) = Limit::secs(30).english().capture("dpkg-query", &args) else {
-        return found;
-    };
-    for line in output.text().lines() {
+    for line in query(&args)?.lines() {
         let mut fields = line.split('\t');
         let (Some(name), Some(status), Some(version)) =
             (fields.next(), fields.next(), fields.next())
@@ -150,11 +147,11 @@ fn versions(packages: &[&String]) -> HashMap<String, String> {
             found.insert(name.to_string(), version.to_string());
         }
     }
-    found
+    Ok(found)
 }
 
-pub fn package(release: &str) -> Option<String> {
-    owners(Path::new(BOOT), &[release.to_string()]).remove(release)
+pub fn package(release: &str) -> Result<Option<String>, String> {
+    Ok(owners(Path::new(BOOT), &[release.to_string()])?.remove(release))
 }
 
 fn query(args: &[&str]) -> Result<String, String> {
@@ -206,17 +203,17 @@ pub fn startable(release: &str, package: Option<&str>) -> Result<(), String> {
     }
 }
 
-pub fn installed_package(name: &str) -> bool {
+pub fn installed_package(name: &str) -> Result<bool, String> {
     let name = name.to_string();
-    versions(&[&name]).contains_key(&name)
+    Ok(versions(&[&name])?.contains_key(&name))
 }
 
-pub fn installed(boot: &Path) -> Vec<Kernel> {
+pub fn installed(boot: &Path) -> Result<Vec<Kernel>, String> {
     let releases = releases(boot);
-    let owners = owners(boot, &releases);
+    let owners = owners(boot, &releases)?;
     let packages: Vec<&String> = owners.values().collect();
-    let versions = versions(&packages);
-    releases
+    let versions = versions(&packages)?;
+    Ok(releases
         .into_iter()
         .map(|release| {
             let package = owners.get(&release).cloned();
@@ -229,7 +226,7 @@ pub fn installed(boot: &Path) -> Vec<Kernel> {
                 version,
             }
         })
-        .collect()
+        .collect())
 }
 
 pub fn running() -> Option<String> {
@@ -341,8 +338,8 @@ pub fn start(entry: &str) -> Start {
     }
 }
 
-pub fn read() -> Kernels {
-    let kernels = installed(Path::new(BOOT));
+pub fn read() -> Result<Kernels, String> {
+    let kernels = installed(Path::new(BOOT))?;
     let environment = environment();
     let saved = |key: &str| environment.get(key).cloned().unwrap_or_default();
     let mut chosen = setting();
@@ -350,12 +347,12 @@ pub fn read() -> Kernels {
         chosen = saved("saved_entry");
     }
     let once = Some(saved("next_entry")).filter(|entry| !entry.is_empty());
-    Kernels {
+    Ok(Kernels {
         kernels,
         running: running(),
         starts: start(&chosen),
         once: once.as_deref().map(start),
-    }
+    })
 }
 
 impl Kernels {

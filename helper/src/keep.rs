@@ -150,7 +150,7 @@ fn mark_manual(package: Option<String>) -> Result<Option<String>, Box<dyn Error>
 
 pub fn unmark(packages: &[String]) -> Done {
     for package in packages {
-        if kernels::installed_package(package) {
+        if kernels::installed_package(package)? {
             ran("apt-mark", &["auto", package], 120)?;
         }
     }
@@ -170,7 +170,7 @@ pub fn run(call: &Call) -> Done {
     {
         return Err(t("There's no kernel %s in /boot", &[&release]).into());
     }
-    let package = kernels::package(release);
+    let package = kernels::package(release)?;
     kernels::startable(release, package.as_deref())?;
     let id = entry(release)?;
     let before = kept_now()?;

@@ -66,7 +66,13 @@ fn json(kernels: &Kernels) -> String {
 }
 
 pub fn list(json_wanted: bool) -> ExitCode {
-    let kernels = kernels::read();
+    let kernels = match kernels::read() {
+        Ok(found) => found,
+        Err(why) => {
+            eprintln!("{why}");
+            return ExitCode::FAILURE;
+        }
+    };
     if json_wanted {
         println!("{}", json(&kernels));
         return ExitCode::SUCCESS;
