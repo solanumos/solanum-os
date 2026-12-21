@@ -22,6 +22,10 @@ const KEY: &str = "/usr/share/keyrings/solanum.asc";
 const GRUB_NAME: &str = "GRUB_DISTRIBUTOR=Debian";
 const GRUB_ANSWERS: &str = "/run/solanum-grub.answers";
 const GRUB_FALLBACK: &str = "grub-efi-amd64 grub2/force_efi_extra_removable boolean true\n";
+const NO_DRIVER: &str = "NVIDIA's driver didn't install, so the computer uses nouveau, the free driver. The install's log says why";
+const NO_POINT: &str = "The first restore point wasn't taken. After the restart, solanum-restore setup takes it, or says why it can't";
+const NO_LOG: &str =
+    "The install's log couldn't go into the new system, so it's gone after the restart";
 const POWER: &str = "options nvidia NVreg_DynamicPowerManagement=0x02\n";
 const GROUPS: [&str; 9] = [
     "adm",
@@ -104,7 +108,7 @@ pub enum Work {
 pub struct Step {
     pub number: usize,
     pub title: String,
-    pub crucial: bool,
+    pub without: Option<String>,
     pub work: Vec<Work>,
     pub instead: Vec<Work>,
     pub undo: Vec<Work>,
@@ -154,7 +158,7 @@ fn step(title: &str, work: Vec<Work>) -> Step {
     Step {
         number: 0,
         title: t(title, &[]),
-        crucial: true,
+        without: None,
         work,
         instead: Vec::new(),
         undo: Vec::new(),
@@ -211,7 +215,7 @@ impl Machine {
 
 impl Plan {
     pub fn programs(&self) -> BTreeSet<String> {
-        let crucial = self.steps.iter().filter(|step| step.crucial);
+        let crucial = self.steps.iter().filter(|step| step.without.is_none());
         let work = crucial.flat_map(|step| step.work.iter().chain(&step.undo));
         work.filter_map(Work::program).map(str::to_string).collect()
     }
@@ -313,7 +317,7 @@ fn words(wishes: &Wishes, machine: &Machine) -> Step {
 fn graphics(wishes: &Wishes, machine: &Machine) -> Step {
     let driver = machine.driver(wishes);
     let mut graphics = step("Install the graphics driver", Vec::new());
-    graphics.crucial = false;
+    graphics.without = Some(t(NO_DRIVER, &[]));
     if driver.packages().is_empty() {
         return graphics;
     }
@@ -367,13 +371,15 @@ fn boot_loader() -> Step {
 fn restore_point() -> Step {
     let take = commands::take_restore_point(&t("Fresh install", &[]));
     let mut point = step("Take the first restore point", run(vec![take]));
-    point.crucial = false;
+    point.without = Some(t(NO_POINT, &[]));
     point
 }
 
 fn log() -> Step {
     let folder = LOG.to_string();
-    step("Keep the log", vec![Work::KeepLog { folder }])
+    let mut log = step("Keep the log", vec![Work::KeepLog { folder }]);
+    log.without = Some(t(NO_LOG, &[]));
+    log
 }
 
 fn closing(disk: &Device, ids: &Ids) -> Step {

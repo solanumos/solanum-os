@@ -2,6 +2,7 @@ use std::collections::HashSet;
 use std::path::Path;
 
 use serde::Serialize;
+use solanum_common::words::t;
 
 use crate::answers::Answers;
 use crate::bootimage::Rebuild;
@@ -25,6 +26,16 @@ const SLEEP: [&str; 3] = [
     "nvidia-resume.service",
     "nvidia-hibernate.service",
 ];
+const NO_VARIABLES: &str = "The new system can't reach the firmware's boot menu, so the computer starts from the disk's fallback path";
+const NO_ENTRY: &str = "The firmware's boot menu didn't take a new entry, so the computer starts from the disk's fallback path";
+const FALLBACK_STAYS: &str =
+    "Updates of GRUB won't reach the disk's fallback path, which some computers start from";
+const ORDER_STAYS: &str =
+    "The firmware's boot order couldn't go back to %s, so the next start may stop at GRUB";
+const DRIVER_STAYS: &str = "Parts of NVIDIA's driver couldn't be taken out again, so the screen may start in a simple mode";
+const STILL_USED: &str = "Something still uses the new system, so it closes once that ends";
+const STAYS_OPEN: &str = "The encrypted disk stays open until the restart";
+pub const NAME_STAYS: &str = "The new partition keeps the name solanum-unfinished, so the installer would take this for an install that stopped partway";
 const LEFT_OUT: &str = "?and(?installed,?name(nvidia),?not(?name(^firmware-nvidia-graphics$)))";
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
@@ -48,9 +59,15 @@ pub struct Command {
     pub args: Vec<String>,
     pub input: Option<Secret>,
     pub shows_key: bool,
-    pub may_fail: bool,
+    pub may_fail: Option<String>,
     pub fine_once_gone: Option<Gone>,
-    pub otherwise: Option<Box<Command>>,
+    pub otherwise: Option<Box<Fallback>>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+pub struct Fallback {
+    pub words: String,
+    pub run: Command,
 }
 
 fn command(program: &str, args: &[&str]) -> Command {
@@ -113,8 +130,8 @@ impl Command {
         }
     }
 
-    fn may_fail(mut self) -> Command {
-        self.may_fail = true;
+    fn may_fail(mut self, words: &str) -> Command {
+        self.may_fail = Some(t(words, &[]));
         self
     }
 
@@ -123,8 +140,9 @@ impl Command {
         self
     }
 
-    fn or(mut self, other: Command) -> Command {
-        self.otherwise = Some(Box::new(other));
+    fn or(mut self, words: &str, run: Command) -> Command {
+        let words = t(words, &[]);
+        self.otherwise = Some(Box::new(Fallback { words, run }));
         self
     }
 }
@@ -318,7 +336,7 @@ pub fn enter() -> Vec<Command> {
     ];
     let mut all = vec![make_folders(&["/dev", "/proc", "/sys", RUN, POOL_PLACE])];
     all.extend(BOUND.iter().map(|place| bind(place, place)));
-    all.push(bind(EFIVARS, EFIVARS).may_fail());
+    all.push(bind(EFIVARS, EFIVARS).may_fail(NO_VARIABLES));
     all.push(command("mount", &own));
     all.push(make_folders(&[DEVICES, LOCKS]));
     all.push(bind(DEVICES, DEVICES));
@@ -393,7 +411,7 @@ pub fn install_driver(driver: Driver, release: &str) -> Vec<Command> {
 pub fn take_driver_out() -> Vec<Command> {
     vec![
         unmount(&at(POOL_PLACE)),
-        apt(&["--yes", "--fix-broken", "purge", LEFT_OUT]).may_fail(),
+        apt(&["--yes", "--fix-broken", "purge", LEFT_OUT]).may_fail(DRIVER_STAYS),
     ]
 }
 
@@ -411,7 +429,7 @@ pub fn put_boot_image(rebuild: &Rebuild) -> Command {
 }
 
 pub fn keep_fallback(answers: &str) -> Command {
-    inside("debconf-set-selections", &[answers])
+    inside("debconf-set-selections", &[answers]).may_fail(FALLBACK_STAYS)
 }
 
 pub fn install_boot_loader() -> Vec<Command> {
@@ -426,7 +444,7 @@ pub fn install_boot_loader() -> Vec<Command> {
     let mut quiet = args.to_vec();
     quiet.push("--no-nvram");
     vec![
-        inside("grub-install", &args).or(inside("grub-install", &quiet)),
+        inside("grub-install", &args).or(NO_ENTRY, inside("grub-install", &quiet)),
         inside("update-grub", &[]),
     ]
 }
@@ -445,7 +463,11 @@ pub fn put_boot_order_back(order: &str) -> Option<Command> {
     let entry =
         |entry: &str| entry.len() == 4 && entry.chars().all(|digit| digit.is_ascii_hexdigit());
     let whole = order.split(',').all(entry);
-    whole.then(|| command("efibootmgr", &["--bootorder", order]).may_fail())
+    whole.then(|| {
+        let mut back = command("efibootmgr", &["--bootorder", order]);
+        back.may_fail = Some(t(ORDER_STAYS, &[&order]));
+        back
+    })
 }
 
 pub fn take_restore_point(words: &str) -> Command {
@@ -454,14 +476,14 @@ pub fn take_restore_point(words: &str) -> Command {
 
 pub fn unmount_system() -> Command {
     let lazy = command("umount", &["--recursive", "--lazy", TARGET]);
-    unmount(TARGET).or(lazy)
+    unmount(TARGET).or(STILL_USED, lazy)
 }
 
 pub fn close_disk() -> Command {
-    close(MAPPER).may_fail()
+    close(MAPPER).may_fail(STAYS_OPEN)
 }
 
 pub fn finish(disk: &Device) -> Command {
     let name = format!("--change-name=3:{ROOT_NAME}");
-    command("sgdisk", &[&name, &disk.path]).may_fail()
+    command("sgdisk", &[&name, &disk.path]).may_fail(NAME_STAYS)
 }
