@@ -40,6 +40,102 @@ events = true
 needs = ["/etc/default/grub.d/solanum-kernel.cfg"]
 
 [[row]]
+name = "startup.splash"
+page = "startup"
+section = "Splash"
+label = "Splash"
+help = "A picture in place of the messages while the computer starts, with the disk password's question on it"
+keywords = ["boot", "logo", "plymouth", "start", "messages"]
+kind = "toggle"
+whose = "computer"
+get = ["solanum-boot", "status", "--json"]
+field = "splash.on"
+why = "splash.why"
+events = true
+needs = ["/boot/grub/grub.cfg"]
+
+[[row.choice]]
+value = "yes"
+run = ["solanum-boot", "splash", "on", "--events"]
+
+[[row.choice]]
+value = "no"
+run = ["solanum-boot", "splash", "off", "--events"]
+
+[[row]]
+name = "startup.menu"
+page = "startup"
+section = "Boot menu"
+label = "Show the boot menu"
+help = "GRUB's menu at every start, with the older kernels and other systems. Hidden, it comes up when you press Esc right after the computer's logo"
+keywords = ["grub", "boot", "menu", "windows", "dual boot", "older kernel", "restore point"]
+kind = "toggle"
+whose = "computer"
+get = ["solanum-boot", "status", "--json"]
+field = "menu.shown"
+events = true
+needs = ["/boot/grub/grub.cfg"]
+
+[[row.choice]]
+value = "yes"
+run = ["solanum-boot", "menu", "shown", "--events"]
+
+[[row.choice]]
+value = "no"
+run = ["solanum-boot", "menu", "hidden", "--events"]
+
+[[row]]
+name = "startup.menu-seconds"
+page = "startup"
+section = "Boot menu"
+after = "startup.menu"
+label = "How long the boot menu waits"
+help = "The seconds it shows, or listens for Esc, before the computer starts"
+keywords = ["grub", "boot", "menu", "timeout", "wait", "seconds"]
+kind = "slider"
+min = 1
+max = 30
+step = 1
+unit = "s"
+whose = "computer"
+get = ["solanum-boot", "status", "--json"]
+field = "menu.seconds"
+set = ["solanum-boot", "menu", "--seconds", "{value}", "--events"]
+events = true
+needs = ["/boot/grub/grub.cfg"]
+
+[[list]]
+name = "startup.options"
+page = "startup"
+section = "Kernel options"
+label = "Kernel options"
+help = "Words the kernel starts with, for hardware that needs them. If the computer doesn't start with one, press Esc right after its logo, press e, take it off the line that begins with linux, and press Ctrl+X"
+keywords = ["kernel", "boot", "options", "parameters", "command line", "nomodeset", "grub"]
+get = ["solanum-boot", "options", "list", "--json"]
+at = "options"
+empty = "You added none"
+needs = ["/boot/grub/grub.cfg"]
+
+[list.item]
+id = "word"
+label = "word"
+
+[[list.action]]
+name = "remove"
+label = "Remove"
+run = ["solanum-boot", "options", "remove", "{id}", "--events"]
+events = true
+
+[[list.action]]
+name = "add"
+label = "Add"
+whole = true
+asks = "text"
+question = "The option, such as nomodeset, or more than one with spaces between"
+run = ["solanum-boot", "options", "add", "{text}", "--events"]
+events = true
+
+[[row]]
 name = "privacy.disk-password"
 page = "privacy"
 section = "Disk encryption"
