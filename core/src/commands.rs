@@ -20,6 +20,11 @@ const ROOT_NAME: &str = "solanum";
 const POOL_PLACE: &str = "/mnt";
 const BOUND: [&str; 4] = ["/dev", "/dev/pts", "/proc", "/sys"];
 const EFIVARS: &str = "/sys/firmware/efi/efivars";
+const SLEEP: [&str; 3] = [
+    "nvidia-suspend.service",
+    "nvidia-resume.service",
+    "nvidia-hibernate.service",
+];
 const LEFT_OUT: &str = "?and(?installed,?name(nvidia),?not(?name(^firmware-nvidia-graphics$)))";
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
@@ -377,6 +382,10 @@ pub fn install_driver(driver: Driver, release: &str) -> Vec<Command> {
             .module()
             .map(|name| inside("modinfo", &[&release, name])),
     );
+    all.push(inside(
+        "systemctl",
+        &["enable", SLEEP[0], SLEEP[1], SLEEP[2]],
+    ));
     all.push(unmount(&at(POOL_PLACE)));
     all
 }
