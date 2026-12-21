@@ -132,8 +132,8 @@ fn auto(package: &str) -> Result<bool, Box<dyn Error>> {
     Ok(output.text().lines().any(|line| line.trim() == package))
 }
 
-fn mark_manual(release: &str) -> Result<Option<String>, Box<dyn Error>> {
-    let Some(package) = kernels::package(release) else {
+fn mark_manual(package: Option<String>) -> Result<Option<String>, Box<dyn Error>> {
+    let Some(package) = package else {
         return Ok(None);
     };
     if !auto(&package)? {
@@ -170,9 +170,11 @@ pub fn run(call: &Call) -> Done {
     {
         return Err(t("There's no kernel %s in /boot", &[&release]).into());
     }
+    let package = kernels::package(release);
+    kernels::startable(release, package.as_deref())?;
     let id = entry(release)?;
     let before = kept_now()?;
-    let switched = mark_manual(release)?;
+    let switched = mark_manual(package)?;
     if let Some(folder) = Path::new(KEPT).parent() {
         fs::create_dir_all(folder)?;
     }

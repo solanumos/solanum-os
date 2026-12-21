@@ -6,6 +6,7 @@ use std::sync::OnceLock;
 
 use regex::Regex;
 use solanum_common::run::Limit;
+use solanum_common::words::t;
 
 pub const BOOT: &str = "/boot";
 pub const RELEASE: &str = "[0-9][0-9A-Za-z.+_-]{0,63}";
@@ -15,6 +16,7 @@ const SETTINGS: &str = "/etc/default/grub";
 const MORE_SETTINGS: &str = "/etc/default/grub.d";
 const ENVIRONMENT: &str = "/boot/grub/grubenv";
 const RUNNING: &str = "/proc/sys/kernel/osrelease";
+const MODULES: &str = "/lib/modules";
 const PREFIX: &str = "vmlinuz-";
 const SETTING: &str = "GRUB_DEFAULT=";
 const GARBAGE: [&str; 3] = [".rpmsave", ".rpmnew", ".sig"];
@@ -153,6 +155,55 @@ fn versions(packages: &[&String]) -> HashMap<String, String> {
 
 pub fn package(release: &str) -> Option<String> {
     owners(Path::new(BOOT), &[release.to_string()]).remove(release)
+}
+
+fn query(args: &[&str]) -> Result<String, String> {
+    let output = Limit::secs(30)
+        .english()
+        .capture("dpkg-query", args)
+        .map_err(|error| t("Can't start dpkg-query: %s", &[&error]))?;
+    if output.timed_out || output.cut_short || !matches!(output.code, Some(0 | 1)) {
+        let errors = output.errors();
+        let last = errors.lines().rev().find(|line| !line.trim().is_empty());
+        return Err(t(
+            "dpkg-query failed: %s",
+            &[&last.unwrap_or_default().trim()],
+        ));
+    }
+    Ok(output.text())
+}
+
+pub fn status(package: &str) -> Result<String, String> {
+    let text = query(&["-W", "-f", "${db:Status-Abbrev}", package])?;
+    Ok(text.trim_end().to_string())
+}
+
+pub fn startable(release: &str, package: Option<&str>) -> Result<(), String> {
+    if !Path::new(BOOT)
+        .join(format!("initrd.img-{release}"))
+        .is_file()
+    {
+        return Err(t(
+            "%s has no boot image in /boot, so it can't start",
+            &[&release],
+        ));
+    }
+    if !Path::new(MODULES).join(release).is_dir() {
+        return Err(t(
+            "%s has no modules in /lib/modules, so it can't start",
+            &[&release],
+        ));
+    }
+    let Some(package) = package else {
+        return Ok(());
+    };
+    match status(package)? {
+        found if found.starts_with("ii") => Ok(()),
+        _ => Err(t(
+            "%s isn't fully installed, so it may not start",
+            &[&package],
+        )),
+    }
 }
 
 pub fn installed_package(name: &str) -> bool {
