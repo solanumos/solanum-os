@@ -1,7 +1,7 @@
 use std::sync::mpsc::{self, Sender};
 use std::thread;
 
-use os_core::answers::Wishes;
+use os_core::desk::Look;
 use os_core::disks::Stick;
 use os_core::here::Here;
 use os_core::keymap::{self, Keymap};
@@ -15,7 +15,7 @@ use super::text::console;
 
 #[derive(Clone)]
 pub enum Work {
-    Look(Wishes),
+    Look(Look),
     Keyboard(usize, String),
     Install(String),
     Stop,
@@ -25,7 +25,7 @@ pub enum Work {
 }
 
 pub enum Told {
-    Looked(Box<(Wishes, Result<Report, String>)>),
+    Looked(Box<(Look, Result<Report, String>)>),
     Mapped(usize, Result<Keymap, String>, Option<String>),
     Heard(Heard),
     Sticks(&'static str, Result<Vec<Stick>, String>),
@@ -101,9 +101,9 @@ impl Worker {
 impl Outside for Worker {
     fn does(&mut self, work: Work) {
         match work {
-            Work::Look(wishes) => self.aside(move || {
-                let found = talk::look(&wishes);
-                Told::Looked(Box::new((wishes, found)))
+            Work::Look(look) => self.aside(move || {
+                let found = talk::look(&look.wishes);
+                Told::Looked(Box::new((look, found)))
             }),
             Work::Keyboard(load, id) => {
                 if let Err(lost) = self.layouts.send((load, id)) {

@@ -78,6 +78,12 @@ pub struct Lists {
     pub zones: Vec<Choice>,
 }
 
+#[derive(Clone, Debug)]
+pub struct Look {
+    pub number: usize,
+    pub wishes: Wishes,
+}
+
 #[derive(Clone)]
 pub struct Desk {
     pub page: Page,
@@ -253,27 +259,30 @@ impl Desk {
         self.picked().map_or("", |disk| disk.name.as_str())
     }
 
-    pub fn looks(&mut self) -> Wishes {
+    pub fn looks(&mut self) -> Look {
         self.looks += 1;
         self.looking = true;
         let wishes = self.wishes();
         self.asked = (wishes.disk.clone(), wishes.disk_id.clone());
-        self.wishes().clone()
+        Look {
+            number: self.looks,
+            wishes: self.wishes().clone(),
+        }
     }
 
-    pub fn looked(&mut self, asked: &Wishes, found: Result<Report, String>) -> Then {
-        self.looks = self.looks.saturating_sub(1);
+    pub fn looked(&mut self, look: &Look, found: Result<Report, String>) -> Then {
+        if look.number != self.looks {
+            return Then::Stay;
+        }
+        let asked = &look.wishes;
         let same = |wishes: &Wishes| {
             (&wishes.disk, &wishes.disk_id, wishes.free_driver)
                 == (&asked.disk, &asked.disk_id, asked.free_driver)
         };
         if !same(self.wishes()) {
-            return match self.looks {
-                0 => Then::Look,
-                _ => Then::Stay,
-            };
+            return Then::Look;
         }
-        self.looking = self.looks > 0;
+        self.looking = false;
         match found {
             Ok(report) => {
                 self.unread.clear();

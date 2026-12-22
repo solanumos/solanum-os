@@ -88,8 +88,8 @@ impl Face {
         match then {
             Then::Stay => {}
             Then::Look => {
-                let wishes = self.desk.looks();
-                self.outside.does(Work::Look(wishes));
+                let look = self.desk.looks();
+                self.outside.does(Work::Look(look));
             }
             Then::Keyboard(id) => {
                 let load = self.desk.loads();
@@ -171,8 +171,8 @@ impl Face {
     pub fn told(&mut self, told: Told) {
         match told {
             Told::Looked(looked) => {
-                let (asked, found) = *looked;
-                let then = self.desk.looked(&asked, found);
+                let (look, found) = *looked;
+                let then = self.desk.looked(&look, found);
                 self.go(then);
             }
             Told::Mapped(load, keymap, loaded) => {
