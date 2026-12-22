@@ -4,7 +4,6 @@ use std::sync::OnceLock;
 use ratatui::style::{Modifier, Style};
 use ratatui::text::{Line, Span};
 use solanum_common::status::Status;
-use solanum_common::words::t;
 
 const BAR: u64 = 24;
 const TAG: usize = 6;
@@ -91,28 +90,8 @@ pub fn flip(text: impl Into<String>) -> Span<'static> {
     Span::styled(text.into(), Style::new().add_modifier(Modifier::REVERSED))
 }
 
-fn square(status: Status) -> &'static str {
-    match (status, console()) {
-        (Status::Pass, _) => "■",
-        (Status::Fail, false) => "▨",
-        (Status::Warn, false) => "▧",
-        (Status::Running, false) => "▩",
-        (Status::NotRun, false) => "□",
-        (Status::Fail | Status::Warn, true) => "▒",
-        (Status::Running | Status::NotRun, true) => "░",
-    }
-}
-
-fn word(status: Status) -> String {
-    match status {
-        Status::Running => t("RUNS", &[]),
-        Status::NotRun => t("--", &[]),
-        status => status.caps(),
-    }
-}
-
 pub fn tag(status: Status) -> String {
-    pad(&format!("{} {}", square(status), word(status)), TAG)
+    pad(&format!("{} {}", status.square(), status.caps()), TAG)
 }
 
 pub fn marked(status: Status, text: &str, width: usize) -> Vec<Line<'static>> {
@@ -139,5 +118,5 @@ pub fn bar(percent: u64) -> Line<'static> {
     let filled = percent.min(100) * BAR / 100;
     let start = " ".repeat(TAG + 2);
     let bar = full.repeat(filled as usize) + &empty.repeat((BAR - filled) as usize);
-    Line::from(format!("{start}{bar} {percent} %"))
+    Line::from(format!("{start}{bar} {percent:>3}%"))
 }
