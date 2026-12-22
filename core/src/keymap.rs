@@ -38,7 +38,9 @@ done >/dev/null
 [ -f "$KMAP" ] || KMAP=
 printf '%s="%s"\n' XKBMODEL "$XKBMODEL" XKBLAYOUT "$XKBLAYOUT" XKBVARIANT "$XKBVARIANT" \
   XKBOPTIONS "$XKBOPTIONS" XKBRULES "$XKBRULES" BACKSPACE "$BACKSPACE" KMAP "$KMAP" CHARMAP "$CHARMAP"
+echo read through
 "#;
+const LAST: &str = "read through\n";
 const WITHOUT_ALTGR: usize = 2;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -175,10 +177,13 @@ fn sourced(places: &Places) -> Result<String, String> {
         .english()
         .capture("sh", &["-c", READS, "sh", &console, &keyboard])
         .map_err(|error| failed(&error.to_string()))?;
-    match output.ok() {
-        true => Ok(output.text()),
-        false => Err(failed(&said(&output))),
+    if !output.ok() {
+        return Err(failed(&said(&output)));
     }
+    let early = "a line of %s or %s ends them early, such as exit";
+    let text = output.text();
+    let settings = text.strip_suffix(LAST).map(str::to_string);
+    settings.ok_or_else(|| failed(&t(early, &[&keyboard, &console])))
 }
 
 pub fn settings(places: &Places) -> Result<String, String> {
