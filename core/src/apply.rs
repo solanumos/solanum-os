@@ -551,6 +551,8 @@ impl Install<'_> {
     fn keep_order(&mut self) -> Result<(), String> {
         let output = self.ran(&commands::read_boot_order(), true)?;
         self.order = commands::boot_order(&output.text());
+        let back = self.order.as_deref().map(commands::put_boot_order_back);
+        self.opens(back.flatten().into_iter().collect());
         Ok(())
     }
 
