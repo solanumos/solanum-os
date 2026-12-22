@@ -3,9 +3,10 @@ use std::fs::File;
 use std::io;
 use std::mem::ManuallyDrop;
 use std::os::fd::FromRawFd;
+use std::os::unix::process::CommandExt;
 use std::panic;
 use std::path::Path;
-use std::process::ExitCode;
+use std::process::{self, Command, ExitCode};
 use std::sync::atomic::{AtomicBool, Ordering};
 
 use os_core::apply::{self, FAILED, Places, REFUSED};
@@ -17,6 +18,7 @@ use os_core::log::PACKED;
 use os_core::report;
 use os_core::request::{self, Request};
 use os_core::sticks::{self, FOLDER, Moment, Paper, Save};
+use os_core::talk::PROGRAM;
 use os_core::turn;
 use serde::de::DeserializeOwned;
 use solanum_common::events::{self, Event, Kind};
@@ -25,7 +27,22 @@ use solanum_common::words::{self, t};
 
 const USAGE: &str = "usage: os-install plan|apply|save-key|save-log <REQUEST";
 const VERBS: [&str; 4] = ["plan", "apply", "save-key", "save-log"];
-const ENDS: [libc::c_int; 4] = [libc::SIGINT, libc::SIGTERM, libc::SIGHUP, libc::SIGQUIT];
+const ENDS: [libc::c_int; 5] = [
+    libc::SIGINT,
+    libc::SIGTERM,
+    libc::SIGHUP,
+    libc::SIGQUIT,
+    libc::SIGURG,
+];
+const APART: &str = "OS_INSTALL_APART";
+const SYSTEMD: &str = "/run/systemd/system";
+const SCOPE: [&str; 5] = [
+    "--scope",
+    "--quiet",
+    "--collect",
+    "--property=KillSignal=SIGURG",
+    "--property=TimeoutStopSec=10min",
+];
 
 #[global_allocator]
 static MEMORY: Wiping = Wiping;
@@ -74,6 +91,21 @@ fn mend() {
             broken();
         }
     }));
+}
+
+fn apart() {
+    if env::var_os(APART).is_some() || !Path::new(SYSTEMD).is_dir() {
+        return;
+    }
+    let error = Command::new("systemd-run")
+        .args(SCOPE)
+        .arg(format!("--unit=solanum-install-{}", process::id()))
+        .args(["--", PROGRAM, "apply"])
+        .env(APART, "1")
+        .exec();
+    log::warn(format_args!(
+        "the install stays in its caller's scope: {error}"
+    ));
 }
 
 fn plan() -> Result<(), String> {
@@ -163,6 +195,7 @@ fn main() -> ExitCode {
     }
     log::start("os-install");
     if verb == "apply" {
+        apart();
         return ExitCode::from(apply().unwrap_or_else(|why| {
             log::warn(&why);
             events::send(&Event::new(Kind::Fail, &why));

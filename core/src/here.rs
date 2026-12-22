@@ -3,7 +3,6 @@ use std::fs::{self, DirBuilder, File};
 use std::io::{self, ErrorKind};
 use std::os::unix::fs::{DirBuilderExt, PermissionsExt, chown};
 use std::path::Path;
-use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
@@ -16,7 +15,7 @@ use crate::answers::Wishes;
 use crate::bootimage;
 use crate::commands::{Command, Gone, TARGET};
 use crate::disks;
-use crate::hands::Hands;
+use crate::hands::{Erase, Hands};
 use crate::holds::{Holds, mount_points};
 use crate::layout::{Ids, partition};
 use crate::log;
@@ -33,8 +32,15 @@ const USUAL: Duration = Duration::from_secs(30 * 60);
 const LONG: Duration = Duration::from_secs(2 * 60 * 60);
 const SLOW: [&str; 3] = ["unsquashfs", "apt-get", "dracut"];
 
-static UNDO: Mutex<Vec<Command>> = Mutex::new(Vec::new());
-static ERASED: AtomicBool = AtomicBool::new(false);
+static BREAKS: Mutex<Breaks> = Mutex::new(Breaks {
+    undo: Vec::new(),
+    erase: Erase::No,
+});
+
+struct Breaks {
+    undo: Vec<Command>,
+    erase: Erase,
+}
 
 #[derive(Default)]
 pub struct Here {
@@ -84,8 +90,8 @@ pub fn remove(folder: &Path, start: &str) -> io::Result<()> {
     Ok(())
 }
 
-fn undoing() -> MutexGuard<'static, Vec<Command>> {
-    UNDO.lock().unwrap_or_else(PoisonError::into_inner)
+fn breaks() -> MutexGuard<'static, Breaks> {
+    BREAKS.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
 fn gone(command: &Command) -> bool {
@@ -113,21 +119,26 @@ fn not_undone(command: &Command) -> Option<String> {
 }
 
 pub fn clean_up() -> Vec<String> {
-    let undo = std::mem::take(&mut *undoing());
+    let undo = std::mem::take(&mut breaks().undo);
     stream::end_running();
     undo.iter().rev().filter_map(not_undone).collect()
 }
 
 pub fn broken() -> Vec<Event> {
-    let words = match ERASED.load(Ordering::SeqCst) {
-        true => {
+    let (open, erase) = {
+        let breaks = breaks();
+        (!breaks.undo.is_empty(), breaks.erase)
+    };
+    let words = match erase {
+        Erase::No => "The installer itself broke. Nothing on the disk was erased",
+        Erase::Begun => "The installer itself broke. What was on the disk may be gone",
+        Erase::Done => {
             "The installer itself broke. The disk was erased, and the install on it isn't finished"
         }
-        false => "The installer itself broke. What was on the disk may be gone",
     };
     let mut events = vec![Event::new(Kind::Fail, &t(words, &[]))];
     let left = clean_up();
-    if left.is_empty() {
+    if open && left.is_empty() {
         let closed = "What it had mounted and opened is closed again";
         events.push(Event::new(Kind::Text, &t(closed, &[])));
     }
@@ -217,9 +228,11 @@ impl Hands for Here {
         bootimage::wanted(Path::new(&modules), release, &names, &disk)
     }
 
-    fn if_it_breaks(&mut self, undo: &[Command], erased: bool) {
-        *undoing() = undo.to_vec();
-        ERASED.store(erased, Ordering::SeqCst);
+    fn if_it_breaks(&mut self, undo: &[Command], erase: Erase) {
+        *breaks() = Breaks {
+            undo: undo.to_vec(),
+            erase,
+        };
     }
 
     fn keep(&mut self, from: &Path, folder: &str) -> Result<(), String> {

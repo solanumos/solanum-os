@@ -88,10 +88,13 @@ impl Face {
         match then {
             Then::Stay => {}
             Then::Look => {
-                let wishes = self.desk.looks();
-                self.outside.does(Work::Look(wishes));
+                let look = self.desk.looks();
+                self.outside.does(Work::Look(look));
             }
-            Then::Keyboard(id) => self.outside.does(Work::Keyboard(id)),
+            Then::Keyboard(id) => {
+                let load = self.desk.loads();
+                self.outside.does(Work::Keyboard(load, id));
+            }
             Then::Ask(question) => self.over = Some(Over::Ask(Ask::new(question))),
             Then::Install(request) => self.outside.does(Work::Install(request)),
             Then::Stop => self.outside.does(Work::Stop),
@@ -168,18 +171,12 @@ impl Face {
     pub fn told(&mut self, told: Told) {
         match told {
             Told::Looked(looked) => {
-                let (asked, found) = *looked;
-                let then = self.desk.looked(&asked, found);
+                let (look, found) = *looked;
+                let then = self.desk.looked(&look, found);
                 self.go(then);
             }
-            Told::Mapped(id, keymap, loaded) => {
-                let keymap = loaded.map_or(keymap, Err);
-                if id == self.desk.wishes().keyboard {
-                    if let Err(why) = &keymap {
-                        self.desk.note = Some((Status::Warn, why.clone()));
-                    }
-                    self.desk.mapped(keymap);
-                }
+            Told::Mapped(load, keymap, loaded) => {
+                self.desk.mapped(load, loaded.map_or(keymap, Err));
             }
             Told::Heard(Heard::Said(event)) => self.desk.progress.heard(&event),
             Told::Heard(Heard::Ended(code, errors)) => {

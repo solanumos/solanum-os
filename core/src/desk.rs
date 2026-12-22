@@ -78,6 +78,12 @@ pub struct Lists {
     pub zones: Vec<Choice>,
 }
 
+#[derive(Clone, Debug)]
+pub struct Look {
+    pub number: usize,
+    pub wishes: Wishes,
+}
+
 #[derive(Clone)]
 pub struct Desk {
     pub page: Page,
@@ -88,6 +94,7 @@ pub struct Desk {
     pub back: String,
     pub looking: bool,
     looks: usize,
+    loads: usize,
     pub unread: String,
     pub report: Option<Report>,
     pub note: Option<(Status, String)>,
@@ -210,6 +217,7 @@ impl Desk {
             back: String::new(),
             looking: false,
             looks: 0,
+            loads: 0,
             unread: String::new(),
             report: None,
             note: None,
@@ -251,27 +259,30 @@ impl Desk {
         self.picked().map_or("", |disk| disk.name.as_str())
     }
 
-    pub fn looks(&mut self) -> Wishes {
+    pub fn looks(&mut self) -> Look {
         self.looks += 1;
         self.looking = true;
         let wishes = self.wishes();
         self.asked = (wishes.disk.clone(), wishes.disk_id.clone());
-        self.wishes().clone()
+        Look {
+            number: self.looks,
+            wishes: self.wishes().clone(),
+        }
     }
 
-    pub fn looked(&mut self, asked: &Wishes, found: Result<Report, String>) -> Then {
-        self.looks = self.looks.saturating_sub(1);
+    pub fn looked(&mut self, look: &Look, found: Result<Report, String>) -> Then {
+        if look.number != self.looks {
+            return Then::Stay;
+        }
+        let asked = &look.wishes;
         let same = |wishes: &Wishes| {
             (&wishes.disk, &wishes.disk_id, wishes.free_driver)
                 == (&asked.disk, &asked.disk_id, asked.free_driver)
         };
         if !same(self.wishes()) {
-            return match self.looks {
-                0 => Then::Look,
-                _ => Then::Stay,
-            };
+            return Then::Look;
         }
-        self.looking = self.looks > 0;
+        self.looking = false;
         match found {
             Ok(report) => {
                 self.unread.clear();
@@ -285,11 +296,24 @@ impl Desk {
         Then::Stay
     }
 
-    pub fn mapped(&mut self, found: Result<Keymap, String>) {
+    pub fn loads(&mut self) -> usize {
+        self.loads += 1;
+        self.loads
+    }
+
+    pub fn mapped(&mut self, load: usize, found: Result<Keymap, String>) {
+        if load != self.loads {
+            return;
+        }
         let early = matches!(self.keymap, Layout::Loading) && found.is_ok();
         self.keymap = match found {
             Ok(keymap) => Layout::Ready(keymap),
-            Err(why) => Layout::Failed(why),
+            Err(why) => {
+                let words = "%s. Pick your keyboard on the first page again to load it once more";
+                let why = t(words, &[&why]);
+                self.note = Some((Status::Warn, why.clone()));
+                Layout::Failed(why)
+            }
         };
         let typed = [
             &self.answers.password,
@@ -607,7 +631,8 @@ impl Desk {
     }
 
     fn set_keyboard(&mut self, id: &str) -> Then {
-        if self.wishes().keyboard == id {
+        let failed = matches!(self.keymap, Layout::Failed(_));
+        if self.wishes().keyboard == id && !failed {
             return Then::Stay;
         }
         self.answers.wishes.keyboard = id.to_string();
