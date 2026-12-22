@@ -10,6 +10,7 @@ use solanum_common::words::t;
 
 use crate::bootimage;
 use crate::places::Places;
+use crate::root;
 
 pub const BOOT: &str = "/boot";
 pub const RELEASE: &str = "[0-9][0-9A-Za-z.+_-]{0,63}";
@@ -37,6 +38,7 @@ pub enum Start {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Kernels {
     pub kernels: Vec<Kernel>,
+    pub first: Option<String>,
     pub running: Option<String>,
     pub starts: Start,
     pub once: Option<Start>,
@@ -372,6 +374,24 @@ pub fn start(entry: &str) -> Start {
     }
 }
 
+fn unfinished(release: &str) -> bool {
+    let state = status(&format!("{IMAGE}{release}")).unwrap_or_default();
+    matches!(state.chars().nth(1), Some('U' | 'F' | 'H'))
+}
+
+fn first(places: &Places, kernels: &[Kernel]) -> Option<String> {
+    let image = |release: &str| bootimage::path(&places.boot(), release).metadata();
+    let mut releases = kernels.iter().rev().map(|kernel| &kernel.release);
+    let newest = kernels.last()?.release.clone();
+    let whole = releases.find(|release| image(release).is_ok_and(|info| info.len() > 0));
+    let other = whole.filter(|whole| **whole != newest);
+    let refused = || root::opens_a_disk(places) || unfinished(&newest);
+    Some(match other {
+        Some(other) if refused() => other.clone(),
+        _ => newest,
+    })
+}
+
 pub fn read(places: &Places) -> Result<Kernels, String> {
     let kernels = installed(&places.boot())?;
     let environment = environment(places);
@@ -382,6 +402,7 @@ pub fn read(places: &Places) -> Result<Kernels, String> {
     }
     let once = Some(saved("next_entry")).filter(|entry| !entry.is_empty());
     Ok(Kernels {
+        first: first(places, &kernels),
         kernels,
         running: running(),
         starts: start(&chosen),
@@ -396,14 +417,14 @@ impl Kernels {
 
     pub fn named(&self, start: &Start) -> Option<String> {
         match start {
-            Start::Newest => self.newest().map(str::to_string),
+            Start::Newest => self.first.clone(),
             Start::Kernel(release) | Start::Entry(release) => Some(release.clone()),
         }
     }
 
     pub fn starting(&self) -> Option<String> {
         let chosen = self.named(&self.starts).filter(|release| self.has(release));
-        chosen.or_else(|| self.newest().map(str::to_string))
+        chosen.or_else(|| self.first.clone())
     }
 
     pub fn has(&self, release: &str) -> bool {

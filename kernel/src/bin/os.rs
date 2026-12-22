@@ -50,6 +50,25 @@ fn kept(found: &Kernels) {
     }
 }
 
+fn refused(found: &Kernels) {
+    let (Some(newest), Some(first)) = (found.newest(), found.first.as_deref()) else {
+        return;
+    };
+    if newest != first {
+        let words = "The newest kernel, %s, has no boot image, so the computer starts %s";
+        let packaged = found
+            .kernels
+            .last()
+            .is_some_and(|last| last.package.is_some());
+        let fix = match packaged {
+            true => "sudo dpkg --configure -a builds one, or says why it can't",
+            false => "Install it again, which builds one or says why it can't",
+        };
+        let words = t(words, &[&newest, &first]);
+        finding("newest-kernel", "warn", &words, &t(fix, &[]), "");
+    }
+}
+
 fn image(found: &Kernels) {
     let places = Places::default();
     let state = state::read(&places);
@@ -142,6 +161,7 @@ fn main() -> ExitCode {
             match kernels::read(&Places::default()) {
                 Ok(found) => {
                     kept(&found);
+                    refused(&found);
                     image(&found);
                 }
                 Err(why) => finding("kept-kernel", "skip", &why, "", ""),

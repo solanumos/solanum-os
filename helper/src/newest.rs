@@ -20,9 +20,18 @@ pub fn run(_call: &Call) -> Result<(), Box<dyn Error>> {
     };
     grub.newest()?;
     keep::unmark(&marks)?;
-    let releases = kernels::releases(&places.boot());
-    let newest = releases.last().map(String::as_str).unwrap_or_default();
-    let words = "The computer starts the newest kernel, %s, from the next start";
-    events::send(&Event::new(Kind::Text, &t(words, &[&newest])));
+    let found = kernels::read(&places)?;
+    let newest = found.newest().unwrap_or_default();
+    let words = match found.first.as_deref().filter(|first| *first != newest) {
+        Some(first) => t(
+            "The computer starts %s from the next start, since the newest kernel, %s, has no boot image",
+            &[&first, &newest],
+        ),
+        None => t(
+            "The computer starts the newest kernel, %s, from the next start",
+            &[&newest],
+        ),
+    };
+    events::send(&Event::new(Kind::Text, &words));
     Ok(())
 }

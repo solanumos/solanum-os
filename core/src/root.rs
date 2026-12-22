@@ -179,7 +179,7 @@ pub fn find(places: &Places) -> Result<Root, Absent> {
     })
 }
 
-fn opens_a_disk(places: &Places) -> bool {
+pub fn opens_a_disk(places: &Places) -> bool {
     let crypttab = kernels::text(&places.crypttab()).unwrap_or_default();
     let mut lines = crypttab.lines().map(str::trim);
     lines.any(|line| !line.is_empty() && !line.starts_with('#'))

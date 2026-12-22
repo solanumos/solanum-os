@@ -21,8 +21,12 @@ fn marks(kernels: &Kernels, release: &str) -> String {
 }
 
 fn starts(kernels: &Kernels) -> Option<String> {
-    let newest = kernels.newest()?;
+    let (newest, first) = (kernels.newest()?, kernels.first.as_deref()?);
     Some(match &kernels.starts {
+        Start::Newest if first != newest => t(
+            "The computer starts %s, since the newest kernel, %s, has no boot image.",
+            &[&first, &newest],
+        ),
         Start::Newest => t("The computer starts the newest kernel, %s.", &[&newest]),
         Start::Kernel(release) if kernels.has(release) => t(
             "The computer starts %s every time, as GRUB's settings say.",
