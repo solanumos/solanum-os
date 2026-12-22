@@ -1,0 +1,36 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+cat /locks/open.lock /locks/closed.lock | LC_ALL=C sort -u >/tmp/both
+LC_ALL=C sort /locks/image.lock >/tmp/image
+for lock in open closed; do
+  moved="$(LC_ALL=C sort "/locks/$lock.lock" | LC_ALL=C comm -23 /tmp/image -)"
+  [[ -z $moved ]] || {
+    printf 'With the %s driver these packages of the image would be others, so the pool would not fit it:\n%s\n' "$lock" "$moved" >&2
+    exit 1
+  }
+done
+LC_ALL=C comm -13 /tmp/image /tmp/both >/tmp/pool.lock
+twice="$(cut -d ' ' -f 1 /tmp/pool.lock | sort | uniq -d | tr '\n' ' ')"
+[[ -z $twice ]] || {
+  echo "the open and the closed driver ask for other versions of $twice, and one pool can't hold both" >&2
+  exit 1
+}
+new="$(mktemp -d /out/.pool.XXXXXX)"
+chmod 755 "$new"
+/src/image/archive pool "$new" /tmp/pool.lock
+cp /tmp/pool.lock /locks/pool.lock
+for lock in open closed; do
+  while read -r name; do
+    grep -q "^$name " /tmp/pool.lock || {
+      echo "the installer asks the pool for $name with the $lock driver, and it isn't there. core/src/drivers.rs and pool/ have to name the same packages" >&2
+      exit 1
+    }
+  done < <(awk -v list="const ${lock^^}:" 'index($0, list) { on = 1; next } on && /\];/ { exit } on { gsub(/[ ",]/, ""); print }' /src/core/src/drivers.rs)
+done
+if [[ -d /out/pool ]] && cmp -s "$new/dists/pool/Release" /out/pool/dists/pool/Release && [[ -f /out/pool/dists/pool/InRelease ]]; then
+  cp /out/pool/dists/pool/InRelease "$new/dists/pool/InRelease"
+fi
+find /out/pool -delete 2>/dev/null || true
+mv "$new" /out/pool
+du -sm /out/pool | awk '{ print "NVIDIA'\''s pool: " $1 " MB" }'
