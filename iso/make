@@ -61,6 +61,7 @@ date="$(cat "$here/image/date")"
 [[ $date =~ ^20[0-9]{6}T[0-9]{6}Z$ ]] || stop "image/date isn't a date like 20261222T000000Z"
 name="solanumos-${release:-test-$(git -C "$here" rev-parse --short HEAD)}"
 suite=chert
+pins=package/solanum-system/files/etc/apt/preferences.d
 source="$(awk '$1 == "from" { print $2 }' "$here/pool/driver")"
 branch="$(awk '$1 == "branch" { print $2 }' "$here/pool/driver")"
 [[ $source =~ ^[a-z]+$ && -f $here/pool/$source/open ]] || stop "pool/driver takes NVIDIA's packages from ${source:-nowhere}, and there's no pool/$source/open"
@@ -122,6 +123,7 @@ build_ours() {
     cp "$debs"/*.deb "$work/ours/"
     return
   fi
+  [[ -z $download ]] || "$tools/get"
   IFS=, read -r -a wanted <<<"$branches"
   for clone in "$repos"/solanum-*/; do
     repo="$(basename "$clone")"
@@ -182,6 +184,8 @@ fetch_all() {
   fi
   [[ ! -f $here/pool/$source/sources ]] || extra=yes
   [[ -f $closed ]] || closed="$here/pool/debian/closed"
+  mkdir -p "$work/recipes/repos/solanum-os/$pins"
+  cp "$here/$pins/solanum-backports" "$work/recipes/repos/solanum-os/$pins/"
   echo cage- >"$work/recipes/face"
   [[ -z $window ]] || echo cage >"$work/recipes/face"
   recipe image "" "$here/image/packages"
@@ -190,7 +194,7 @@ fetch_all() {
   recipe closed "" "$here/image/packages" "$closed"
   for lock in image iso open closed; do
     say "Fetching: $lock"
-    "$tools/fetch" "$work/recipes/$lock" "$work/mirror" "${SOLANUM_LIMIT:-3000}"
+    SOLANUM_REPOS="$work/recipes/repos" "$tools/fetch" "$work/recipes/$lock" "$work/mirror" "${SOLANUM_LIMIT:-3000}"
   done
   for lock in image iso open closed; do
     cp "$work/recipes/$lock/image.lock" "$work/locks/$lock.lock"
