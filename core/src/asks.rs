@@ -6,7 +6,7 @@ use crate::choices::label;
 use crate::desk::{Desk, Page};
 use crate::disks::{SMALLEST, size};
 use crate::report::{Report, Shown};
-use crate::rows::{Act, Button, Entry, Kind, Row, heading, words};
+use crate::rows::{Act, Button, Entry, Kind, Row, fact, heading, words};
 
 const FIRMWARE: &str = "secure-boot";
 const LEGACY: &str = "legacy";
@@ -283,13 +283,10 @@ impl Desk {
     fn graphics(&self, report: &Report) -> Vec<Row> {
         let graphics = &report.graphics;
         let cards = match graphics.cards.is_empty() {
-            true => t("none found", &[]),
+            true => t("None found", &[]),
             false => graphics.cards.join(", "),
         };
-        let mut rows = vec![Row::Words(t(
-            "Graphics: %s. Driver: %s",
-            &[&cards, &graphics.words],
-        ))];
+        let mut rows = vec![fact("Graphics", &cards), fact("Driver", &graphics.words)];
         if graphics.free_offered {
             rows.push(Entry::switch(
                 Field::Free,

@@ -256,13 +256,6 @@ fn erased(disk: &Device) -> Erased {
     }
 }
 
-fn card(card: &Card) -> String {
-    match card.name.as_str() {
-        "" => format!("{:04x}:{:04x}", card.vendor, card.device),
-        name => name.to_string(),
-    }
-}
-
 fn graphics(wishes: &Wishes, machine: &Machine) -> Graphics {
     let (fit, driver) = (drivers::driver(&machine.cards), machine.driver(wishes));
     let offered = matches!(fit, Driver::Open | Driver::Closed);
@@ -276,7 +269,7 @@ fn graphics(wishes: &Wishes, machine: &Machine) -> Graphics {
         Driver::InImage => "The one in the system already",
     };
     Graphics {
-        cards: machine.cards.iter().map(card).collect(),
+        cards: machine.cards.iter().map(Card::called).collect(),
         driver: driver.word().to_string(),
         words: t(words, &[]),
         packages: driver

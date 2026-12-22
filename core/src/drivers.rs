@@ -6,6 +6,11 @@ use regex::Regex;
 use solanum_common::run::Limit;
 
 const NVIDIA: u16 = 0x10de;
+const MAKERS: [(u16, &str, &str); 3] = [
+    (0x8086, "Intel", "Intel Corporation "),
+    (NVIDIA, "NVIDIA", "NVIDIA Corporation "),
+    (0x1002, "AMD", "Advanced Micro Devices, Inc. [AMD/ATI] "),
+];
 const FIRST_SUPPORTED: u16 = 0x1340;
 const FIRST_OPEN: u16 = 0x1e00;
 const DISPLAYS: [&str; 3] = ["0300", "0302", "0380"];
@@ -56,6 +61,23 @@ impl Card {
             vendor: u16::from_str_radix(vendor, 16).ok()?,
             device: u16::from_str_radix(device, 16).ok()?,
         })
+    }
+
+    pub fn called(&self) -> String {
+        let made = MAKERS.iter().find(|(vendor, ..)| *vendor == self.vendor);
+        let found = made.and_then(|(_, maker, start)| {
+            let chip = self.name.strip_prefix(start)?;
+            let model = chip
+                .strip_suffix(']')
+                .and_then(|chip| chip.rsplit_once('['));
+            Some((maker, model.map_or(chip, |(_, model)| model)))
+        });
+        match found {
+            None if self.name.is_empty() => format!("{:04x}:{:04x}", self.vendor, self.device),
+            None => self.name.clone(),
+            Some((maker, model)) if model.starts_with(maker) => model.to_string(),
+            Some((maker, model)) => format!("{maker} {model}"),
+        }
     }
 
     pub fn nvidia(&self) -> bool {

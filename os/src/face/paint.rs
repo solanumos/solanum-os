@@ -81,6 +81,10 @@ fn body(desk: &Desk, at: usize, width: usize) -> Body {
             Row::Words(text) => body
                 .lines
                 .extend(wrap(text, width).into_iter().map(Line::from)),
+            Row::Fact(label, value) => {
+                let lines = wrap(&format!("{label}: {value}"), width);
+                body.lines.extend(lines.into_iter().map(Line::from));
+            }
             Row::Mark(status, text) => body.lines.extend(marked(*status, text, width)),
             Row::Bar(percent) => body.lines.push(bar(*percent)),
             Row::Entry(one) => {
