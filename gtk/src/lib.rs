@@ -6,4 +6,5 @@ pub mod log;
 pub mod over;
 pub mod pick;
 pub mod sheet;
+pub mod view;
 pub mod work;
