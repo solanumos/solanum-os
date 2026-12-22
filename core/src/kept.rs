@@ -49,6 +49,7 @@ impl Kept {
 
 impl Desk {
     pub fn take_up(&mut self, kept: Kept) {
+        let key = kept.wishes.key;
         self.answers.wishes = kept.wishes;
         self.keymap = Layout::Loading;
         self.same = kept.same;
@@ -60,8 +61,11 @@ impl Desk {
             Page::Installing => {
                 "The installer's screen closed while it was installing, which may stop the install. What was on the disk may be gone. You can install on it again"
             }
+            Page::Done if key => {
+                "SolanumOS was installed before this screen closed, and its recovery key can't be shown again. To start it, restart from the first page. Installing again gives a new key, and erases the system you just installed"
+            }
             Page::Done => {
-                "SolanumOS was installed before this screen closed, and its recovery key can't be shown again. Install once more for a new key, or go back to the first page to restart"
+                "SolanumOS was installed before this screen closed. To start it, restart from the first page. Installing again erases the system you just installed"
             }
             Page::Stopped => {
                 "The install had stopped before this screen closed. What was on the disk may be gone. You can install on it again"
