@@ -2,6 +2,6 @@ Package: *
 Pin: origin developer.download.nvidia.com
 Pin-Priority: -1
 
-Package: nvidia-* libnvidia-* libcuda* firmware-nvidia-* xserver-xorg-video-nvidia
+Package: nvidia-* libnv* libcuda* firmware-nvidia-* xserver-xorg-video-nvidia
 Pin: version @BRANCH@.*
 Pin-Priority: 1001
