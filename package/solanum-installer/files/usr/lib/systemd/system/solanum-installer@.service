@@ -18,6 +18,7 @@ StateDirectoryMode=0700
 WorkingDirectory=/
 Restart=always
 RestartSec=1
+TimeoutStopSec=10min
 TTYPath=/dev/%I
 TTYReset=yes
 TTYVHangup=yes
