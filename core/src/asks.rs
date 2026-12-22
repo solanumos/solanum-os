@@ -95,7 +95,7 @@ impl Desk {
         rows.push(self.pick_one(
             Field::Keyboard,
             "Keyboard",
-            "It changes at once, and the disk password is asked for on it at every start",
+            "It changes at once, and every start asks for the disk password on it",
         ));
         rows.push(self.pick_one(
             Field::Locale,
@@ -177,7 +177,7 @@ impl Desk {
 
     fn lock(&self) -> Vec<Row> {
         let layout = label(&self.lists.layouts, &self.wishes().keyboard);
-        let typing = "You're typing on %s, and the password is asked for on it at every start.";
+        let typing = "The keyboard is %s, here and at every start.";
         vec![
             words(
                 "Every start asks for the disk password first. Without it nothing on the disk can be read, so keep it somewhere safe.",
@@ -236,6 +236,8 @@ impl Desk {
 
     fn time(&self) -> Vec<Row> {
         vec![
+            words("The clock follows it. You can change it later, in Settings."),
+            Row::Gap,
             self.pick_one(
                 Field::Zone,
                 "Time zone",
