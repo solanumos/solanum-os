@@ -9,6 +9,8 @@ use crate::bootimage::plain;
 pub const WORD: &str = "[a-z0-9][A-Za-z0-9_.-]*(?:=[A-Za-z0-9_.,:=/+@-]*)?";
 pub const SPLASH: &str = "splash";
 pub const NO_SPLASH: &str = "nosplash";
+const IGNORES_SERIAL: &str = "plymouth.ignore-serial-consoles";
+const CONSOLES_KEYS: &str = "plymouth.use-legacy-input";
 const LONGEST: usize = 200;
 const DEBUGGER: &str = "kgdb";
 const CONSOLE: &str = "console";
@@ -213,4 +215,10 @@ pub fn fault(word: &str, needed: &BTreeSet<String>) -> Option<String> {
 pub fn splash(words: &[String]) -> bool {
     let has = |wanted: &[&str]| words.iter().any(|word| wanted.contains(&word.as_str()));
     has(&[SPLASH, "splash=silent", "rhgb"]) && !has(&[NO_SPLASH, "plymouth.enable=0"])
+}
+
+pub fn splash_types(words: &[String]) -> bool {
+    let has = |wanted: &str| words.iter().any(|word| word == wanted);
+    let mut consoles = words.iter().filter_map(|word| console(word));
+    splash(words) && (consoles.all(screen) || has(IGNORES_SERIAL)) && !has(CONSOLES_KEYS)
 }

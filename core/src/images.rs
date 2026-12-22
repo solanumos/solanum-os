@@ -8,7 +8,8 @@ use crate::disk::ran;
 use crate::places::Places;
 use crate::root::{self, Absent};
 use crate::runs::Runs;
-use crate::{keymap, paint, tpm, unlock};
+use crate::startup::Now;
+use crate::{keymap, options, paint, tpm, unlock};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Wants {
@@ -36,6 +37,11 @@ pub fn read(runs: &mut dyn Runs, image: &Path) -> Result<Image, String> {
     Ok(Image::read(&listed, &crypttab))
 }
 
+fn splash_types(places: &Places, image: &Image) -> bool {
+    bootimage::splashes(&image.listing)
+        && Now::read(places).is_ok_and(|now| options::splash_types(&now.words))
+}
+
 pub fn keyboard(
     places: &Places,
     runs: &mut dyn Runs,
@@ -45,7 +51,7 @@ pub fn keyboard(
     let Some(yours) = keymap::yours(places)? else {
         return Ok(Keyboard::default());
     };
-    let on_splash = bootimage::splashes(&image.listing) && keymap::on_splash(&yours)?;
+    let on_splash = splash_types(places, image) && keymap::on_splash(&yours)?;
     let (wanted, note) = keymap::typed(runs, &yours, on_splash)?;
     let mut file = |name: &str| runs.run(&bootimage::file(place, name), &[]);
     let mut problems = keymap::judged(&image.listing, &yours.written, &wanted, &mut file)?;
