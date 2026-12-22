@@ -26,6 +26,9 @@ pub fn keyboard(
         return Ok(Vec::new());
     };
     let wanted = keymap::typed(runs, &yours.settings)?;
+    if let Some(why) = keymap::mute(&wanted, &yours.settings) {
+        return Err(why);
+    }
     let mut file = |name: &str| runs.run(&bootimage::file(place, name), &[]);
     let mut problems = keymap::judged(&image.listing, &yours.written, &wanted, &mut file)?;
     problems.retain(|problem| yours.console || *problem != Problem::Console);

@@ -22,6 +22,7 @@ const PLACE: &str = "/etc/console-setup/";
 const ALTGR: &str = "AltGr";
 const LONGEST: u64 = 20;
 const LEVELS: usize = 4;
+const LETTER: &str = "e";
 const READS: &str = r#"
 unset XKBMODEL XKBLAYOUT XKBVARIANT XKBOPTIONS XKBRULES BACKSPACE KMAP CHARMAP
 for file in "$1" "$2"; do
@@ -192,6 +193,13 @@ pub fn yours(places: &Places) -> Result<Option<Yours>, String> {
         settings,
         console,
     }))
+}
+
+pub fn mute(keymap: &Keymap, keyboard: &str) -> Option<String> {
+    let words = "Your keyboard's layout, %s, can't type English letters, so nobody could type the disk password at the start. Put us before it in /etc/default/keyboard, as in XKBLAYOUT=\"us,%s\"";
+    let layouts = texts::layouts(keyboard).join(",");
+    keymap.lacks(LETTER)?;
+    Some(t(words, &[&layouts, &layouts]))
 }
 
 pub fn typed(runs: &mut dyn Runs, keyboard: &str) -> Result<Keymap, String> {
