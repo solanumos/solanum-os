@@ -71,6 +71,7 @@ struct Install<'a> {
     touched: bool,
     released: bool,
     erase: Erase,
+    open: Vec<Command>,
 }
 
 impl From<String> for Halt {
@@ -165,6 +166,7 @@ pub fn apply(request: &Request, hands: &mut dyn Hands, face: &mut dyn Face, plac
         touched: false,
         released: false,
         erase: Erase::No,
+        open: Vec::new(),
     };
     install.whole(&ready.plan, places)
 }
@@ -211,17 +213,30 @@ impl Install<'_> {
         facts::before(self.request, self.hands, &mut self.log);
         let total = plan.steps.len();
         for (at, step) in plan.steps.iter().enumerate() {
-            self.hands.if_it_breaks(&closing(step));
+            self.opens(closing(step));
             let Err(halt) = self.step(step, total) else {
                 continue;
             };
             let code = self.halted(step, halt);
             self.undo(&plan.steps[..=at]);
+            self.closed();
             self.left();
             self.pack(places);
             return code;
         }
+        self.closed();
         self.finished()
+    }
+
+    fn opens(&mut self, undo: Vec<Command>) {
+        self.open.extend(undo);
+        let erased = self.erase == Erase::Done;
+        self.hands.if_it_breaks(&self.open, erased);
+    }
+
+    fn closed(&mut self) {
+        self.open.clear();
+        self.opens(Vec::new());
     }
 
     fn say(&mut self, kind: Kind, text: &str, items: &[&str]) {
@@ -416,6 +431,7 @@ impl Install<'_> {
             Ok(output) if output.ok() => {
                 if command.erases() {
                     self.erase = Erase::Done;
+                    self.opens(Vec::new());
                 }
                 return self.showed(command, &output);
             }
@@ -527,6 +543,8 @@ impl Install<'_> {
     fn keep_order(&mut self) -> Result<(), String> {
         let output = self.ran(&commands::read_boot_order(), true)?;
         self.order = commands::boot_order(&output.text());
+        let back = self.order.as_deref().map(commands::put_boot_order_back);
+        self.opens(back.flatten().into_iter().collect());
         Ok(())
     }
 

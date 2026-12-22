@@ -8,11 +8,11 @@ use std::path::Path;
 use std::process::ExitCode;
 use std::sync::atomic::{AtomicBool, Ordering};
 
-use os_core::apply::{self, Places, REFUSED};
+use os_core::apply::{self, FAILED, Places, REFUSED};
 use os_core::disks::Disks;
 use os_core::guard::{self, Wiping};
 use os_core::hands::Face;
-use os_core::here::{Here, PROGRAMS, clean_up};
+use os_core::here::{self, Here, PROGRAMS};
 use os_core::log::PACKED;
 use os_core::report;
 use os_core::request::{self, Request};
@@ -62,13 +62,17 @@ fn guard() {
     }
 }
 
+fn broken() {
+    here::broken().iter().for_each(events::send);
+}
+
 fn mend() {
     let before = panic::take_hook();
     panic::set_hook(Box::new(move |info| {
         before(info);
-        clean_up();
-        let words = "The installer itself broke. What it had mounted and opened is closed again, and what it erased stays erased";
-        events::send(&Event::new(Kind::Fail, &t(words, &[])));
+        if cfg!(panic = "abort") {
+            broken();
+        }
     }));
 }
 
@@ -102,12 +106,18 @@ fn apply() -> Result<u8, String> {
         "apply on {:?} begins",
         request.answers.wishes.disk
     ));
-    let code = apply::apply(
-        &request,
-        &mut Here::default(),
-        &mut Caller,
-        &Places::default(),
-    );
+    let install = || {
+        apply::apply(
+            &request,
+            &mut Here::default(),
+            &mut Caller,
+            &Places::default(),
+        )
+    };
+    let code = panic::catch_unwind(install).unwrap_or_else(|_| {
+        broken();
+        FAILED
+    });
     log::info(format_args!("apply ends with code {code}"));
     Ok(code)
 }

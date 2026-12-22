@@ -3,16 +3,18 @@ use std::fs::{self, DirBuilder, File};
 use std::io::{self, ErrorKind};
 use std::os::unix::fs::{DirBuilderExt, PermissionsExt, chown};
 use std::path::Path;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
+use solanum_common::events::{Event, Kind};
 use solanum_common::fs as files;
 use solanum_common::run::Output;
 use solanum_common::words::t;
 
 use crate::answers::Wishes;
 use crate::bootimage;
-use crate::commands::{Command, TARGET};
+use crate::commands::{Command, Gone, TARGET};
 use crate::disks;
 use crate::hands::Hands;
 use crate::holds::{Holds, mount_points};
@@ -32,6 +34,7 @@ const LONG: Duration = Duration::from_secs(2 * 60 * 60);
 const SLOW: [&str; 3] = ["unsquashfs", "apt-get", "dracut"];
 
 static UNDO: Mutex<Vec<Command>> = Mutex::new(Vec::new());
+static ERASED: AtomicBool = AtomicBool::new(false);
 
 #[derive(Default)]
 pub struct Here {
@@ -85,19 +88,51 @@ fn undoing() -> MutexGuard<'static, Vec<Command>> {
     UNDO.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
-fn undone(command: &Command) {
-    let mut here = Here::default();
-    let done = here.run(command, None, &mut |_| {});
-    let well = done.is_ok_and(|output| output.ok());
-    if let Some(other) = command.otherwise.as_deref().filter(|_| !well) {
-        undone(&other.run);
+fn gone(command: &Command) -> bool {
+    match &command.fine_once_gone {
+        Some(Gone::Mount(place)) => !Here::default().mounted(place),
+        Some(Gone::Device(device)) => !Here::default().there(device),
+        None => false,
     }
 }
 
-pub fn clean_up() {
+fn not_undone(command: &Command) -> Option<String> {
+    if gone(command) {
+        return None;
+    }
+    let done = Here::default().run(command, None, &mut |_| {});
+    if done.is_ok_and(|output| output.ok()) || gone(command) {
+        return None;
+    }
+    if let Some(other) = &command.otherwise {
+        return not_undone(&other.run);
+    }
+    let words = "%s failed, so what it closes may still be open";
+    let why = command.may_fail.clone();
+    Some(why.unwrap_or_else(|| t(words, &[command])))
+}
+
+pub fn clean_up() -> Vec<String> {
     let undo = std::mem::take(&mut *undoing());
     stream::end_running();
-    undo.iter().rev().for_each(undone);
+    undo.iter().rev().filter_map(not_undone).collect()
+}
+
+pub fn broken() -> Vec<Event> {
+    let words = match ERASED.load(Ordering::SeqCst) {
+        true => {
+            "The installer itself broke. The disk was erased, and the install on it isn't finished"
+        }
+        false => "The installer itself broke. What was on the disk may be gone",
+    };
+    let mut events = vec![Event::new(Kind::Fail, &t(words, &[]))];
+    let left = clean_up();
+    if left.is_empty() {
+        let closed = "What it had mounted and opened is closed again";
+        events.push(Event::new(Kind::Text, &t(closed, &[])));
+    }
+    events.extend(left.iter().map(|why| Event::new(Kind::Warn, why)));
+    events
 }
 
 impl Hands for Here {
@@ -182,8 +217,9 @@ impl Hands for Here {
         bootimage::wanted(Path::new(&modules), release, &names, &disk)
     }
 
-    fn if_it_breaks(&mut self, undo: &[Command]) {
-        undoing().extend_from_slice(undo);
+    fn if_it_breaks(&mut self, undo: &[Command], erased: bool) {
+        *undoing() = undo.to_vec();
+        ERASED.store(erased, Ordering::SeqCst);
     }
 
     fn keep(&mut self, from: &Path, folder: &str) -> Result<(), String> {
