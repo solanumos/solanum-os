@@ -23,7 +23,14 @@ if [ "$1" = configure ]; then
     diverted=solanum-system
   fi
   if [ "$diverted" = solanum-system ]; then
-    install -m 755 /usr/share/solanum/system/kernel-hook "$hook"
+    ours=/usr/share/solanum/system/kernel-hook
+    put=/var/lib/solanum/system/kernel-hook
+    if [ -e "$hook" ] && [ -e "$put" ] && ! cmp -s "$put" "$hook"; then
+      cp -p "$hook" "$hook.dpkg-old"
+      echo "$hook is Solanum's own again, and yours is kept as $hook.dpkg-old. Lines of yours stay in a file beside it" >&2
+    fi
+    install -m 755 "$ours" "$hook"
+    install -D -m 644 "$ours" "$put"
   elif [ -e "$hook.debian" ] || [ -L "$hook.debian" ]; then
     echo "Boot images of new kernels go unchecked: $hook.debian is in the way" >&2
   elif [ -e "$hook" ]; then

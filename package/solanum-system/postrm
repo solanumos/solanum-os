@@ -20,6 +20,7 @@ if [ "$1" = remove ]; then
     dpkg-divert --package solanum-system --rename --quiet --divert "$hook.debian" --remove "$hook"
   fi
   rm -rf /var/lib/solanum/system/splash
+  rm -f /var/lib/solanum/system/kernel-hook
 fi
 if [ "$1" = purge ]; then
   rm -rf /boot/grub/themes/solanum
