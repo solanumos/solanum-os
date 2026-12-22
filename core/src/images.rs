@@ -16,6 +16,12 @@ pub enum Wants {
     AStart,
 }
 
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Keyboard {
+    pub problems: Vec<Problem>,
+    pub on_splash: bool,
+}
+
 pub fn read(runs: &mut dyn Runs, image: &Path) -> Result<Image, String> {
     let listed = runs.run(&bootimage::list(image), &[])?;
     let crypttab = runs.run(&bootimage::crypttab(image), &[])?;
@@ -27,10 +33,11 @@ pub fn keyboard(
     runs: &mut dyn Runs,
     place: &Path,
     image: &Image,
-) -> Result<Vec<Problem>, String> {
+) -> Result<Keyboard, String> {
     let Some(yours) = keymap::yours(places)? else {
-        return Ok(Vec::new());
+        return Ok(Keyboard::default());
     };
+    let on_splash = bootimage::splashes(&image.listing) && keymap::on_splash(&yours)?;
     let wanted = keymap::typed(runs, &yours.settings)?;
     if let Some(why) = keymap::mute(&wanted, &yours.settings) {
         return Err(why);
@@ -38,7 +45,10 @@ pub fn keyboard(
     let mut file = |name: &str| runs.run(&bootimage::file(place, name), &[]);
     let mut problems = keymap::judged(&image.listing, &yours.written, &wanted, &mut file)?;
     problems.retain(|problem| yours.console || *problem != Problem::Console);
-    Ok(problems)
+    Ok(Keyboard {
+        problems,
+        on_splash,
+    })
 }
 
 fn renamed(fresh: &Path, image: &Path) -> Result<(), String> {
@@ -66,12 +76,13 @@ fn asked(
     let mut soft = Vec::new();
     if root::encrypted(places) {
         hard.extend(image.without(&bootimage::LOCK));
-        let splashes = bootimage::splashes(&image.listing);
-        let found = keyboard(places, runs, place, &image)?;
-        let aside = |problem: &Problem| splashes && bootimage::only_console(problem);
-        let (console, typed): (Vec<Problem>, Vec<Problem>) = found.into_iter().partition(aside);
-        hard.extend(typed);
-        soft.extend(console);
+        let keyboard = keyboard(places, runs, place, &image)?;
+        for problem in keyboard.problems {
+            match keyboard.on_splash == bootimage::only_console(&problem) {
+                true => soft.push(problem),
+                false => hard.push(problem),
+            }
+        }
     }
     if soft.is_empty() {
         soft.extend(image.without(paint::pieces(places)));

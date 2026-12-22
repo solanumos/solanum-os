@@ -2,7 +2,9 @@ use crate::keyboards::MOST;
 
 const SWITCH: &str = "grp:alt_shift_toggle";
 const ENGLISH: &str = "us";
-const LAYOUT: &str = "XKBLAYOUT";
+pub const LAYOUT: &str = "XKBLAYOUT";
+pub const VARIANT: &str = "XKBVARIANT";
+const SPLASH_READS: [&str; 4] = [LAYOUT, VARIANT, "XKBOPTIONS", "XKBMODEL"];
 const OTHER_LETTERS: [&str; 38] = [
     "af", "am", "ara", "bd", "bg", "brai", "bt", "by", "eg", "et", "ge", "gn", "gr", "il", "in",
     "iq", "ir", "kg", "kh", "kz", "la", "lk", "ma", "mk", "mm", "mn", "mv", "my", "np", "pk", "rs",
@@ -29,7 +31,7 @@ pub fn keyboard(id: &str) -> String {
     let lines = [
         ("XKBMODEL", "pc105"),
         (LAYOUT, &layouts.join(",")),
-        ("XKBVARIANT", &variants),
+        (VARIANT, &variants),
         ("XKBOPTIONS", options),
         ("BACKSPACE", "guess"),
     ];
@@ -46,6 +48,36 @@ pub fn value<'a>(text: &'a str, key: &str) -> &'a str {
 pub fn layouts(keyboard: &str) -> Vec<&str> {
     let all = value(keyboard, LAYOUT).split(',');
     all.filter(|layout| !layout.is_empty()).collect()
+}
+
+fn splash_line(text: &str) -> Option<((&str, &str), &str)> {
+    let (key, rest) = text.split_at(text.find(['=', ' ', '\t', '\n'])?);
+    let rest = rest.trim_ascii_start().strip_prefix('=')?;
+    let rest = rest.trim_ascii_start();
+    let (value, left) = rest.split_once('\n').unwrap_or((rest, ""));
+    let bare = value
+        .strip_prefix('"')
+        .and_then(|rest| rest.strip_suffix('"'));
+    let whole = !key.is_empty() && !value.is_empty();
+    whole.then_some(((key, bare.unwrap_or(value)), left))
+}
+
+pub fn splash(keyboard: &str) -> Vec<(&str, &str)> {
+    let mut found = Vec::new();
+    let mut left = keyboard.trim_ascii_start();
+    while !left.is_empty() {
+        if left.starts_with('#') {
+            left = left.split_once('\n').map_or("", |(_, rest)| rest);
+        } else if let Some((line, rest)) = splash_line(left) {
+            found.push(line);
+            left = rest;
+        } else {
+            break;
+        }
+        left = left.trim_ascii_start();
+    }
+    found.retain(|(key, _)| SPLASH_READS.contains(key));
+    found
 }
 
 pub fn hosts(host: &str) -> String {

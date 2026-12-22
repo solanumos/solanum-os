@@ -13,7 +13,7 @@ use crate::hands::Hands;
 use crate::luks::{Command, Input};
 use crate::places::Places;
 use crate::runs::Runs;
-use crate::texts;
+use crate::texts::{self, LAYOUT, VARIANT};
 
 pub const LOADER: &str = "usr/bin/setupcon";
 pub const SPLASH: &str = "etc/default/keyboard";
@@ -23,6 +23,7 @@ const ALTGR: &str = "AltGr";
 const LONGEST: u64 = 20;
 const LEVELS: usize = 4;
 const LETTER: &str = "e";
+const USUAL: &str = "us";
 const SAVES: &str = "setupcon";
 const READS: &str = r#"
 unset XKBMODEL XKBLAYOUT XKBVARIANT XKBOPTIONS XKBRULES BACKSPACE KMAP CHARMAP
@@ -196,6 +197,43 @@ pub fn yours(places: &Places) -> Result<Option<Yours>, String> {
     }))
 }
 
+fn plain(value: &str) -> bool {
+    let fits = |letter: char| letter.is_ascii_alphanumeric() || "_-,()".contains(letter);
+    value.chars().all(fits)
+}
+
+fn lines<'a>(read: &[(&str, &'a str)], key: &str) -> Vec<&'a str> {
+    let ours = read.iter().filter(|(name, _)| *name == key);
+    ours.map(|(_, value)| *value).collect()
+}
+
+fn pairs<'a>(read: &[(&str, &'a str)]) -> Vec<[&'a str; 2]> {
+    let mut variants = lines(read, VARIANT);
+    if variants.is_empty() {
+        variants.push("");
+    }
+    let with = |layout: &'a str| variants.iter().map(move |variant| [layout, *variant]);
+    lines(read, LAYOUT).into_iter().flat_map(with).collect()
+}
+
+fn named([layout, variant]: [&str; 2]) -> String {
+    let layout = if layout.is_empty() { USUAL } else { layout };
+    format!("{layout} {variant}").trim_end().to_string()
+}
+
+pub fn on_splash(yours: &Yours) -> Result<bool, String> {
+    let read = texts::splash(&yours.written);
+    let wanted = [LAYOUT, VARIANT].map(|key| texts::value(&yours.settings, key));
+    let (taken, strange): (Vec<[&str; 2]>, Vec<[&str; 2]>) = pairs(&read)
+        .into_iter()
+        .partition(|pair| pair.iter().all(|value| plain(value)));
+    if let Some(other) = taken.iter().find(|pair| **pair != wanted) {
+        let words = "The boot splash would ask for the disk password on the keyboard layout %s, and everything else here uses %s. In /etc/default/keyboard, write XKBLAYOUT and XKBVARIANT once each, as in XKBLAYOUT=\"%s\", with nothing before or after";
+        return Err(t(words, &[&named(*other), &named(wanted), &wanted[0]]));
+    }
+    Ok(strange.is_empty() && !taken.is_empty())
+}
+
 pub fn saved(places: &Places, runs: &mut dyn Runs, yours: &Yours) {
     if yours.console && places.keymaps().is_dir() {
         let name = format!("cached_UTF-8_{}.kmap.gz", backspace(&yours.settings));
@@ -253,8 +291,13 @@ pub fn problems(
     keyboard: &str,
     wanted: &Keymap,
 ) -> Vec<Problem> {
-    let mut found = bootimage::keyboard_problems(listing, &texts::layouts(keyboard));
-    let same = splash.ok() && splash.text().trim() == keyboard.trim();
+    let read = texts::splash(keyboard);
+    let taken = lines(&read, LAYOUT).into_iter().filter(|line| plain(line));
+    let names = taken.flat_map(|line| line.split(','));
+    let names = names.filter_map(|name| name.split('(').next());
+    let names: Vec<&str> = names.filter(|name| !name.is_empty()).collect();
+    let mut found = bootimage::keyboard_problems(listing, &names);
+    let same = splash.ok() && texts::splash(&splash.text()) == read;
     if bootimage::splashes(listing) && !same {
         found.push(Problem::Splash);
     }

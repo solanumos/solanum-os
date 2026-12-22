@@ -120,8 +120,8 @@ fn judged(
     let place = bootimage::path(&places.boot(), release);
     let image = images::read(runs, &place)?;
     let keyboard = match images::keyboard(places, runs, &place, &image) {
-        Ok(problems) if problems.is_empty() => String::new(),
-        Ok(problems) => bootimage::lacks(release, &problems),
+        Ok(found) if found.problems.is_empty() => String::new(),
+        Ok(found) => bootimage::lacks(release, &found.problems),
         Err(why) => why,
     };
     let lacks = |tpm: bool| match unlock::needs(places, root, release, tpm) {
