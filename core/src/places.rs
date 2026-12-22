@@ -100,6 +100,10 @@ impl Places {
         self.0.join("etc/default/console-setup")
     }
 
+    pub fn keymaps(&self) -> PathBuf {
+        self.0.join("etc/console-setup")
+    }
+
     pub fn crypttab(&self) -> PathBuf {
         self.0.join("etc/crypttab")
     }

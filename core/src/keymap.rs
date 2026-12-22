@@ -23,6 +23,7 @@ const ALTGR: &str = "AltGr";
 const LONGEST: u64 = 20;
 const LEVELS: usize = 4;
 const LETTER: &str = "e";
+const SAVES: &str = "setupcon";
 const READS: &str = r#"
 unset XKBMODEL XKBLAYOUT XKBVARIANT XKBOPTIONS XKBRULES BACKSPACE KMAP CHARMAP
 for file in "$1" "$2"; do
@@ -193,6 +194,19 @@ pub fn yours(places: &Places) -> Result<Option<Yours>, String> {
         settings,
         console,
     }))
+}
+
+pub fn saved(places: &Places, runs: &mut dyn Runs, yours: &Yours) {
+    if yours.console && places.keymaps().is_dir() {
+        let name = format!("cached_UTF-8_{}.kmap.gz", backspace(&yours.settings));
+        let place = places.keymaps().join(name).to_string_lossy().into_owned();
+        let command = Command {
+            program: SAVES,
+            args: vec!["--save-keyboard".to_string(), place],
+            input: Input::Nothing,
+        };
+        let _ = runs.run(&command, &[]);
+    }
 }
 
 pub fn mute(keymap: &Keymap, keyboard: &str) -> Option<String> {

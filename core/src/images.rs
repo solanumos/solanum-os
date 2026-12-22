@@ -47,6 +47,11 @@ fn renamed(fresh: &Path, image: &Path) -> Result<(), String> {
 }
 
 fn made(places: &Places, runs: &mut dyn Runs, needs: &Needs) -> Result<(), String> {
+    if needs.lock.is_some() {
+        if let Some(yours) = keymap::yours(places)? {
+            keymap::saved(places, runs, &yours);
+        }
+    }
     let build = bootimage::rebuild(&places.boot(), &needs.release);
     ran(runs, &build.make, &[])?;
     let image = read(runs, &build.fresh)?;
