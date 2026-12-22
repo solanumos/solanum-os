@@ -14,6 +14,11 @@ if [ "$1" = remove ]; then
     rm -f "$splash"
     dpkg-divert --package solanum-system --rename --quiet --divert "$splash.debian" --remove "$splash"
   fi
+  hook=/etc/kernel/postinst.d/dracut
+  if [ "$(dpkg-divert --listpackage "$hook")" = solanum-system ]; then
+    rm -f "$hook"
+    dpkg-divert --package solanum-system --rename --quiet --divert "$hook.debian" --remove "$hook"
+  fi
   rm -rf /var/lib/solanum/system/splash
 fi
 if [ "$1" = purge ]; then

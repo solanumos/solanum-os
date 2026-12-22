@@ -1,0 +1,18 @@
+#!/bin/sh
+debian=/etc/kernel/postinst.d/dracut.debian
+image="/boot/initrd.img-$1"
+[ -x "$debian" ] || exit 0
+[ "$INITRD" != No ] || exit 0
+case "$DEB_MAINT_PARAMS" in
+"" | *configure*) ;;
+*) exit 0 ;;
+esac
+if [ -n "$1" ] && [ "$(dirname "${2:-$image}")" = /boot ]; then
+  echo "dracut: Generating $image" >&2
+  /usr/lib/solanum/boot-image "$1" && exit 0
+  if [ -e "$image" ]; then
+    echo "$image stays as it was" >&2
+    exit 0
+  fi
+fi
+exec "$debian" "$@"

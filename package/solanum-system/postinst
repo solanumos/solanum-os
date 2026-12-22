@@ -11,5 +11,15 @@ if [ "$1" = configure ]; then
     dpkg-divert --package solanum-system --rename --quiet --divert "$splash.debian" --add "$splash"
     [ -e "$splash" ] || install -D -m 644 /usr/share/solanum/system/plymouthd.conf "$splash"
   fi
+  hook=/etc/kernel/postinst.d/dracut
+  diverted="$(dpkg-divert --listpackage "$hook")"
+  if [ -z "$diverted" ] && [ -f "$hook" ] && [ ! -e "$hook.debian" ] && [ ! -L "$hook.debian" ] &&
+    dpkg-query -W -f '${Conffiles}\n' dracut 2>/dev/null | grep -qxF " $hook $(md5sum <"$hook" | cut -d ' ' -f 1)"; then
+    dpkg-divert --package solanum-system --rename --quiet --divert "$hook.debian" --add "$hook"
+    diverted=solanum-system
+  fi
+  if [ "$diverted" = solanum-system ]; then
+    install -m 755 /usr/share/solanum/system/kernel-hook "$hook"
+  fi
   /usr/lib/solanum/boot-look || true
 fi
