@@ -199,6 +199,10 @@ fn make_folders(places: &[&str]) -> Command {
     )
 }
 
+pub fn make_folder(place: &str) -> Command {
+    make_folders(&[place])
+}
+
 pub fn let_go(disk: &Device, holds: &Holds) -> Vec<(Gone, Command)> {
     let places = holds.places(&disk.kname).into_iter();
     let mut all: Vec<(Gone, Command)> = places
