@@ -98,7 +98,8 @@ pub fn fit(places: &Places, release: &str) -> Fit {
 }
 
 pub fn kept(places: &Places, release: &str, why: &str) -> Result<(), String> {
-    let Some((size, changed)) = stamp(&bootimage::path(&places.boot(), release)) else {
+    let image = stamp(&bootimage::path(&places.boot(), release));
+    let Some((size, changed)) = image.filter(|_| root::find(places).is_ok()) else {
         return Ok(());
     };
     let words =
