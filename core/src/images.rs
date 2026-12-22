@@ -3,7 +3,7 @@ use std::path::Path;
 
 use solanum_common::words::t;
 
-use crate::bootimage::{self, Image, Needs, Problem};
+use crate::bootimage::{self, CRYPT, Image, Needs, Problem};
 use crate::disk::ran;
 use crate::places::Places;
 use crate::root::{self, Absent};
@@ -89,6 +89,7 @@ fn asked(
         return Ok(found);
     }
     if root::encrypted(places) {
+        found.hard.extend(image.shut(&root::locks(places)));
         found.hard.extend(image.without(&bootimage::LOCK));
         let keyboard = keyboard(places, runs, place, &image)?;
         for problem in keyboard.problems {
@@ -184,7 +185,10 @@ pub fn needs(places: &Places, release: &str) -> Result<Needs, String> {
             lock: None,
         });
     }
-    let used: Vec<String> = root::modules(places).into_iter().collect();
+    let mut used = root::modules(places);
+    if root::encrypted(places) {
+        used.insert(CRYPT.to_string());
+    }
     let used: Vec<&str> = used.iter().map(String::as_str).collect();
     Ok(Needs {
         release: release.to_string(),

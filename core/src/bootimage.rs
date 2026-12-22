@@ -306,6 +306,16 @@ fn other_disk(device: &str, uuid: &str) -> bool {
     named.is_some_and(|found| !found.trim_matches('"').eq_ignore_ascii_case(uuid))
 }
 
+fn opens(line: &str, mapper: &str, uuid: &str) -> bool {
+    let fields: Vec<&str> = line.split_whitespace().collect();
+    let [name, device, ..] = fields.as_slice() else {
+        return false;
+    };
+    let named = BY_UUID.iter().find_map(|start| device.strip_prefix(start));
+    let ours = named.map_or(*name == mapper, |_| !other_disk(device, uuid));
+    ours && !name.starts_with('#')
+}
+
 fn lock_problems(image: &Image, lock: &Lock) -> Vec<Problem> {
     let mut problems = Vec::new();
     match root::line(&image.crypttab, &lock.mapper) {
@@ -373,6 +383,17 @@ impl Image {
         let (paths, links) = (paths(&self.listing), links(&self.listing));
         let missing = pieces.iter().filter(|piece| !there(&paths, &links, piece));
         missing.map(|piece| Problem::Piece(piece)).collect()
+    }
+
+    pub fn shut(&self, locks: &[(String, String)]) -> Vec<Problem> {
+        let shut = |(mapper, uuid): &&(String, String)| {
+            let mut lines = self.crypttab.lines();
+            !lines.any(|line| opens(line, mapper, uuid)) && !waits_for(&self.listing, uuid)
+        };
+        let missing = locks.iter().filter(shut);
+        missing
+            .map(|(mapper, _)| Problem::NoLine(mapper.clone()))
+            .collect()
     }
 
     pub fn problems(&self, needs: &Needs) -> Vec<Problem> {

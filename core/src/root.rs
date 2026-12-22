@@ -192,19 +192,36 @@ pub fn elsewhere(places: &Places) -> bool {
     !opens_a_disk(places) && fs::read_to_string(places.mounts()).is_ok_and(apart)
 }
 
-pub fn encrypted(places: &Places) -> bool {
+fn crypts(places: &Places) -> BTreeSet<(PathBuf, String)> {
     let mounts = fs::read_to_string(places.mounts()).unwrap_or_default();
     let blocks = mounted(&mounts, "/")
         .and_then(|(_, source)| block(places, &source))
         .map(|block| together(places, &block))
         .unwrap_or_default();
-    let mut all = blocks
+    let all = blocks
         .iter()
         .flat_map(|block| layers(places, block, DEEPEST));
-    all.any(|layer| {
-        let uuid = text(places.blocks().join(layer).join("dm/uuid"));
-        uuid.is_some_and(|uuid| uuid.starts_with(CRYPT))
-    })
+    let crypt = |layer: String| {
+        let folder = places.blocks().join(layer);
+        let uuid = text(folder.join("dm/uuid")).filter(|uuid| uuid.starts_with(CRYPT))?;
+        Some((folder, uuid))
+    };
+    all.filter_map(crypt).collect()
+}
+
+pub fn encrypted(places: &Places) -> bool {
+    !crypts(places).is_empty()
+}
+
+pub fn locks(places: &Places) -> Vec<(String, String)> {
+    let lock = |(folder, uuid): &(PathBuf, String)| {
+        let rest = [LUKS1, LUKS2]
+            .iter()
+            .find_map(|kind| uuid.strip_prefix(kind))?;
+        let mapper = text(folder.join("dm/name")).unwrap_or_default();
+        Some((mapper, dashed(rest.get(..32)?)?))
+    };
+    crypts(places).iter().filter_map(lock).collect()
 }
 
 fn same(places: &Places, source: &str, root: &Root) -> bool {
