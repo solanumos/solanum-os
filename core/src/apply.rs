@@ -17,6 +17,7 @@ use crate::holds::Sits;
 use crate::keymap::{self, Keymap};
 use crate::layout::MAPPER;
 use crate::log::{FOLDER, Log, PACKED};
+use crate::paint;
 use crate::plan::{Plan, Same, Step, Work};
 use crate::recovery;
 use crate::report::{Report, report};
@@ -31,6 +32,7 @@ pub const KEY: &str = "recovery-key";
 pub const LOG: &str = "log";
 pub const DISK: &str = "disk";
 const WHOLE: u64 = 100;
+const PLYMOUTH: &str = "/etc/plymouth/plymouthd.conf";
 
 pub struct Places {
     pub folder: PathBuf,
@@ -516,7 +518,13 @@ impl Install<'_> {
                 tpm: false,
             }),
         };
-        let mut problems = Image::read(&listed, &table).problems(&needs);
+        let read = Image::read(&listed, &table);
+        let settings = self
+            .hands
+            .read(&format!("{TARGET}{PLYMOUTH}"))
+            .unwrap_or_default();
+        let mut problems = read.problems(&needs);
+        problems.extend(read.without(paint::asked(&settings)));
         problems.extend(self.keyboard(place, &listed.text(), keyboard)?);
         if problems.is_empty() {
             let modules = needs.modules.join(", ");

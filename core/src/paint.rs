@@ -211,8 +211,7 @@ pub fn afresh(places: &Places, runs: &mut dyn Runs) -> Result<(), String> {
     put(&menu(places, &colours)?)
 }
 
-fn plymouth(places: &Places) -> String {
-    let text = kernels::text(&places.plymouth_settings()).unwrap_or_default();
+fn named(text: &str) -> String {
     let theme = |line: &str| {
         let (key, value) = line.split_once('=')?;
         (key.trim() == "Theme").then(|| value.trim().to_string())
@@ -220,8 +219,16 @@ fn plymouth(places: &Places) -> String {
     text.lines().find_map(theme).unwrap_or_default()
 }
 
+fn plymouth(places: &Places) -> String {
+    named(&kernels::text(&places.plymouth_settings()).unwrap_or_default())
+}
+
 pub fn pieces(places: &Places) -> &'static [&'static str] {
-    match plymouth(places) == OURS {
+    asked(&kernels::text(&places.plymouth_settings()).unwrap_or_default())
+}
+
+pub fn asked(settings: &str) -> &'static [&'static str] {
+    match named(settings) == OURS {
         true => &PIECES,
         false => &[],
     }
