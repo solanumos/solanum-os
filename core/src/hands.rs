@@ -57,6 +57,15 @@ pub trait Hands {
     fn keep(&mut self, from: &Path, folder: &str) -> Result<(), String>;
 }
 
+pub fn ran(hands: &mut dyn Hands, command: &Command, input: Option<Vec<u8>>) -> Result<(), String> {
+    let output = hands.run(command, input, &mut |_| {})?;
+    let errors = output.errors();
+    match output.ok() {
+        true => Ok(()),
+        false => Err(errors.trim().lines().last().unwrap_or_default().to_string()),
+    }
+}
+
 pub trait Face {
     fn say(&mut self, event: &Event);
 
