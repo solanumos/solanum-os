@@ -64,7 +64,9 @@ impl Disk<'_> {
 
     pub fn rebuilt(&mut self, release: &str) -> Done<()> {
         self.runs.without_apt()?;
-        let tpm = tpm::unlocks(&self.crypttab()?, &self.root.mapper);
+        let crypttab = root::crypttab(&self.places)?;
+        root::listed(&self.places, &crypttab, &self.root)?;
+        let tpm = tpm::unlocks(&crypttab, &self.root.mapper);
         self.image(release, tpm)?;
         let done = "The boot image for %s is built again, and holds what the start needs";
         self.talks.say(Kind::Ok, &t(done, &[&release]));

@@ -221,6 +221,12 @@ fn same(places: &Places, source: &str, root: &Root) -> bool {
     device.is_some() && place.and_then(|place| real(&place)) == device
 }
 
+pub fn crypttab(places: &Places) -> Result<String, String> {
+    let place = places.crypttab();
+    let text = fs::read(&place).map(|data| String::from_utf8_lossy(&data).into_owned());
+    text.map_err(|error| t("Can't read %s: %s", &[&place.display(), &error]))
+}
+
 pub fn line<'a>(crypttab: &'a str, mapper: &str) -> Option<Vec<&'a str>> {
     let mut lines = crypttab.lines().map(str::split_whitespace);
     lines.find_map(|fields| {

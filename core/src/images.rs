@@ -166,9 +166,7 @@ pub fn needs(places: &Places, release: &str) -> Result<Needs, String> {
         Err(_) => None,
     };
     if let Some(root) = root {
-        let place = places.crypttab();
-        let crypttab = fs::read_to_string(&place)
-            .map_err(|error| t("Can't read %s: %s", &[&place.display(), &error]))?;
+        let crypttab = root::crypttab(places)?;
         root::listed(places, &crypttab, &root)?;
         let tpm = tpm::unlocks(&crypttab, &root.mapper);
         return unlock::needs(places, &root, release, tpm);

@@ -160,8 +160,8 @@ pub fn of(hands: &mut dyn Hands, id: &str) -> Result<Keymap, String> {
 
 pub fn written(places: &Places) -> Result<String, String> {
     let place = places.keyboard();
-    match fs::read_to_string(&place) {
-        Ok(text) => Ok(text),
+    match fs::read(&place) {
+        Ok(data) => Ok(String::from_utf8_lossy(&data).into_owned()),
         Err(error) if error.kind() == ErrorKind::NotFound => Ok(String::new()),
         Err(error) => Err(t("Can't read %s: %s", &[&place.display(), &error])),
     }

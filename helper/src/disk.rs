@@ -1,5 +1,4 @@
 use std::error::Error;
-use std::fs;
 
 use os_core::disk::{Disk, Done, Stop};
 use os_core::kernels;
@@ -45,10 +44,7 @@ pub fn starting(places: &Places) -> Result<String, String> {
 
 fn found(places: &Places) -> Result<Root, String> {
     let root = root::find(places).map_err(|absent| absent.to_string())?;
-    let crypttab = places.crypttab();
-    let text = fs::read_to_string(&crypttab)
-        .map_err(|error| t("Can't read %s: %s", &[&crypttab.display(), &error]))?;
-    root::listed(places, &text, &root)?;
+    root::listed(places, &root::crypttab(places)?, &root)?;
     Ok(root)
 }
 
