@@ -11,6 +11,7 @@ use solanum_common::words::t;
 use crate::bootimage;
 use crate::images;
 use crate::kernels;
+use crate::keymap;
 use crate::luks::{self, Header};
 use crate::places::Places;
 use crate::root::{self, Absent, Root};
@@ -35,6 +36,8 @@ pub struct Seen {
     pub changed: i64,
     pub lacks: String,
     pub pin: bool,
+    #[serde(default)]
+    pub keyboard: String,
 }
 
 pub type Images = BTreeMap<String, Seen>;
@@ -80,7 +83,8 @@ pub fn fit(places: &Places, release: &str) -> Fit {
     let images: Images = noted(places, IMAGES).unwrap_or_default();
     let seen = images
         .get(release)
-        .filter(|seen| (seen.size, seen.changed) == (size, changed));
+        .filter(|seen| (seen.size, seen.changed) == (size, changed))
+        .filter(|seen| keymap::written(places).as_ref() == Ok(&seen.keyboard));
     match seen {
         None => Fit::Unseen,
         Some(seen) if seen.lacks.is_empty() => Fit::Starts { pin: seen.pin },
@@ -132,12 +136,15 @@ fn judged(
 
 fn look_at_images(places: &Places, runs: &mut dyn Runs, root: &Root) -> Result<(), String> {
     let before: Images = noted(places, IMAGES).unwrap_or_default();
+    let keyboard = keymap::written(places)?;
     let mut images = Images::new();
     for release in kernels::releases(&places.boot()) {
         let Some((size, changed)) = stamp(&bootimage::path(&places.boot(), &release)) else {
             continue;
         };
-        let known = |seen: &&Seen| (seen.size, seen.changed) == (size, changed);
+        let known = |seen: &&Seen| {
+            (seen.size, seen.changed) == (size, changed) && seen.keyboard == keyboard
+        };
         let seen = match before.get(&release).filter(known) {
             Some(seen) => seen.clone(),
             None => {
@@ -147,6 +154,7 @@ fn look_at_images(places: &Places, runs: &mut dyn Runs, root: &Root) -> Result<(
                     changed,
                     lacks,
                     pin,
+                    keyboard: keyboard.clone(),
                 }
             }
         };
