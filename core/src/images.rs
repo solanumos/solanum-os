@@ -20,6 +20,14 @@ pub enum Wants {
 pub struct Keyboard {
     pub problems: Vec<Problem>,
     pub on_splash: bool,
+    pub note: Option<String>,
+}
+
+#[derive(Default)]
+struct Asked {
+    hard: Vec<Problem>,
+    soft: Vec<Problem>,
+    note: Option<String>,
 }
 
 pub fn read(runs: &mut dyn Runs, image: &Path) -> Result<Image, String> {
@@ -38,16 +46,14 @@ pub fn keyboard(
         return Ok(Keyboard::default());
     };
     let on_splash = bootimage::splashes(&image.listing) && keymap::on_splash(&yours)?;
-    let wanted = keymap::typed(runs, &yours.settings)?;
-    if let Some(why) = keymap::mute(&wanted, &yours.settings) {
-        return Err(why);
-    }
+    let (wanted, note) = keymap::typed(runs, &yours, on_splash)?;
     let mut file = |name: &str| runs.run(&bootimage::file(place, name), &[]);
     let mut problems = keymap::judged(&image.listing, &yours.written, &wanted, &mut file)?;
     problems.retain(|problem| yours.console || *problem != Problem::Console);
     Ok(Keyboard {
         problems,
         on_splash,
+        note,
     })
 }
 
@@ -67,27 +73,30 @@ fn asked(
     runs: &mut dyn Runs,
     needs: &Needs,
     place: &Path,
-) -> Result<(Vec<Problem>, Vec<Problem>), String> {
+) -> Result<Asked, String> {
     let image = read(runs, place)?;
-    let mut hard = image.problems(needs);
-    if !hard.is_empty() {
-        return Ok((hard, Vec::new()));
+    let mut found = Asked {
+        hard: image.problems(needs),
+        ..Asked::default()
+    };
+    if !found.hard.is_empty() {
+        return Ok(found);
     }
-    let mut soft = Vec::new();
     if root::encrypted(places) {
-        hard.extend(image.without(&bootimage::LOCK));
+        found.hard.extend(image.without(&bootimage::LOCK));
         let keyboard = keyboard(places, runs, place, &image)?;
         for problem in keyboard.problems {
             match keyboard.on_splash == bootimage::only_console(&problem) {
-                true => soft.push(problem),
-                false => hard.push(problem),
+                true => found.soft.push(problem),
+                false => found.hard.push(problem),
             }
         }
+        found.note = keyboard.note;
     }
-    if soft.is_empty() {
-        soft.extend(image.without(paint::pieces(places)));
+    if found.soft.is_empty() {
+        found.soft.extend(image.without(paint::pieces(places)));
     }
-    Ok((hard, soft))
+    Ok(found)
 }
 
 fn made(
@@ -103,7 +112,7 @@ fn made(
     }
     let build = bootimage::rebuild(&places.boot(), &needs.release);
     ran(runs, &build.make, &[])?;
-    let (hard, soft) = asked(places, runs, needs, &build.fresh)?;
+    let Asked { hard, soft, note } = asked(places, runs, needs, &build.fresh)?;
     let lacks = |problems: &[Problem]| bootimage::lacks(&needs.release, problems);
     if !hard.is_empty() {
         return Err(lacks(&[hard, soft].concat()));
@@ -112,7 +121,9 @@ fn made(
         return Err(lacks(&soft));
     }
     renamed(&build.fresh, &build.image)?;
-    Ok((!soft.is_empty()).then(|| lacks(&soft)))
+    let trifles = (!soft.is_empty()).then(|| lacks(&soft));
+    let words: Vec<String> = trifles.into_iter().chain(note).collect();
+    Ok((!words.is_empty()).then(|| words.join("\n")))
 }
 
 fn sweep(places: &Places) {
@@ -138,8 +149,12 @@ pub fn build_for(
     made
 }
 
-pub fn build(places: &Places, runs: &mut dyn Runs, needs: &Needs) -> Result<(), String> {
-    build_for(places, runs, needs, Wants::Everything).map(drop)
+pub fn build(
+    places: &Places,
+    runs: &mut dyn Runs,
+    needs: &Needs,
+) -> Result<Option<String>, String> {
+    build_for(places, runs, needs, Wants::Everything)
 }
 
 pub fn needs(places: &Places, release: &str) -> Result<Needs, String> {

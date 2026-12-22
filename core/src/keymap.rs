@@ -13,7 +13,7 @@ use crate::hands::Hands;
 use crate::luks::{Command, Input};
 use crate::places::Places;
 use crate::runs::Runs;
-use crate::texts::{self, LAYOUT, VARIANT};
+use crate::texts::{self, LAYOUT, OPTIONS, VARIANT};
 
 pub const LOADER: &str = "usr/bin/setupcon";
 pub const SPLASH: &str = "etc/default/keyboard";
@@ -22,8 +22,11 @@ const PLACE: &str = "/etc/console-setup/";
 const ALTGR: &str = "AltGr";
 const LONGEST: u64 = 20;
 const LEVELS: usize = 4;
-const LETTER: &str = "e";
+const LETTER: char = 'e';
 const USUAL: &str = "us";
+const SWITCH: &str = "grp:";
+const MUTE: &str = "Your keyboard's layout, %s, can't type English letters, so nobody could type the disk password at the start. Put us before it in /etc/default/keyboard, as in XKBLAYOUT=\"us,%s\"";
+const SWITCHED: &str = "Your keyboard starts on the layout %s, which can't type English letters: at the start, switch to another before you type the disk password. Or put us first in /etc/default/keyboard, as in XKBLAYOUT=\"us,%s\"";
 const SAVES: &str = "setupcon";
 const READS: &str = r#"
 unset XKBMODEL XKBLAYOUT XKBVARIANT XKBOPTIONS XKBRULES BACKSPACE KMAP CHARMAP
@@ -247,16 +250,40 @@ pub fn saved(places: &Places, runs: &mut dyn Runs, yours: &Yours) {
     }
 }
 
-pub fn mute(keymap: &Keymap, keyboard: &str) -> Option<String> {
-    let words = "Your keyboard's layout, %s, can't type English letters, so nobody could type the disk password at the start. Put us before it in /etc/default/keyboard, as in XKBLAYOUT=\"us,%s\"";
-    let layouts = texts::layouts(keyboard).join(",");
-    keymap.lacks(LETTER)?;
-    Some(t(words, &[&layouts, &layouts]))
+fn switches(yours: &Yours, on_splash: bool) -> bool {
+    let read = texts::splash(&yours.written);
+    let options = match on_splash {
+        true => lines(&read, OPTIONS),
+        false => vec![texts::value(&yours.settings, OPTIONS)],
+    };
+    let one = |line: &&str| {
+        line.split(',')
+            .any(|option| option.trim().starts_with(SWITCH))
+    };
+    !options.is_empty() && options.iter().all(one)
 }
 
-pub fn typed(runs: &mut dyn Runs, keyboard: &str) -> Result<Keymap, String> {
-    let made = runs.run(&make(keyboard), &[])?;
-    whole(&made, &texts::layouts(keyboard).join(",")).map(|text| Keymap::parse(&text))
+pub fn typed(
+    runs: &mut dyn Runs,
+    yours: &Yours,
+    on_splash: bool,
+) -> Result<(Keymap, Option<String>), String> {
+    let layouts = texts::layouts(&yours.settings);
+    let made = runs.run(&make(&yours.settings), &[])?;
+    let text = whole(&made, &layouts.join(","))?;
+    let keymap = Keymap::parse(&text);
+    if keymap.types(LETTER) {
+        return Ok((keymap, None));
+    }
+    let others: Vec<&str> = layouts.iter().copied().filter(|id| *id != USUAL).collect();
+    let others = others.join(",");
+    let behind = text
+        .split_whitespace()
+        .any(|symbol| letter(symbol) == Some(LETTER));
+    match behind && switches(yours, on_splash) {
+        true => Ok((keymap, Some(t(SWITCHED, &[&layouts[0], &others])))),
+        false => Err(t(MUTE, &[&layouts.join(","), &others])),
+    }
 }
 
 pub fn load(text: &str) -> Result<(), String> {

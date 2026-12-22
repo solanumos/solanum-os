@@ -56,7 +56,10 @@ impl Disk<'_> {
         let words = t("Building the boot image for %s", &[&release]);
         self.talks.say(Kind::Busy, &words);
         let needs = needs(&self.places, &self.root, release, tpm)?;
-        Ok(images::build(&self.places, self.runs, &needs)?)
+        if let Some(note) = images::build(&self.places, self.runs, &needs)? {
+            self.talks.say(Kind::Warn, &note);
+        }
+        Ok(())
     }
 
     pub fn rebuilt(&mut self, release: &str) -> Done<()> {

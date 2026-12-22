@@ -4,7 +4,8 @@ const SWITCH: &str = "grp:alt_shift_toggle";
 const ENGLISH: &str = "us";
 pub const LAYOUT: &str = "XKBLAYOUT";
 pub const VARIANT: &str = "XKBVARIANT";
-const SPLASH_READS: [&str; 4] = [LAYOUT, VARIANT, "XKBOPTIONS", "XKBMODEL"];
+pub const OPTIONS: &str = "XKBOPTIONS";
+const SPLASH_READS: [&str; 4] = [LAYOUT, VARIANT, OPTIONS, "XKBMODEL"];
 const OTHER_LETTERS: [&str; 38] = [
     "af", "am", "ara", "bd", "bg", "brai", "bt", "by", "eg", "et", "ge", "gn", "gr", "il", "in",
     "iq", "ir", "kg", "kh", "kz", "la", "lk", "ma", "mk", "mm", "mn", "mv", "my", "np", "pk", "rs",
@@ -32,7 +33,7 @@ pub fn keyboard(id: &str) -> String {
         ("XKBMODEL", "pc105"),
         (LAYOUT, &layouts.join(",")),
         (VARIANT, &variants),
-        ("XKBOPTIONS", options),
+        (OPTIONS, options),
         ("BACKSPACE", "guess"),
     ];
     let line = |(key, value): (&str, &str)| format!("{key}=\"{value}\"\n");

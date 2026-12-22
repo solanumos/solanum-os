@@ -255,7 +255,10 @@ impl Paint<'_> {
         let words = t("Building the boot image for %s", &[&release]);
         self.talks.say(Kind::Busy, &words);
         let needs = images::needs(self.places, release)?;
-        images::build(self.places, self.runs, &needs)
+        if let Some(note) = images::build(self.places, self.runs, &needs)? {
+            self.talks.say(Kind::Warn, &note);
+        }
+        Ok(())
     }
 
     fn painted(&mut self, fresh: &[Fresh], ours: bool) -> Result<(Before, bool), String> {
