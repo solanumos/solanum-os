@@ -34,6 +34,12 @@ fn parent(pid: libc::pid_t) -> Option<libc::pid_t> {
     rest.split_whitespace().nth(1)?.parse().ok()
 }
 
+pub fn runs_us(holder: libc::pid_t) -> bool {
+    let me = std::process::id().try_into().ok();
+    let mut all = iter::successors(me, |pid| parent(*pid).filter(|up| *up > 0));
+    all.any(|pid| pid == holder)
+}
+
 pub fn around(places: &Places) -> bool {
     let Ok(file) = File::open(places.apt_lock()) else {
         return false;
@@ -42,12 +48,8 @@ pub fn around(places: &Places) -> bool {
     lock.l_type = libc::F_WRLCK as libc::c_short;
     lock.l_whence = libc::SEEK_SET as libc::c_short;
     let asked = unsafe { libc::fcntl(file.as_raw_fd(), libc::F_GETLK, &mut lock) } == 0;
-    if !asked || lock.l_type == libc::F_UNLCK as libc::c_short || lock.l_pid <= 1 {
-        return false;
-    }
-    let me = std::process::id().try_into().ok();
-    let mut all = iter::successors(me, |pid| parent(*pid).filter(|up| *up > 1));
-    all.any(|pid| pid == lock.l_pid)
+    let held = asked && lock.l_type != libc::F_UNLCK as libc::c_short;
+    held && lock.l_pid > 0 && runs_us(lock.l_pid)
 }
 
 pub fn shut_out(places: &Places, held: Option<&File>) -> bool {
