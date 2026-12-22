@@ -83,9 +83,14 @@ impl Places {
         self.0.join("usr/share/solanum/templates/system")
     }
 
-    pub fn menu_font(&self) -> PathBuf {
+    pub fn code_font(&self) -> PathBuf {
         self.0
             .join("usr/share/fonts/truetype/jetbrains-mono/JetBrainsMono-Regular.ttf")
+    }
+
+    pub fn menu_font(&self) -> PathBuf {
+        self.0
+            .join("usr/share/fonts/truetype/ibm-plex/IBMPlexSans-Text.ttf")
     }
 
     pub fn grub_theme(&self) -> PathBuf {

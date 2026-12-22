@@ -101,3 +101,7 @@ pub fn still(scale: usize, colour: Colour) -> Result<Vec<u8>, String> {
 pub fn square(side: usize, colour: Colour) -> Result<Vec<u8>, String> {
     picture(side, colour, |_, _| true)
 }
+
+pub fn clear(side: usize) -> Result<Vec<u8>, String> {
+    picture(side, Colour::BLACK, |_, _| false)
+}
