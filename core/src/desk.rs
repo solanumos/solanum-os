@@ -88,6 +88,7 @@ pub struct Desk {
     pub back: String,
     pub looking: bool,
     looks: usize,
+    loads: usize,
     pub unread: String,
     pub report: Option<Report>,
     pub note: Option<(Status, String)>,
@@ -210,6 +211,7 @@ impl Desk {
             back: String::new(),
             looking: false,
             looks: 0,
+            loads: 0,
             unread: String::new(),
             report: None,
             note: None,
@@ -285,7 +287,15 @@ impl Desk {
         Then::Stay
     }
 
-    pub fn mapped(&mut self, found: Result<Keymap, String>) {
+    pub fn loads(&mut self) -> usize {
+        self.loads += 1;
+        self.loads
+    }
+
+    pub fn mapped(&mut self, load: usize, found: Result<Keymap, String>) {
+        if load != self.loads {
+            return;
+        }
         let early = matches!(self.keymap, Layout::Loading) && found.is_ok();
         self.keymap = match found {
             Ok(keymap) => Layout::Ready(keymap),

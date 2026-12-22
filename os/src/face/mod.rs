@@ -91,7 +91,10 @@ impl Face {
                 let wishes = self.desk.looks();
                 self.outside.does(Work::Look(wishes));
             }
-            Then::Keyboard(id) => self.outside.does(Work::Keyboard(id)),
+            Then::Keyboard(id) => {
+                let load = self.desk.loads();
+                self.outside.does(Work::Keyboard(load, id));
+            }
             Then::Ask(question) => self.over = Some(Over::Ask(Ask::new(question))),
             Then::Install(request) => self.outside.does(Work::Install(request)),
             Then::Stop => self.outside.does(Work::Stop),
@@ -172,11 +175,8 @@ impl Face {
                 let then = self.desk.looked(&asked, found);
                 self.go(then);
             }
-            Told::Mapped(id, keymap, loaded) => {
-                let keymap = loaded.map_or(keymap, Err);
-                if id == self.desk.wishes().keyboard {
-                    self.desk.mapped(keymap);
-                }
+            Told::Mapped(load, keymap, loaded) => {
+                self.desk.mapped(load, loaded.map_or(keymap, Err));
             }
             Told::Heard(Heard::Said(event)) => self.desk.progress.heard(&event),
             Told::Heard(Heard::Ended(code, errors)) => {

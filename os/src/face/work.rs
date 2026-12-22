@@ -16,7 +16,7 @@ use super::text::console;
 #[derive(Clone)]
 pub enum Work {
     Look(Wishes),
-    Keyboard(String),
+    Keyboard(usize, String),
     Install(String),
     Stop,
     Restart(bool),
@@ -26,7 +26,7 @@ pub enum Work {
 
 pub enum Told {
     Looked(Box<(Wishes, Result<Report, String>)>),
-    Mapped(String, Result<Keymap, String>, Option<String>),
+    Mapped(usize, Result<Keymap, String>, Option<String>),
     Heard(Heard),
     Sticks(&'static str, Result<Vec<Stick>, String>),
     Saved(Result<String, String>),
@@ -46,7 +46,7 @@ pub struct Teller {
 pub struct Worker {
     teller: Teller,
     talk: Option<Talk>,
-    layouts: Sender<String>,
+    layouts: Sender<(usize, String)>,
 }
 
 impl Teller {
@@ -57,21 +57,25 @@ impl Teller {
     }
 }
 
-fn mapped(id: String) -> Told {
-    let text = keymap::made(&mut Here::default(), &id);
+fn mapped(load: usize, id: &str) -> Told {
+    let text = keymap::made(&mut Here::default(), id);
     let loaded = match &text {
         Ok(text) if console() => keymap::load(text).err(),
         _ => None,
     };
     let keymap = text.map(|text| Keymap::parse(&text));
-    Told::Mapped(id, keymap, loaded)
+    Told::Mapped(load, keymap, loaded)
 }
 
 impl Worker {
     pub fn new(teller: Teller) -> Worker {
-        let (layouts, asked) = mpsc::channel();
+        let (layouts, asked) = mpsc::channel::<(usize, String)>();
         let loader = teller.clone();
-        thread::spawn(move || asked.iter().for_each(|id| loader.tell(mapped(id))));
+        thread::spawn(move || {
+            for (load, id) in asked {
+                loader.tell(mapped(load, &id));
+            }
+        });
         Worker {
             teller,
             talk: None,
@@ -101,13 +105,13 @@ impl Outside for Worker {
                 let found = talk::look(&wishes);
                 Told::Looked(Box::new((wishes, found)))
             }),
-            Work::Keyboard(id) => {
-                if let Err(lost) = self.layouts.send(id) {
+            Work::Keyboard(load, id) => {
+                if let Err(lost) = self.layouts.send((load, id)) {
                     let why = t(
                         "The keyboard layout %s can't be loaded: %s",
-                        &[&lost.0, &lost],
+                        &[&lost.0.1, &lost],
                     );
-                    self.teller.tell(Told::Mapped(lost.0, Err(why), None));
+                    self.teller.tell(Told::Mapped(load, Err(why), None));
                 }
             }
             Work::Install(request) => self.install(&request),
