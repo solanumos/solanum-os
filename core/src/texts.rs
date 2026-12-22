@@ -40,7 +40,7 @@ pub fn keyboard(id: &str) -> String {
 pub fn value<'a>(text: &'a str, key: &str) -> &'a str {
     let given = |line: &'a str| line.strip_prefix(key)?.strip_prefix('=');
     let found = text.lines().rev().find_map(given).unwrap_or_default();
-    found.trim().trim_matches('"')
+    found.trim().trim_matches(['"', '\''])
 }
 
 pub fn layouts(keyboard: &str) -> Vec<&str> {
