@@ -57,17 +57,13 @@ fn button(button: &Button, on: bool, width: usize) -> Line<'static> {
         None if button.value.is_empty() => format!("[ {} ]", button.label),
         None => format!("{} {}", pad(&button.label, LABEL), button.value),
     };
-    let off = match &button.off {
-        Some(_) => t(" is off", &[]),
-        None => String::new(),
+    let label = cut(&label, width.saturating_sub(MARKER + 1));
+    let shown = match (on, &button.off) {
+        (true, _) => flip(label),
+        (false, Some(_)) => dim(label),
+        (false, None) => Span::raw(label),
     };
-    let room = width.saturating_sub(MARKER + wide(&off) + 1);
-    let label = cut(&label, room);
-    let shown = match on {
-        true => flip(label),
-        false => Span::raw(label),
-    };
-    Line::from(vec![started(on), shown, Span::raw(off)])
+    Line::from(vec![started(on), shown])
 }
 
 fn body(desk: &Desk, at: usize, width: usize) -> Body {
