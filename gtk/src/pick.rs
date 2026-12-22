@@ -19,6 +19,11 @@ pub struct Asked<'a> {
 
 pub fn picker(parent: &gtk::Window, asked: Asked, picked: impl Fn(&str) + 'static) -> Sub {
     let sub = Sub::new(parent, asked.title);
+    if let Some(search) =
+        field_in(sub.frame.widget().upcast_ref()).and_downcast::<gtk::SearchEntry>()
+    {
+        search.set_search_delay(0);
+    }
     let picked = Rc::new(picked);
     let mut chosen = None;
     for item in asked.items {
@@ -63,9 +68,6 @@ fn at_once(sub: &Sub) {
         let there = window.is_active();
         let focus = gtk::prelude::GtkWindowExt::focus(&window);
         if there && typing(focus.as_ref()) {
-            if entering {
-                find(&frame, "");
-            }
             return glib::Propagation::Proceed;
         }
         match letter(key, held) {
