@@ -130,6 +130,9 @@ fn locked(places: &Places, block: &str) -> Result<(String, String, String), Abse
         let folder = places.blocks().join(&block);
         let below = names(folder.join("slaves"));
         let uuid = text(folder.join("dm/uuid")).unwrap_or_default();
+        if !folder.is_dir() {
+            return Err(Absent::Unknown(folder.display().to_string()));
+        }
         if below.is_empty() {
             return Err(Absent::Plain);
         }
@@ -171,6 +174,27 @@ pub fn find(places: &Places) -> Result<Root, Absent> {
         device,
         uuid,
         filesystem,
+    })
+}
+
+pub fn elsewhere(places: &Places) -> bool {
+    fs::read_to_string(places.mounts()).is_ok_and(|mounts| {
+        mounted(&mounts, "/").is_none_or(|(_, source)| !source.starts_with("/dev/"))
+    })
+}
+
+pub fn encrypted(places: &Places) -> bool {
+    let mounts = fs::read_to_string(places.mounts()).unwrap_or_default();
+    let blocks = mounted(&mounts, "/")
+        .and_then(|(_, source)| block(places, &source))
+        .map(|block| together(places, &block))
+        .unwrap_or_default();
+    let mut all = blocks
+        .iter()
+        .flat_map(|block| layers(places, block, DEEPEST));
+    all.any(|layer| {
+        let uuid = text(places.blocks().join(layer).join("dm/uuid"));
+        uuid.is_some_and(|uuid| uuid.starts_with(CRYPT))
     })
 }
 

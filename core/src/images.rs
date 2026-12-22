@@ -6,7 +6,7 @@ use solanum_common::words::t;
 use crate::bootimage::{self, Image, Needs, Problem};
 use crate::disk::ran;
 use crate::places::Places;
-use crate::root;
+use crate::root::{self, Absent};
 use crate::runs::Runs;
 use crate::{keymap, paint, tpm, unlock};
 
@@ -47,7 +47,7 @@ fn renamed(fresh: &Path, image: &Path) -> Result<(), String> {
 }
 
 fn made(places: &Places, runs: &mut dyn Runs, needs: &Needs) -> Result<(), String> {
-    if needs.lock.is_some() {
+    if root::encrypted(places) {
         if let Some(yours) = keymap::yours(places)? {
             keymap::saved(places, runs, &yours);
         }
@@ -56,8 +56,9 @@ fn made(places: &Places, runs: &mut dyn Runs, needs: &Needs) -> Result<(), Strin
     ran(runs, &build.make, &[])?;
     let image = read(runs, &build.fresh)?;
     let mut problems = image.problems(needs);
-    if problems.is_empty() && needs.lock.is_some() {
-        problems = keyboard(places, runs, &build.fresh, &image)?;
+    if problems.is_empty() && root::encrypted(places) {
+        problems = image.without(&bootimage::LOCK);
+        problems.extend(keyboard(places, runs, &build.fresh, &image)?);
     }
     if problems.is_empty() {
         problems = image.without(paint::pieces(places));
@@ -87,13 +88,27 @@ pub fn build(places: &Places, runs: &mut dyn Runs, needs: &Needs) -> Result<(), 
 }
 
 pub fn needs(places: &Places, release: &str) -> Result<Needs, String> {
-    if let Ok(root) = root::find(places) {
+    let root = match root::find(places) {
+        Ok(root) => Some(root),
+        Err(Absent::Unknown(what)) if !root::elsewhere(places) => {
+            return Err(Absent::Unknown(what).to_string());
+        }
+        Err(_) => None,
+    };
+    if let Some(root) = root {
         let place = places.crypttab();
         let crypttab = fs::read_to_string(&place)
             .map_err(|error| t("Can't read %s: %s", &[&place.display(), &error]))?;
         root::listed(places, &crypttab, &root)?;
         let tpm = tpm::unlocks(&crypttab, &root.mapper);
         return unlock::needs(places, &root, release, tpm);
+    }
+    if root::elsewhere(places) {
+        return Ok(Needs {
+            release: release.to_string(),
+            modules: Vec::new(),
+            lock: None,
+        });
     }
     let used: Vec<String> = root::modules(places).into_iter().collect();
     let used: Vec<&str> = used.iter().map(String::as_str).collect();

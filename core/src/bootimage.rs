@@ -24,7 +24,7 @@ const INIT: &str = "init";
 const SYSTEMD: &str = "lib/systemd/systemd";
 const HOPS: usize = 8;
 const LINE: &str = r"^[-bcdlps][-rwxsStT]{9}\s+\d+\s+\S+\s+\S+\s+\d+(?:,\s*\d+)?\s+[A-Z][a-z]{2}\s+\d+\s+(?:\d{4}|\d+:\d{2})\s+(.+)$";
-const LOCK: [&str; 4] = [
+pub const LOCK: [&str; 4] = [
     "bin/systemd-cryptsetup",
     "bin/systemd-tty-ask-password-agent",
     "lib/systemd/system-generators/systemd-cryptsetup-generator",
