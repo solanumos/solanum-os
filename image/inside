@@ -1,0 +1,19 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+export INITRD=No
+free="$(df -BM --output=avail /work | tail -1 | tr -dc 0-9)"
+((free > 12000)) || {
+  echo "the image needs 12 GB free inside Docker, and there's $free MB" >&2
+  exit 1
+}
+/src/image/archive trixie /work/archive /locks/image.lock
+wanted="$(sed 's/#.*//; /-$/d' /src/image/packages | tr -s ' \n' ',')"
+mkdir -p /work/tmp
+TMPDIR=/work/tmp mmdebstrap --mode=root --variant=apt --architectures=amd64 --include="${wanted%,}" \
+  --aptopt='Apt::Install-Recommends "true"' --aptopt='Acquire::Languages "none"' \
+  --customize-hook=/src/image/hook \
+  trixie - 'deb [trusted=yes] copy:/work/archive trixie main' |
+  env -u SOURCE_DATE_EPOCH mksquashfs - /out/image.new -tar -comp zstd -Xcompression-level 19 -b 1M -noappend -no-progress \
+    -all-time "$SOURCE_DATE_EPOCH" -mkfs-time "$SOURCE_DATE_EPOCH" -processors "${JOBS:-4}"
+mv /out/image.new /out/image.squashfs

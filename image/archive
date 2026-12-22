@@ -1,0 +1,30 @@
+#!/usr/bin/env bash
+set -euo pipefail
+shopt -s nullglob
+
+suite="$1"
+out="$2"
+shift 2
+mkdir -p "$out/pool" "$out/dists/$suite/main/binary-amd64"
+while read -r name version sha; do
+  debs=(/mirror/"${name}_${version//:/%3a}"_*.deb)
+  ((${#debs[@]} == 1)) || {
+    echo "the mirror holds ${#debs[@]} files for $name $version, where it should hold one, so iso/make --download comes first" >&2
+    exit 1
+  }
+  [[ $(sha256sum <"${debs[0]}" | cut -d ' ' -f 1) == "$sha" ]] || {
+    echo "${debs[0]##*/} isn't the file the lock names, so nothing was built from it" >&2
+    exit 1
+  }
+  cp "${debs[0]}" "$out/pool/"
+done < <(LC_ALL=C sort -u "$@")
+cd "$out"
+only=(-o APT::FTPArchive::MD5=false -o APT::FTPArchive::SHA1=false -o APT::FTPArchive::SHA512=false)
+apt-ftparchive "${only[@]}" packages pool >"dists/$suite/main/binary-amd64/Packages"
+apt-ftparchive "${only[@]}" -o APT::FTPArchive::Release::Origin=SolanumOS -o APT::FTPArchive::Release::Label=SolanumOS \
+  -o APT::FTPArchive::Release::Suite="$suite" -o APT::FTPArchive::Release::Codename="$suite" \
+  -o APT::FTPArchive::Release::Architectures=amd64 -o APT::FTPArchive::Release::Components=main \
+  -o APT::FTPArchive::Release::Date="$(LC_ALL=C date -u -d "@$SOURCE_DATE_EPOCH" '+%a, %d %b %Y %H:%M:%S +0000')" \
+  release "dists/$suite" >/tmp/Release
+mv /tmp/Release "dists/$suite/Release"
+echo "$(find pool -name '*.deb' | wc -l) packages, each the file its lock names"

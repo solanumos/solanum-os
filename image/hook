@@ -1,0 +1,44 @@
+#!/usr/bin/env bash
+set -euo pipefail
+shopt -s nullglob
+
+root="$1"
+stop() {
+  echo "The image stops here: $1" >&2
+  exit 1
+}
+chroot "$root" dpkg-query -W -f "\${db:Status-Status} \${Package} \${Version}\n" | LC_ALL=C sort >/tmp/installed
+! grep -v '^installed ' /tmp/installed >&2 || stop "these packages aren't fully installed"
+sed 's/^installed //' /tmp/installed >/out/installed
+cut -d ' ' -f 1,2 /locks/image.lock | LC_ALL=C sort >/tmp/locked
+diff /tmp/locked /out/installed >&2 || stop "its packages aren't the lock's (< locked, > installed)"
+while read -r name; do
+  grep -q "^$name " /out/installed || stop "$name isn't in it, and image/holds says it must be"
+done </src/image/holds
+while read -r name; do
+  [[ $name != *- ]] || ! grep -q "^${name%-} " /out/installed || stop "${name%-} is in it, and image/packages leaves it out"
+done </src/image/packages
+people="$(awk -F: '$3 >= 1000 && $3 < 60000 { print $1 }' "$root/etc/passwd")"
+[[ -z $people ]] || stop "it has an account: $people"
+kernels=("$root"/boot/vmlinuz-*)
+((${#kernels[@]} == 1)) || stop "it has ${#kernels[@]} kernels, and the installer builds one boot image"
+[[ -s $root/boot/grub/themes/solanum/theme.txt ]] || stop "GRUB's theme wasn't painted into /boot/grub/themes/solanum"
+[[ -f $root/etc/locale.gen ]] || stop "it has no /etc/locale.gen, so the installer couldn't make a language"
+sed -i 's/^# *\(en_US\.UTF-8 UTF-8\)/\1/' "$root/etc/locale.gen"
+grep -qx 'en_US.UTF-8 UTF-8' "$root/etc/locale.gen" || stop "/etc/locale.gen names no en_US.UTF-8"
+chroot "$root" locale-gen
+rm -f "$root/etc/apt/sources.list" "$root"/etc/apt/sources.list.d/0000*.list "$root/etc/apt/apt.conf.d/99mmdebstrap"
+install -m 644 /src/image/debian.sources "$root/etc/apt/sources.list.d/debian.sources"
+key="$root/usr/share/keyrings/solanum.asc"
+rm -f /out/key.asc
+if [[ -f $key ]]; then
+  cp "$key" /out/key.asc
+elif [[ -f /key/test.asc ]]; then
+  install -m 644 /key/test.asc "$key"
+else
+  stop "solanum-repository brings no key, and a release needs one"
+fi
+rm -f "$root"/boot/initrd.img-* "$root"/{,boot/}initrd.img{,.old} "$root"/etc/ssh/ssh_host_* "$root/etc/hostname" "$root/etc/resolv.conf" \
+  "$root"/var/lib/systemd/{random-seed,credential.secret} "$root/var/lib/NetworkManager/secret_key" "$root/etc/.pwd.lock"
+find "$root/var/log" -type f -delete
+find "$root/root/.cache" -mindepth 1 -delete 2>/dev/null || true
