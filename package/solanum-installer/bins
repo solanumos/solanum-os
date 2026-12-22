@@ -1,3 +1,4 @@
 /usr/lib/solanum/os-install
 /usr/lib/solanum/installer-session
 /usr/bin/solanum-os
+/usr/bin/solanum-os-gtk

@@ -2,7 +2,7 @@ Package: solanum-installer
 Architecture: any
 Maintainer: Ahmadlolbit <ahmadyassin714@gmail.com>
 Depends: ${shlibs:Depends}, mount, fdisk, gdisk, parted, udev, lvm2, cryptsetup-bin, systemd-cryptsetup, btrfs-progs, dosfstools, e2fsprogs, squashfs-tools, efibootmgr, console-setup, kbd, pciutils, pkexec, libpam-systemd
-Recommends: cage
+Recommends: cage, orca, speech-dispatcher, fonts-ibm-plex
 Section: admin
 Priority: optional
 Homepage: https://github.com/solanumos/solanum-os
@@ -12,7 +12,9 @@ Description: The installer of Solanum's ISO
  the graphics driver, and why a disk can't take the system. solanum-os plan
  says the same without root, from the disks or from recordings of them.
  solanum-os alone is the installer on a console: its pages from the keyboard
- and the disk to the recovery key, on 80 columns by 24 lines.
+ and the disk to the recovery key, on 80 columns by 24 lines. solanum-os-gtk
+ is the same pages in a window: F2 starts the screen reader, F3 makes the
+ letters larger.
  .
  os-install apply does it: it makes the plan again, erases only the disk
  whose name you typed and whose WWN or serial still matches, stops at the
