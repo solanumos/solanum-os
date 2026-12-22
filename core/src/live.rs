@@ -1,0 +1,93 @@
+use std::fs;
+use std::path::Path;
+
+use solanum_common::words::t;
+
+pub const PLACES: &str = "/run/initramfs";
+pub const IMAGE: &str = "/run/initramfs/live/LiveOS/squashfs.img";
+pub const LAYER: &str = "/run/initramfs/live/solanum/installer.squashfs";
+pub const POOL: &str = "/run/initramfs/live/pool";
+const DEVICE: &str = "/run/initramfs/livedev";
+const CMDLINE: &str = "/proc/cmdline";
+const UEFI: &str = "/sys/firmware/efi";
+const SECURE_BOOT: &str =
+    "/sys/firmware/efi/efivars/SecureBoot-8be4df61-93ca-11d2-aa0d-00e098032b8c";
+const ATTRIBUTES: usize = 4;
+
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Live {
+    pub started: bool,
+    pub device: Option<String>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Block {
+    NotLive,
+    Legacy,
+    SecureBoot,
+}
+
+pub fn started(cmdline: &str) -> bool {
+    cmdline
+        .split_whitespace()
+        .map(|word| word.trim_matches('"'))
+        .any(|word| {
+            word == "rd.live.image"
+                || word.starts_with("rd.live.image=")
+                || word.starts_with("root=live:")
+        })
+}
+
+impl Live {
+    pub fn read() -> Live {
+        let device = fs::canonicalize(DEVICE).ok();
+        Live {
+            started: fs::read_to_string(CMDLINE).map_or(true, |text| started(&text)),
+            device: device.map(|path| path.to_string_lossy().into_owned()),
+        }
+    }
+}
+
+pub fn secure_boot(variable: &[u8]) -> bool {
+    variable.get(ATTRIBUTES) == Some(&1)
+}
+
+pub fn blocks() -> Vec<Block> {
+    let mut found = Vec::new();
+    if !Path::new(IMAGE).is_file() {
+        found.push(Block::NotLive);
+    }
+    if !Path::new(UEFI).is_dir() {
+        found.push(Block::Legacy);
+    } else if fs::read(SECURE_BOOT).is_ok_and(|data| secure_boot(&data)) {
+        found.push(Block::SecureBoot);
+    }
+    found
+}
+
+impl Block {
+    pub fn word(self) -> &'static str {
+        match self {
+            Block::NotLive => "not-live",
+            Block::Legacy => "legacy",
+            Block::SecureBoot => "secure-boot",
+        }
+    }
+
+    pub fn words(self) -> String {
+        match self {
+            Block::NotLive => t(
+                "The installer runs only from the SolanumOS stick: %s isn't here",
+                &[&IMAGE],
+            ),
+            Block::Legacy => t(
+                "This computer started the stick in legacy BIOS mode, and SolanumOS needs UEFI. Restart, and pick the stick's UEFI entry in the boot menu",
+                &[],
+            ),
+            Block::SecureBoot => t(
+                "Secure Boot is on, and SolanumOS doesn't start with it. Restart into the firmware's settings (often F2, F10 or Del) and turn it off. If Windows uses BitLocker, have its recovery key at hand first: Windows asks for it once Secure Boot is off",
+                &[],
+            ),
+        }
+    }
+}

@@ -1,0 +1,12 @@
+polkit.addRule(function(action, subject) {
+    var allowed = ["plan", "apply", "save-key", "save-log"].map(function(verb) {
+        return "org.solanumos.installer." + verb;
+    });
+    allowed.push("org.freedesktop.login1.reboot");
+    allowed.push("org.freedesktop.login1.reboot-multiple-sessions");
+    allowed.push("org.freedesktop.login1.set-reboot-to-firmware-setup");
+    if (allowed.indexOf(action.id) >= 0 && subject.user == "installer") {
+        return polkit.Result.YES;
+    }
+    return polkit.Result.NOT_HANDLED;
+});

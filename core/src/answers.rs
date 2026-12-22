@@ -3,16 +3,18 @@ use std::path::Path;
 use std::sync::OnceLock;
 
 use regex::Regex;
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 use solanum_common::words::t;
+
+use crate::choices::{self, LANGUAGES};
+use crate::keyboards;
 
 const LONGEST_USER: usize = 32;
 const LONGEST_HOST: usize = 63;
 const STRONG: usize = 12;
-const LIVE_USER: &str = "installer";
 const ACCOUNTS: [&str; 2] = ["/etc/passwd", "/etc/group"];
 const ZONES: &str = "/usr/share/zoneinfo";
-const TAKEN: [&str; 21] = [
+const TAKEN: [&str; 22] = [
     "root",
     "daemon",
     "bin",
@@ -34,23 +36,32 @@ const TAKEN: [&str; 21] = [
     "messagebus",
     "sddm",
     "polkitd",
+    "installer",
 ];
 
-#[derive(Clone, PartialEq, Eq, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Deserialize, Serialize)]
 #[serde(default)]
-pub struct Answers {
+pub struct Wishes {
     pub disk: String,
-    pub password: String,
+    pub disk_id: String,
     pub user: String,
     pub name: String,
-    pub secret: String,
     pub host: String,
     pub zone: String,
     pub keyboard: String,
     pub locale: String,
-    pub disk_id: String,
     #[serde(rename = "recovery_key")]
     pub key: bool,
+    pub free_driver: bool,
+}
+
+#[derive(Clone, Default, PartialEq, Eq, Deserialize)]
+#[serde(default)]
+pub struct Answers {
+    pub password: String,
+    pub secret: String,
+    #[serde(flatten)]
+    pub wishes: Wishes,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -64,7 +75,13 @@ pub enum Field {
     Name,
     Host,
     Zone,
+    Keyboard,
     Locale,
+    Key,
+    Free,
+    Same,
+    Typed,
+    Back,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -153,9 +170,6 @@ fn typable(text: &str) -> bool {
 }
 
 fn known(name: &str) -> bool {
-    if name == LIVE_USER {
-        return false;
-    }
     ACCOUNTS.iter().any(|path| {
         let text = fs::read_to_string(path).unwrap_or_default();
         text.lines()
@@ -197,12 +211,15 @@ pub fn user_fault(user: &str) -> Option<Fault> {
 }
 
 pub fn name_fault(name: &str) -> Option<Fault> {
-    let odd = name.contains([':', ',', '\n']);
-    let words = t("The full name can't have : or , in it", &[]);
-    odd.then_some(Fault {
-        field: Field::Name,
-        words,
-    })
+    if breaks(name) {
+        let breaking = "The full name can't have a tab or a line break in it";
+        return fault(Field::Name, &t(breaking, &[]));
+    }
+    if name.contains([':', ',']) {
+        let odd = "The full name can't have : or , in it";
+        return fault(Field::Name, &t(odd, &[]));
+    }
+    None
 }
 
 pub fn host_fault(host: &str) -> Option<Fault> {
@@ -221,20 +238,25 @@ pub fn host_fault(host: &str) -> Option<Fault> {
     None
 }
 
+fn secret_fault(secret: &str) -> Option<Fault> {
+    fault(Field::Secret, &weak(weakness(secret)?, false))
+}
+
 pub fn you_fault(answers: &Answers, again: &str) -> Option<Fault> {
     if answers.secret.is_empty() {
         return fault(Field::Secret, &t("Type a password for logging in", &[]));
     }
-    if let Some(weakness) = weakness(&answers.secret) {
-        return fault(Field::Secret, &weak(weakness, false));
+    if let Some(weak) = secret_fault(&answers.secret) {
+        return Some(weak);
     }
     if answers.secret != again {
         let differ = "The two passwords differ: type the second again";
         return fault(Field::Again, &t(differ, &[]));
     }
-    user_fault(&answers.user)
-        .or_else(|| name_fault(&answers.name))
-        .or_else(|| host_fault(&answers.host))
+    let wishes = &answers.wishes;
+    user_fault(&wishes.user)
+        .or_else(|| name_fault(&wishes.name))
+        .or_else(|| host_fault(&wishes.host))
 }
 
 pub fn time_fault(zone: &str) -> Option<Fault> {
@@ -246,21 +268,73 @@ pub fn time_fault(zone: &str) -> Option<Fault> {
     })
 }
 
-impl Default for Answers {
-    fn default() -> Answers {
-        Answers {
+pub fn keyboard_fault(id: &str) -> Option<Fault> {
+    if id.is_empty() {
+        return fault(Field::Keyboard, &t("Pick a keyboard layout first", &[]));
+    }
+    if let Some(layout) = keyboards::unknown(id) {
+        let none = "There's no keyboard layout %s";
+        return fault(Field::Keyboard, &t(none, &[&layout]));
+    }
+    if let Some(layout) = keyboards::twice(id) {
+        let twice = "The keyboard layout %s is there twice";
+        return fault(Field::Keyboard, &t(twice, &[&layout]));
+    }
+    if id.split(',').count() > keyboards::MOST {
+        let many = "A keyboard takes %d layouts at most";
+        return fault(Field::Keyboard, &t(many, &[&keyboards::MOST]));
+    }
+    None
+}
+
+pub fn locale_fault(locale: &str) -> Option<Fault> {
+    if !fits(|shapes| &shapes.locale, locale) {
+        let shape = "The language isn't one like en_US.UTF-8";
+        return fault(Field::Locale, &t(shape, &[]));
+    }
+    let list = fs::read_to_string(LANGUAGES).ok()?;
+    if choices::locales(&list).contains(locale) {
+        return None;
+    }
+    fault(Field::Locale, &t("There's no language %s", &[&locale]))
+}
+
+impl Default for Wishes {
+    fn default() -> Wishes {
+        Wishes {
             disk: String::new(),
-            password: String::new(),
+            disk_id: String::new(),
             user: String::new(),
             name: String::new(),
-            secret: String::new(),
             host: String::new(),
             zone: String::new(),
             keyboard: String::new(),
             locale: String::new(),
-            disk_id: String::new(),
             key: true,
+            free_driver: false,
         }
+    }
+}
+
+impl Wishes {
+    fn disk_fault(&self) -> Option<Fault> {
+        match self.disk.starts_with("/dev/") {
+            true => None,
+            false => fault(Field::Disk, &t("Pick a disk first", &[])),
+        }
+    }
+
+    pub fn faults(&self) -> Vec<Fault> {
+        let all = [
+            self.disk_fault(),
+            user_fault(&self.user),
+            name_fault(&self.name),
+            host_fault(&self.host),
+            time_fault(&self.zone),
+            keyboard_fault(&self.keyboard),
+            locale_fault(&self.locale),
+        ];
+        all.into_iter().flatten().collect()
     }
 }
 
@@ -274,34 +348,34 @@ impl Answers {
         if let Some(field) = missing {
             return fault(field, &t("A password is missing", &[]));
         }
-        let breaking = "A password can't have a tab or a line break in it";
-        match (breaks(&self.password), breaks(&self.secret)) {
-            (true, _) => fault(Field::Password, &t(breaking, &[])),
-            (false, true) => fault(Field::Secret, &t(breaking, &[])),
-            (false, false) => None,
-        }
-    }
-
-    fn places_fault(&self) -> Option<Fault> {
-        if !fits(|shapes| &shapes.zone, &self.zone) {
-            let zone = "The time zone isn't one like Europe/Istanbul";
-            return fault(Field::Zone, &t(zone, &[]));
-        }
-        if !fits(|shapes| &shapes.locale, &self.locale) {
-            let locale = "The language isn't one like en_US.UTF-8";
-            return fault(Field::Locale, &t(locale, &[]));
-        }
-        None
+        lock_fault(&self.password, &self.password).or_else(|| secret_fault(&self.secret))
     }
 
     pub fn fault(&self) -> Option<Fault> {
-        if !self.disk.starts_with("/dev/") {
-            return fault(Field::Disk, &t("Pick a disk first", &[]));
+        let passwords = self.passwords_fault();
+        passwords.or_else(|| self.wishes.faults().into_iter().next())
+    }
+}
+
+impl Field {
+    pub fn word(self) -> &'static str {
+        match self {
+            Field::Disk => "disk",
+            Field::Password => "password",
+            Field::Twice => "twice",
+            Field::Secret => "secret",
+            Field::Again => "again",
+            Field::User => "user",
+            Field::Name => "name",
+            Field::Host => "host",
+            Field::Zone => "zone",
+            Field::Keyboard => "keyboard",
+            Field::Locale => "locale",
+            Field::Key => "recovery_key",
+            Field::Free => "free_driver",
+            Field::Same => "same",
+            Field::Typed => "typed",
+            Field::Back => "back",
         }
-        self.passwords_fault()
-            .or_else(|| user_fault(&self.user))
-            .or_else(|| name_fault(&self.name))
-            .or_else(|| host_fault(&self.host))
-            .or_else(|| self.places_fault())
     }
 }

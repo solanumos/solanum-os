@@ -1,0 +1,21 @@
+[Unit]
+Description=A root shell on tty2, for rescue
+After=plymouth-quit-wait.service getty@tty2.service
+Conflicts=getty@tty2.service
+ConditionPathExists=/dev/tty2
+
+[Service]
+ExecStart=/usr/bin/bash --login
+Environment=HOME=/root
+WorkingDirectory=/root
+Restart=always
+RestartSec=0
+TTYPath=/dev/tty2
+TTYReset=yes
+TTYVHangup=yes
+TTYVTDisallocate=yes
+StandardInput=tty
+StandardOutput=tty
+StandardError=tty
+KillSignal=SIGHUP
+IgnoreSIGPIPE=no

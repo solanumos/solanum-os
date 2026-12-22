@@ -1,0 +1,9 @@
+[Unit]
+Description=SolanumOS's installer
+Requires=basic.target
+After=basic.target
+Conflicts=rescue.service rescue.target
+Wants=solanum-installer@tty1.service solanum-installer@ttyS0.service solanum-installer-shell.service
+Wants=dbus.socket systemd-logind.service console-setup.service NetworkManager.service
+Wants=plymouth-quit.service plymouth-quit-wait.service
+AllowIsolate=yes

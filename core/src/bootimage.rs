@@ -29,6 +29,16 @@ const LOCK: [&str; 4] = [
     "lib/systemd/system-generators/systemd-cryptsetup-generator",
     "libcryptsetup.so.12",
 ];
+const CONSOLE: [&str; 5] = [
+    "bin/setupcon",
+    "bin/loadkeys",
+    "bin/kbd_mode",
+    "lib/udev/console-setup",
+    "10-console.rules",
+];
+const SPLASH: &str = "sbin/plymouthd";
+const LAYOUT_RULES: &str = "share/X11/xkb/rules/evdev";
+const LAYOUTS: &str = "share/X11/xkb/symbols";
 const TPM: [&str; 5] = [
     "libcryptsetup-token-systemd-tpm2.so",
     "libtss2-esys.so.0",
@@ -36,6 +46,8 @@ const TPM: [&str; 5] = [
     "libtss2-rc.so.0",
     "libtss2-tcti-device.so.0",
 ];
+
+pub type Look = fn(&Path) -> Command;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Lock {
@@ -69,6 +81,9 @@ pub enum Problem {
     NotByUuid(String),
     NoWait(String),
     NoTpm(String),
+    Layout(String),
+    Splash,
+    Console,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -101,6 +116,15 @@ pub fn list(image: &Path) -> Command {
 
 pub fn crypttab(image: &Path) -> Command {
     looks(image).1
+}
+
+pub fn file(image: &Path, name: &str) -> Command {
+    let image = image.to_string_lossy().into_owned();
+    Command {
+        program: "lsinitrd",
+        args: vec!["-f".to_string(), name.to_string(), image],
+        input: Input::Nothing,
+    }
 }
 
 pub fn rebuild(boot: &Path, release: &str) -> Rebuild {
@@ -309,6 +333,22 @@ fn lock_problems(image: &Image, paths: &BTreeSet<String>, lock: &Lock) -> Vec<Pr
     problems
 }
 
+pub fn keyboard_problems(listing: &str, layouts: &[&str]) -> Vec<Problem> {
+    let paths = paths(listing);
+    let missing = |piece: &&&str| !there(&paths, piece);
+    let console = CONSOLE.iter().filter(missing);
+    let mut problems: Vec<Problem> = console.map(|piece| Problem::Piece(piece)).collect();
+    if there(&paths, SPLASH) {
+        if !there(&paths, LAYOUT_RULES) {
+            problems.push(Problem::Piece(LAYOUT_RULES));
+        }
+        let gone = |layout: &&&str| !paths.contains(&format!("{LAYOUTS}/{layout}"));
+        let gone = layouts.iter().filter(gone);
+        problems.extend(gone.map(|layout| Problem::Layout(layout.to_string())));
+    }
+    problems
+}
+
 impl Image {
     pub fn read(listed: &Output, crypttab: &Output) -> Image {
         Image {
@@ -373,6 +413,9 @@ impl fmt::Display for Problem {
             }
             Problem::NoWait(uuid) => format!("{WAITS_FOR}luks-{uuid}"),
             Problem::NoTpm(mapper) => t("%s for %s", &[&TPM_OPTION, mapper]),
+            Problem::Layout(id) => t("the boot splash's keyboard layout %s", &[id]),
+            Problem::Splash => t("your keyboard's layout for the boot splash", &[]),
+            Problem::Console => t("your keyboard's layout for the console", &[]),
         };
         formatter.write_str(&words)
     }
