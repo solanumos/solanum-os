@@ -219,10 +219,12 @@ impl Install<'_> {
             };
             let code = self.halted(step, halt);
             self.undo(&plan.steps[..=at]);
+            self.closed();
             self.left();
             self.pack(places);
             return code;
         }
+        self.closed();
         self.finished()
     }
 
@@ -230,6 +232,11 @@ impl Install<'_> {
         self.open.extend(undo);
         let erased = self.erase == Erase::Done;
         self.hands.if_it_breaks(&self.open, erased);
+    }
+
+    fn closed(&mut self) {
+        self.open.clear();
+        self.opens(Vec::new());
     }
 
     fn say(&mut self, kind: Kind, text: &str, items: &[&str]) {
