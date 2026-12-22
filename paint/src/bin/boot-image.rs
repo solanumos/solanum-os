@@ -20,9 +20,15 @@ fn built(release: &str, installed: bool) -> Result<(), String> {
         false => Wants::Everything,
     };
     let mut here = Here::default().saying(|words| eprintln!("{words}"));
-    let needs = images::needs(&places, release)?;
-    if let Some(lacks) = images::build_for(&places, &mut here, &needs, wants)? {
-        eprintln!("{lacks}");
+    let made = images::needs(&places, release)
+        .and_then(|needs| images::build_for(&places, &mut here, &needs, wants));
+    let words = made.inspect_err(|why| {
+        if installed {
+            let _ = look::kept(&places, release, why);
+        }
+    })?;
+    if let Some(words) = words {
+        eprintln!("{words}");
     }
     let _ = look::look(&places, &mut here);
     Ok(())

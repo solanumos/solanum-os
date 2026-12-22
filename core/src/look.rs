@@ -46,6 +46,7 @@ pub type Images = BTreeMap<String, Seen>;
 pub enum Fit {
     Starts { pin: bool },
     Lacks(String),
+    Older,
     Unseen,
     Missing,
 }
@@ -76,6 +77,10 @@ fn stamp(image: &Path) -> Option<(u64, i64)> {
     Some((info.size(), info.mtime()))
 }
 
+fn keyboard(places: &Places) -> String {
+    keymap::settings(places).unwrap_or_else(|why| why)
+}
+
 pub fn fit(places: &Places, release: &str) -> Fit {
     let Some((size, changed)) = stamp(&bootimage::path(&places.boot(), release)) else {
         return Fit::Missing;
@@ -83,13 +88,31 @@ pub fn fit(places: &Places, release: &str) -> Fit {
     let images: Images = noted(places, IMAGES).unwrap_or_default();
     let seen = images
         .get(release)
-        .filter(|seen| (seen.size, seen.changed) == (size, changed))
-        .filter(|seen| keymap::written(places).as_ref() == Ok(&seen.keyboard));
+        .filter(|seen| (seen.size, seen.changed) == (size, changed));
     match seen {
         None => Fit::Unseen,
+        Some(seen) if seen.keyboard != keyboard(places) => Fit::Older,
         Some(seen) if seen.lacks.is_empty() => Fit::Starts { pin: seen.pin },
         Some(seen) => Fit::Lacks(seen.lacks.clone()),
     }
+}
+
+pub fn kept(places: &Places, release: &str, why: &str) -> Result<(), String> {
+    let Some((size, changed)) = stamp(&bootimage::path(&places.boot(), release)) else {
+        return Ok(());
+    };
+    let words =
+        "The kernel %s was installed again, and its boot image is still the one from before: %s";
+    let seen = Seen {
+        size,
+        changed,
+        lacks: t(words, &[&release, &why]),
+        pin: false,
+        keyboard: keyboard(places),
+    };
+    let mut images: Images = noted(places, IMAGES).unwrap_or_default();
+    images.insert(release.to_string(), seen);
+    note(places, IMAGES, &images)
 }
 
 fn header(runs: &mut dyn Runs, root: &Root) -> Result<Header, String> {
@@ -136,7 +159,7 @@ fn judged(
 
 fn look_at_images(places: &Places, runs: &mut dyn Runs, root: &Root) -> Result<(), String> {
     let before: Images = noted(places, IMAGES).unwrap_or_default();
-    let keyboard = keymap::written(places)?;
+    let keyboard = keyboard(places);
     let mut images = Images::new();
     for release in kernels::releases(&places.boot()) {
         let Some((size, changed)) = stamp(&bootimage::path(&places.boot(), &release)) else {

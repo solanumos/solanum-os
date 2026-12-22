@@ -90,11 +90,21 @@ fn image(found: &Kernels) {
             &first,
             &build,
         ),
+        Fit::Older => finding(
+            IMAGE,
+            "warn",
+            &t(
+                "The boot image for %s is older than your keyboard's settings, so the start may ask for the disk password on another layout",
+                &[&release],
+            ),
+            &first,
+            &build,
+        ),
         Fit::Unseen => finding(
             IMAGE,
             "skip",
             &t(
-                "The boot image for %s hasn't been looked at since it was made or your keyboard's layout changed: only root can read it",
+                "The boot image for %s hasn't been looked at since it was made: only root can read it",
                 &[&release],
             ),
             "",

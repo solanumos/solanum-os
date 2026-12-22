@@ -181,12 +181,15 @@ fn sourced(places: &Places) -> Result<String, String> {
     }
 }
 
-pub fn yours(places: &Places) -> Result<Option<Yours>, String> {
-    let written = written(places)?;
-    if written.is_empty() {
-        return Ok(None);
+pub fn settings(places: &Places) -> Result<String, String> {
+    match written(places)?.is_empty() {
+        true => Ok(String::new()),
+        false => sourced(places),
     }
-    let settings = sourced(places)?;
+}
+
+pub fn yours(places: &Places) -> Result<Option<Yours>, String> {
+    let (written, settings) = (written(places)?, settings(places)?);
     if texts::layouts(&settings).is_empty() {
         return Ok(None);
     }
