@@ -243,9 +243,9 @@ fn part(part: &Device) -> Part {
 
 fn erased(disk: &Device) -> Erased {
     let words = match disk.contents() {
-        Contents::Windows => "Windows and everything else on %s is erased",
-        Contents::Linux => "Linux and everything else on %s is erased",
-        _ => "Everything on %s is erased",
+        Contents::Windows => "Installing erases Windows and everything else on %s",
+        Contents::Linux => "Installing erases Linux and everything else on %s",
+        _ => "Installing erases everything on %s",
     };
     Erased {
         path: disk.path.clone(),
