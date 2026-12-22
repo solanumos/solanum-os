@@ -333,6 +333,10 @@ fn lock_problems(image: &Image, paths: &BTreeSet<String>, lock: &Lock) -> Vec<Pr
     problems
 }
 
+pub fn splashes(listing: &str) -> bool {
+    there(&paths(listing), SPLASH)
+}
+
 pub fn keyboard_problems(listing: &str, layouts: &[&str]) -> Vec<Problem> {
     let paths = paths(listing);
     let missing = |piece: &&&str| !there(&paths, piece);

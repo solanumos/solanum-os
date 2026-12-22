@@ -177,7 +177,8 @@ pub fn problems(
     wanted: &Keymap,
 ) -> Vec<Problem> {
     let mut found = bootimage::keyboard_problems(listing, &texts::layouts(keyboard));
-    if !splash.ok() || splash.text().trim() != keyboard.trim() {
+    let same = splash.ok() && splash.text().trim() == keyboard.trim();
+    if bootimage::splashes(listing) && !same {
         found.push(Problem::Splash);
     }
     if !console.ok() || Keymap::parse(&console.text()) != *wanted {
