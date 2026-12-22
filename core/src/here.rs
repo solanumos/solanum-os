@@ -3,6 +3,7 @@ use std::fs::{self, DirBuilder, File};
 use std::io::{self, ErrorKind};
 use std::os::unix::fs::{DirBuilderExt, PermissionsExt, chown};
 use std::path::Path;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
@@ -33,6 +34,7 @@ const LONG: Duration = Duration::from_secs(2 * 60 * 60);
 const SLOW: [&str; 3] = ["unsquashfs", "apt-get", "dracut"];
 
 static UNDO: Mutex<Vec<Command>> = Mutex::new(Vec::new());
+static ERASED: AtomicBool = AtomicBool::new(false);
 
 #[derive(Default)]
 pub struct Here {
@@ -117,7 +119,12 @@ pub fn clean_up() -> Vec<String> {
 }
 
 pub fn broken() -> Vec<Event> {
-    let words = "The installer itself broke. What it erased stays erased";
+    let words = match ERASED.load(Ordering::SeqCst) {
+        true => {
+            "The installer itself broke. The disk was erased, and the install on it isn't finished"
+        }
+        false => "The installer itself broke. What was on the disk may be gone",
+    };
     let mut events = vec![Event::new(Kind::Fail, &t(words, &[]))];
     let left = clean_up();
     if left.is_empty() {
@@ -210,8 +217,9 @@ impl Hands for Here {
         bootimage::wanted(Path::new(&modules), release, &names, &disk)
     }
 
-    fn if_it_breaks(&mut self, undo: &[Command]) {
-        undoing().extend_from_slice(undo);
+    fn if_it_breaks(&mut self, undo: &[Command], erased: bool) {
+        *undoing() = undo.to_vec();
+        ERASED.store(erased, Ordering::SeqCst);
     }
 
     fn keep(&mut self, from: &Path, folder: &str) -> Result<(), String> {

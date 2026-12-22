@@ -71,6 +71,7 @@ struct Install<'a> {
     touched: bool,
     released: bool,
     erase: Erase,
+    open: Vec<Command>,
 }
 
 impl From<String> for Halt {
@@ -165,6 +166,7 @@ pub fn apply(request: &Request, hands: &mut dyn Hands, face: &mut dyn Face, plac
         touched: false,
         released: false,
         erase: Erase::No,
+        open: Vec::new(),
     };
     install.whole(&ready.plan, places)
 }
@@ -211,7 +213,7 @@ impl Install<'_> {
         facts::before(self.request, self.hands, &mut self.log);
         let total = plan.steps.len();
         for (at, step) in plan.steps.iter().enumerate() {
-            self.hands.if_it_breaks(&closing(step));
+            self.opens(closing(step));
             let Err(halt) = self.step(step, total) else {
                 continue;
             };
@@ -222,6 +224,12 @@ impl Install<'_> {
             return code;
         }
         self.finished()
+    }
+
+    fn opens(&mut self, undo: Vec<Command>) {
+        self.open.extend(undo);
+        let erased = self.erase == Erase::Done;
+        self.hands.if_it_breaks(&self.open, erased);
     }
 
     fn say(&mut self, kind: Kind, text: &str, items: &[&str]) {
@@ -416,6 +424,7 @@ impl Install<'_> {
             Ok(output) if output.ok() => {
                 if command.erases() {
                     self.erase = Erase::Done;
+                    self.opens(Vec::new());
                 }
                 return self.showed(command, &output);
             }
