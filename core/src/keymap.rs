@@ -6,6 +6,7 @@ use solanum_common::words::t;
 use crate::bootimage::{self, Problem};
 use crate::commands;
 use crate::hands::Hands;
+use crate::luks::{Command, Input};
 use crate::texts;
 
 pub const LOADER: &str = "usr/bin/setupcon";
@@ -74,22 +75,50 @@ impl Keymap {
     }
 }
 
-pub fn made(hands: &mut dyn Hands, id: &str) -> Result<String, String> {
+pub fn make(keyboard: &str) -> Command {
+    let given = |key: &str, otherwise: &str| match texts::value(keyboard, key) {
+        "" => otherwise.to_string(),
+        value => value.to_string(),
+    };
+    let backspace = match texts::value(keyboard, "BACKSPACE") {
+        "bs" => "bs",
+        _ => "del",
+    };
+    let args = vec![
+        "-backspace".to_string(),
+        backspace.to_string(),
+        "-model".to_string(),
+        given("XKBMODEL", "pc105"),
+        given("XKBLAYOUT", ""),
+        given("XKBVARIANT", ""),
+        given("XKBOPTIONS", ""),
+    ];
+    Command {
+        program: commands::MAKES_KEYMAPS,
+        args,
+        input: Input::Nothing,
+    }
+}
+
+fn whole(output: &Output, layout: &str) -> Result<String, String> {
     let failed = |why: &str| {
         let words = "The keyboard layout %s can't be made ready for the start: %s";
-        t(words, &[&id, &why])
+        t(words, &[&layout, &why])
     };
-    let command = commands::make_keymap(&texts::keyboard(id));
-    let made = hands.run(&command, None, &mut |_| {})?;
-    if !made.ok() {
-        let errors = made.errors();
+    if !output.ok() {
+        let errors = output.errors();
         return Err(failed(errors.trim().lines().last().unwrap_or_default()));
     }
-    let text = made.text();
+    let text = output.text();
     match Keymap::parse(&text) == Keymap::default() {
         true => Err(failed(&t("its keymap is empty", &[]))),
         false => Ok(text),
     }
+}
+
+pub fn made(hands: &mut dyn Hands, id: &str) -> Result<String, String> {
+    let command = commands::make_keymap(&texts::keyboard(id));
+    whole(&hands.run(&command, None, &mut |_| {})?, id)
 }
 
 pub fn of(hands: &mut dyn Hands, id: &str) -> Result<Keymap, String> {
@@ -136,4 +165,19 @@ pub fn problems(
         found.push(Problem::Console);
     }
     found
+}
+
+pub fn judged(
+    listing: &str,
+    keyboard: &str,
+    wanted: &Keymap,
+    file: &mut dyn FnMut(&str) -> Result<Output, String>,
+) -> Result<Vec<Problem>, String> {
+    let splash = file(SPLASH)?;
+    let loader = file(LOADER)?;
+    let console = match loaded(&loader.text()) {
+        Some(place) => file(place.trim_start_matches('/'))?,
+        None => Output::default(),
+    };
+    Ok(problems(listing, &splash, &console, keyboard, wanted))
 }

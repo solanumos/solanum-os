@@ -518,18 +518,10 @@ impl Install<'_> {
         listing: &str,
         keyboard: &str,
     ) -> Result<Vec<Problem>, String> {
+        let wanted = self.keymap.clone();
         let mut file =
             |name: &str| self.ran(&commands::within(&bootimage::file(image, name)), false);
-        let splash = file(keymap::SPLASH)?;
-        let loader = file(keymap::LOADER)?;
-        let console = match keymap::loaded(&loader.text()) {
-            Some(place) => file(place.trim_start_matches('/'))?,
-            None => Output::default(),
-        };
-        let wanted = &self.keymap;
-        Ok(keymap::problems(
-            listing, &splash, &console, keyboard, wanted,
-        ))
+        keymap::judged(listing, keyboard, &wanted, &mut file)
     }
 
     fn keep_order(&mut self) -> Result<(), String> {

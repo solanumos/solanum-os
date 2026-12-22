@@ -10,10 +10,10 @@ use crate::bootimage::Rebuild;
 use crate::disks::{Device, ROOT_NAME, Stick, UNFINISHED};
 use crate::drivers::Driver;
 use crate::holds::Holds;
+use crate::keymap;
 use crate::layout::{Ids, MAPPER, VOLUMES, Volume, partition};
 use crate::live::{IMAGE, POOL};
 use crate::luks::{self, Input};
-use crate::texts;
 
 pub const TARGET: &str = "/target";
 pub const POOL_LIST: &str = "/run/solanum-pool.list";
@@ -402,17 +402,9 @@ pub fn make_languages() -> Command {
 }
 
 pub fn make_keymap(keyboard: &str) -> Command {
-    let value = |key: &str| texts::value(keyboard, key);
-    let args = [
-        "-backspace",
-        "del",
-        "-model",
-        value("XKBMODEL"),
-        value("XKBLAYOUT"),
-        value("XKBVARIANT"),
-        value("XKBOPTIONS"),
-    ];
-    command(MAKES_KEYMAPS, &args)
+    let make = keymap::make(keyboard);
+    let args: Vec<&str> = make.args.iter().map(String::as_str).collect();
+    command(make.program, &args)
 }
 
 pub fn save_keymap() -> Command {
