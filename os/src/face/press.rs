@@ -156,7 +156,7 @@ impl Face {
         let mut text = self.desk.typed_in(field).to_string();
         match key.code {
             KeyCode::Enter if field == Field::Typed => {
-                let words = "Go down to Install, and choose it there";
+                let words = "That's the disk. The line below erases it and installs";
                 let wrong = self.desk.wrong(Page::Review);
                 self.desk.note = Some(match wrong {
                     Some(wrong) => (Status::Fail, wrong.words),

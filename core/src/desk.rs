@@ -428,7 +428,7 @@ impl Desk {
         if !name.is_empty() && self.typed == name {
             return None;
         }
-        let words = "Type %s first: it's the disk that's erased";
+        let words = "Type %s first, so that the right disk is erased";
         Some(Wrong {
             field: Some(Field::Typed),
             words: t(words, &[&name]),

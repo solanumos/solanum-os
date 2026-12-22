@@ -114,7 +114,7 @@ impl Desk {
             true => t(", encrypted", &[]),
             false => String::new(),
         };
-        let help = "Pick this disk. Everything on it is erased at the end";
+        let help = "Pick this disk";
         Row::Button(Button {
             label: format!("{} · {}{encrypted}", disk.words, disk.holds),
             chosen: Some(self.picked() == Some(disk)),
@@ -145,7 +145,9 @@ impl Desk {
 
     fn disk(&self) -> Vec<Row> {
         let mut rows = vec![
-            words("SolanumOS takes the whole disk and encrypts it."),
+            words(
+                "SolanumOS takes the whole disk: what's on it is erased, and the new system is encrypted. Nothing is erased before the last page.",
+            ),
             Row::Gap,
         ];
         let (fit, refused): (Vec<&Shown>, Vec<&Shown>) = self
@@ -321,9 +323,16 @@ impl Desk {
         if name.is_empty() {
             return rows;
         }
-        let ask = t("Type %s to erase it", &[&name]);
+        let ask = t("Type %s to go on", &[&name]);
         let off = self.wrong(Page::Review).map(|wrong| wrong.words);
-        let install = Button::new(Act::Install, "Install", "Erase the disk and install");
+        let install = Button {
+            label: t("Erase %s and install", &[&name]),
+            ..Button::new(
+                Act::Install,
+                "",
+                "It starts at once, and takes a few minutes",
+            )
+        };
         rows.extend([
             Row::Gap,
             Entry::row(
