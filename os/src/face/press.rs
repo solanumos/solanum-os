@@ -74,6 +74,13 @@ impl Face {
         self.hold(found.unwrap_or(0));
     }
 
+    pub fn reach(&mut self, act: &Act) {
+        let found = |id: Id| matches!(id, Id::Act(each, _) if each == *act);
+        if let Some(at) = self.ids().into_iter().position(found) {
+            self.hold(at);
+        }
+    }
+
     fn walk(&mut self, by: isize) {
         let last = self.ids().len().saturating_sub(1);
         self.hold(self.place.at.saturating_add_signed(by).min(last));
@@ -195,7 +202,10 @@ impl Face {
                     return;
                 };
                 match picker.what {
-                    What::Field(field) => self.set(field, &id),
+                    What::Field(field) => {
+                        self.set(field, &id);
+                        self.walk(1);
+                    }
                     What::Stick(verb, sticks) => self.save(verb, &id, &sticks),
                 }
             }

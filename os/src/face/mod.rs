@@ -71,7 +71,10 @@ impl Face {
             self.arrive();
         }
         self.go(then);
-        self.settle();
+        match act {
+            Act::Pick(_) => self.reach(&Act::Next),
+            _ => self.settle(),
+        }
     }
 
     fn set(&mut self, field: Field, value: &str) {
