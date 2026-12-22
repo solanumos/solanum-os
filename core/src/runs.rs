@@ -56,6 +56,7 @@ pub struct Here {
     places: Places,
     held: Option<(Held, Hold)>,
     apt: Option<File>,
+    inside: bool,
 }
 
 struct Credentials {
@@ -117,6 +118,13 @@ impl Drop for Credentials {
 }
 
 impl Here {
+    pub fn inside_apt() -> Here {
+        Here {
+            inside: true,
+            ..Here::default()
+        }
+    }
+
     pub fn under(places: Places) -> Here {
         Here {
             places,
@@ -139,6 +147,9 @@ impl Runs for Here {
     }
 
     fn without_apt(&mut self) -> Result<(), String> {
+        if self.inside {
+            return Ok(());
+        }
         self.begin()?;
         if self.apt.is_none() {
             let mut says = |words: &str| events::send(&Event::new(Kind::Busy, words));
