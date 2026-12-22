@@ -37,6 +37,8 @@ const LISTS_DISKS: &str = "lsblk";
 const LISTS_IMAGE: &str = "lsinitrd";
 const BOOT_ORDER: &str = "efibootmgr";
 const KEY: &str = "/usr/share/keyrings/solanum.asc";
+const OPENS_DISK: &str = "/etc/dracut.conf.d/solanum-disk.conf";
+const OPENS: &str = "hostonly=\"yes\"\nadd_dracutmodules+=\" crypt \"\n";
 const CONSOLE_LETTERS: &str = "CHARMAP=\"UTF-8\"";
 const GRUB_NAME: &str = "GRUB_DISTRIBUTOR=Debian";
 const GRUB_ANSWERS: &str = "/run/solanum-grub.answers";
@@ -311,6 +313,7 @@ fn tables(ids: &Ids) -> Step {
     let work = vec![
         write("/etc/fstab", ids.fstab()),
         write("/etc/crypttab", ids.crypttab()),
+        write(OPENS_DISK, OPENS.to_string()),
     ];
     step(work)
 }
