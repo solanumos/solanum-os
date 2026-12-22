@@ -21,6 +21,7 @@ const CMDLINE: &str = "dracut cmdline:";
 const WAITS_FOR: &str = "rd.luks.uuid=";
 const VIRTUAL: &str = "devices/virtual";
 const INIT: &str = "init";
+const SYSTEMD: &str = "lib/systemd/systemd";
 const HOPS: usize = 8;
 const LINE: &str = r"^[-bcdlps][-rwxsStT]{9}\s+\d+\s+\S+\s+\S+\s+\d+(?:,\s*\d+)?\s+[A-Z][a-z]{2}\s+\d+\s+(?:\d{4}|\d+:\d{2})\s+(.+)$";
 const LOCK: [&str; 4] = [
@@ -286,8 +287,9 @@ fn named(path: &str, piece: &str) -> bool {
     }
 }
 
-fn there(paths: &BTreeSet<String>, piece: &str) -> bool {
-    paths.iter().any(|path| named(path, piece))
+fn there(paths: &BTreeSet<String>, links: &BTreeMap<String, String>, piece: &str) -> bool {
+    let mut found = paths.iter().filter(|path| named(path, piece));
+    found.any(|path| lands(paths, links, path))
 }
 
 fn waits_for(listing: &str, uuid: &str) -> bool {
@@ -304,7 +306,7 @@ fn other_disk(device: &str, uuid: &str) -> bool {
     named.is_some_and(|found| !found.trim_matches('"').eq_ignore_ascii_case(uuid))
 }
 
-fn lock_problems(image: &Image, paths: &BTreeSet<String>, lock: &Lock) -> Vec<Problem> {
+fn lock_problems(image: &Image, lock: &Lock) -> Vec<Problem> {
     let mut problems = Vec::new();
     match root::line(&image.crypttab, &lock.mapper) {
         None => problems.push(Problem::NoLine(lock.mapper.clone())),
@@ -323,27 +325,24 @@ fn lock_problems(image: &Image, paths: &BTreeSet<String>, lock: &Lock) -> Vec<Pr
     if !waits_for(&image.listing, &lock.uuid) {
         problems.push(Problem::NoWait(lock.uuid.clone()));
     }
-    let tpm = TPM.iter().filter(|_| lock.tpm);
-    let pieces = LOCK.iter().chain(tpm);
-    problems.extend(
-        pieces
-            .filter(|piece| !there(paths, piece))
-            .map(|piece| Problem::Piece(piece)),
-    );
+    problems.extend(image.without(&LOCK));
+    if lock.tpm {
+        problems.extend(image.without(&TPM));
+    }
     problems
 }
 
 pub fn splashes(listing: &str) -> bool {
-    there(&paths(listing), SPLASH)
+    there(&paths(listing), &links(listing), SPLASH)
 }
 
 pub fn keyboard_problems(listing: &str, layouts: &[&str]) -> Vec<Problem> {
-    let paths = paths(listing);
-    let missing = |piece: &&&str| !there(&paths, piece);
+    let (paths, links) = (paths(listing), links(listing));
+    let missing = |piece: &&&str| !there(&paths, &links, piece);
     let console = CONSOLE.iter().filter(missing);
     let mut problems: Vec<Problem> = console.map(|piece| Problem::Piece(piece)).collect();
-    if there(&paths, SPLASH) {
-        if !there(&paths, LAYOUT_RULES) {
+    if there(&paths, &links, SPLASH) {
+        if !there(&paths, &links, LAYOUT_RULES) {
             problems.push(Problem::Piece(LAYOUT_RULES));
         }
         let gone = |layout: &&&str| !paths.contains(&format!("{LAYOUTS}/{layout}"));
@@ -364,11 +363,7 @@ impl Image {
 
     pub fn without(&self, pieces: &[&'static str]) -> Vec<Problem> {
         let (paths, links) = (paths(&self.listing), links(&self.listing));
-        let held = |piece: &str| {
-            let mut found = paths.iter().filter(|path| named(path, piece));
-            found.any(|path| lands(&paths, &links, path))
-        };
-        let missing = pieces.iter().filter(|piece| !held(piece));
+        let missing = pieces.iter().filter(|piece| !there(&paths, &links, piece));
         missing.map(|piece| Problem::Piece(piece)).collect()
     }
 
@@ -384,7 +379,8 @@ impl Image {
             .filter_map(|path| module(path))
             .collect();
         let mut problems = Vec::new();
-        if !there(&paths, "lib/systemd/systemd") || !paths.contains(INIT) {
+        let links = links(&self.listing);
+        if !there(&paths, &links, SYSTEMD) || !lands(&paths, &links, INIT) {
             problems.push(Problem::Piece(INIT));
         }
         if modules.is_empty() {
@@ -397,7 +393,7 @@ impl Image {
             problems.extend(missing.cloned().map(Problem::Module));
         }
         if let Some(lock) = &needs.lock {
-            problems.extend(lock_problems(self, &paths, lock));
+            problems.extend(lock_problems(self, lock));
         }
         problems
     }
