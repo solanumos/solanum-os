@@ -175,9 +175,6 @@ impl Face {
             Told::Mapped(id, keymap, loaded) => {
                 let keymap = loaded.map_or(keymap, Err);
                 if id == self.desk.wishes().keyboard {
-                    if let Err(why) = &keymap {
-                        self.desk.note = Some((Status::Warn, why.clone()));
-                    }
                     self.desk.mapped(keymap);
                 }
             }

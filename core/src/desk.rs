@@ -289,7 +289,12 @@ impl Desk {
         let early = matches!(self.keymap, Layout::Loading) && found.is_ok();
         self.keymap = match found {
             Ok(keymap) => Layout::Ready(keymap),
-            Err(why) => Layout::Failed(why),
+            Err(why) => {
+                let words = "%s. Pick your keyboard on the first page again to load it once more";
+                let why = t(words, &[&why]);
+                self.note = Some((Status::Warn, why.clone()));
+                Layout::Failed(why)
+            }
         };
         let typed = [
             &self.answers.password,
@@ -607,7 +612,8 @@ impl Desk {
     }
 
     fn set_keyboard(&mut self, id: &str) -> Then {
-        if self.wishes().keyboard == id {
+        let failed = matches!(self.keymap, Layout::Failed(_));
+        if self.wishes().keyboard == id && !failed {
             return Then::Stay;
         }
         self.answers.wishes.keyboard = id.to_string();
