@@ -83,7 +83,7 @@ fn entry_row(entry: &Entry, heard: &Heard) -> (Row, Takes) {
         Kind::Text | Kind::Secret => {
             let row = match entry.kind {
                 Kind::Secret => Row::password(&entry.label),
-                _ => Row::text(&entry.label, ""),
+                _ => Row::text(&entry.label, "").hint(""),
             };
             let row = row.on_change(move |text| tell(Did::Write(field, text.to_string())));
             (row, Takes::Write(field))
