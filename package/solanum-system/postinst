@@ -11,6 +11,10 @@ if [ "$1" = configure ]; then
     dpkg-divert --package solanum-system --rename --quiet --divert "$splash.debian" --add "$splash"
     [ -e "$splash" ] || install -D -m 644 /usr/share/solanum/system/plymouthd.conf "$splash"
   fi
+  opens=/etc/dracut.conf.d/solanum-disk.conf
+  if [ ! -e "$opens" ] && grep -qs '^[[:space:]]*[^#[:space:]]' /etc/crypttab; then
+    install -D -m 644 /usr/share/solanum/system/disk.conf "$opens"
+  fi
   hook=/etc/kernel/postinst.d/dracut
   diverted="$(dpkg-divert --listpackage "$hook")"
   if [ -z "$diverted" ] && [ -f "$hook" ] && [ ! -e "$hook.debian" ] && [ ! -L "$hook.debian" ] &&
