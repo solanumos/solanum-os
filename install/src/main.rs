@@ -12,7 +12,7 @@ use os_core::apply::{self, FAILED, Places, REFUSED};
 use os_core::disks::Disks;
 use os_core::guard::{self, Wiping};
 use os_core::hands::Face;
-use os_core::here::{Here, PROGRAMS, clean_up};
+use os_core::here::{self, Here, PROGRAMS};
 use os_core::log::PACKED;
 use os_core::report;
 use os_core::request::{self, Request};
@@ -63,9 +63,7 @@ fn guard() {
 }
 
 fn broken() {
-    clean_up();
-    let words = "The installer itself broke. What it had mounted and opened is closed again, and what it erased stays erased";
-    events::send(&Event::new(Kind::Fail, &t(words, &[])));
+    here::broken().iter().for_each(events::send);
 }
 
 fn mend() {
