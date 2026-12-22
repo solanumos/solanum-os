@@ -113,11 +113,17 @@ fn judged(
     root: &Root,
     release: &str,
 ) -> Result<(String, bool), String> {
-    let image = images::read(runs, &bootimage::path(&places.boot(), release))?;
+    let place = bootimage::path(&places.boot(), release);
+    let image = images::read(runs, &place)?;
+    let keyboard = match images::keyboard(places, runs, &place, &image) {
+        Ok(problems) if problems.is_empty() => String::new(),
+        Ok(problems) => bootimage::lacks(release, &problems),
+        Err(why) => why,
+    };
     let lacks = |tpm: bool| match unlock::needs(places, root, release, tpm) {
         Ok(needs) => match image.problems(&needs) {
-            problems if problems.is_empty() => String::new(),
-            problems => bootimage::lacks(release, &problems),
+            problems if !problems.is_empty() => bootimage::lacks(release, &problems),
+            _ => keyboard.clone(),
         },
         Err(why) => why,
     };
