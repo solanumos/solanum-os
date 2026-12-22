@@ -20,6 +20,10 @@ fn next() -> Row {
     Button::row(Act::Next, "Next", "Go on to the next page")
 }
 
+fn looking(text: &str) -> [Row; 2] {
+    [Row::Gap, Row::Mark(Status::Running, t(text, &[]))]
+}
+
 fn look_again() -> Row {
     let help = "Read this computer's disks once more";
     Button::row(Act::Look, "Look again", help)
@@ -54,12 +58,9 @@ impl Desk {
 
     fn blocked(&self) -> Vec<Row> {
         let Some(report) = &self.report else {
-            let mark = match self.unread.is_empty() {
-                true => Row::Mark(Status::Running, t("Looking at this computer's disks", &[])),
-                false => Row::Mark(Status::Fail, self.unread.clone()),
-            };
+            let mark = Row::Mark(Status::Fail, self.unread.clone());
             return match self.unread.is_empty() {
-                true => vec![mark, Row::Gap],
+                true => Vec::new(),
                 false => vec![mark, look_again(), Row::Gap],
             };
         };
@@ -106,6 +107,9 @@ impl Desk {
         rows.push(next());
         let help = "Leave this computer as it is. Take the stick out once the screen goes dark";
         rows.push(Button::row(Act::Restart, "Leave and restart", help));
+        if self.report.is_none() && self.unread.is_empty() {
+            rows.extend(looking("Looking at this computer's disks"));
+        }
         rows
     }
 
@@ -315,11 +319,12 @@ impl Desk {
                 rows.extend(parts.map(|part| Row::Words(format!("  {}", part.words))));
             }
         }
-        if self.looking {
-            let looking = t("Looking at the disk once more", &[]);
-            rows.push(Row::Mark(Status::Running, looking));
-        }
+        let looks = self
+            .looking
+            .then(|| looking("Looking at the disk once more"));
+        let looks = looks.into_iter().flatten();
         if name.is_empty() {
+            rows.extend(looks);
             return rows;
         }
         let ask = t("Type %s to go on", &[&name]);
@@ -343,6 +348,7 @@ impl Desk {
             ),
             Row::Button(install.off(off)),
         ]);
+        rows.extend(looks);
         rows
     }
 }
