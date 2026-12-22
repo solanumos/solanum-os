@@ -73,7 +73,7 @@ fn answers(question: Question) -> Vec<String> {
 
 fn named(model: &Model) -> String {
     match model {
-        Model::Words(text) | Model::Mark(_, text) => text.clone(),
+        Model::Words(text) | Model::Mark(_, text) | Model::Key(text) => text.clone(),
         Model::Entry(entry) => entry.label.clone(),
         Model::Button(button) => button.label.clone(),
         _ => String::new(),

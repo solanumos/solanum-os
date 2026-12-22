@@ -118,8 +118,9 @@ impl Line {
     pub fn new(id: Id, model: &Model, heard: &Heard) -> Option<Line> {
         let (row, takes) = match model {
             Model::Gap | Model::Heading(_) | Model::Bar(_) => return None,
-            Model::Words(text) | Model::Mark(_, text) => (Row::note(text, ""), Takes::Nothing),
-            Model::Key(text) => (Row::note(&t("Recovery key", &[]), text), Takes::Nothing),
+            Model::Words(text) | Model::Mark(_, text) | Model::Key(text) => {
+                (Row::note(text, ""), Takes::Nothing)
+            }
             Model::Entry(entry) => entry_row(entry, heard),
             Model::Button(button) => {
                 let (act, tell) = (button.act.clone(), heard.clone());
@@ -139,7 +140,6 @@ impl Line {
     pub fn update(&self, model: &Model, desk: &Desk) {
         match model {
             Model::Mark(status, _) => self.row.status(Some(*status)),
-            Model::Key(text) => self.row.set(text),
             Model::Entry(entry) => self.answer(entry, desk),
             Model::Button(button) => self.press(button),
             _ => {}
