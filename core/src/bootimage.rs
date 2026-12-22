@@ -336,6 +336,14 @@ pub fn splashes(listing: &str) -> bool {
     there(&paths(listing), &links(listing), SPLASH)
 }
 
+pub fn only_console(problem: &Problem) -> bool {
+    match problem {
+        Problem::Console => true,
+        Problem::Piece(piece) => CONSOLE.contains(piece),
+        _ => false,
+    }
+}
+
 pub fn keyboard_problems(listing: &str, layouts: &[&str]) -> Vec<Problem> {
     let (paths, links) = (paths(listing), links(listing));
     let missing = |piece: &&&str| !there(&paths, &links, piece);

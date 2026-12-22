@@ -10,6 +10,12 @@ use crate::root::{self, Absent};
 use crate::runs::Runs;
 use crate::{keymap, paint, tpm, unlock};
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Wants {
+    Everything,
+    AStart,
+}
+
 pub fn read(runs: &mut dyn Runs, image: &Path) -> Result<Image, String> {
     let listed = runs.run(&bootimage::list(image), &[])?;
     let crypttab = runs.run(&bootimage::crypttab(image), &[])?;
@@ -46,7 +52,39 @@ fn renamed(fresh: &Path, image: &Path) -> Result<(), String> {
     Ok(())
 }
 
-fn made(places: &Places, runs: &mut dyn Runs, needs: &Needs) -> Result<(), String> {
+fn asked(
+    places: &Places,
+    runs: &mut dyn Runs,
+    needs: &Needs,
+    place: &Path,
+) -> Result<(Vec<Problem>, Vec<Problem>), String> {
+    let image = read(runs, place)?;
+    let mut hard = image.problems(needs);
+    if !hard.is_empty() {
+        return Ok((hard, Vec::new()));
+    }
+    let mut soft = Vec::new();
+    if root::encrypted(places) {
+        hard.extend(image.without(&bootimage::LOCK));
+        let splashes = bootimage::splashes(&image.listing);
+        let found = keyboard(places, runs, place, &image)?;
+        let aside = |problem: &Problem| splashes && bootimage::only_console(problem);
+        let (console, typed): (Vec<Problem>, Vec<Problem>) = found.into_iter().partition(aside);
+        hard.extend(typed);
+        soft.extend(console);
+    }
+    if soft.is_empty() {
+        soft.extend(image.without(paint::pieces(places)));
+    }
+    Ok((hard, soft))
+}
+
+fn made(
+    places: &Places,
+    runs: &mut dyn Runs,
+    needs: &Needs,
+    wants: Wants,
+) -> Result<Option<String>, String> {
     if root::encrypted(places) {
         if let Some(yours) = keymap::yours(places)? {
             keymap::saved(places, runs, &yours);
@@ -54,19 +92,16 @@ fn made(places: &Places, runs: &mut dyn Runs, needs: &Needs) -> Result<(), Strin
     }
     let build = bootimage::rebuild(&places.boot(), &needs.release);
     ran(runs, &build.make, &[])?;
-    let image = read(runs, &build.fresh)?;
-    let mut problems = image.problems(needs);
-    if problems.is_empty() && root::encrypted(places) {
-        problems = image.without(&bootimage::LOCK);
-        problems.extend(keyboard(places, runs, &build.fresh, &image)?);
+    let (hard, soft) = asked(places, runs, needs, &build.fresh)?;
+    let lacks = |problems: &[Problem]| bootimage::lacks(&needs.release, problems);
+    if !hard.is_empty() {
+        return Err(lacks(&[hard, soft].concat()));
     }
-    if problems.is_empty() {
-        problems = image.without(paint::pieces(places));
+    if !soft.is_empty() && wants == Wants::Everything {
+        return Err(lacks(&soft));
     }
-    match problems.is_empty() {
-        true => renamed(&build.fresh, &build.image),
-        false => Err(bootimage::lacks(&needs.release, &problems)),
-    }
+    renamed(&build.fresh, &build.image)?;
+    Ok((!soft.is_empty()).then(|| lacks(&soft)))
 }
 
 fn sweep(places: &Places) {
@@ -75,16 +110,25 @@ fn sweep(places: &Places) {
     }
 }
 
-pub fn build(places: &Places, runs: &mut dyn Runs, needs: &Needs) -> Result<(), String> {
+pub fn build_for(
+    places: &Places,
+    runs: &mut dyn Runs,
+    needs: &Needs,
+    wants: Wants,
+) -> Result<Option<String>, String> {
     if !places.dracut() {
         let other = "The boot images here aren't made by dracut";
         return Err(t(other, &[]));
     }
     runs.without_apt()?;
     sweep(places);
-    let made = made(places, runs, needs);
+    let made = made(places, runs, needs, wants);
     sweep(places);
     made
+}
+
+pub fn build(places: &Places, runs: &mut dyn Runs, needs: &Needs) -> Result<(), String> {
+    build_for(places, runs, needs, Wants::Everything).map(drop)
 }
 
 pub fn needs(places: &Places, release: &str) -> Result<Needs, String> {
