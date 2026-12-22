@@ -54,6 +54,7 @@ pub trait Talks {
 #[derive(Default)]
 pub struct Here {
     places: Places,
+    says: Option<fn(&str)>,
     held: Option<(Held, Hold)>,
     apt: Option<File>,
 }
@@ -123,6 +124,17 @@ impl Here {
             ..Here::default()
         }
     }
+
+    pub fn saying(self, says: fn(&str)) -> Here {
+        Here {
+            says: Some(says),
+            ..self
+        }
+    }
+}
+
+fn sent(words: &str) {
+    events::send(&Event::new(Kind::Busy, words));
 }
 
 impl Runs for Here {
@@ -143,7 +155,7 @@ impl Runs for Here {
             return Ok(());
         }
         self.begin()?;
-        let mut says = |words: &str| events::send(&Event::new(Kind::Busy, words));
+        let mut says = self.says.unwrap_or(sent);
         self.apt = Some(apt::lock(&self.places, apt::WAIT, &mut says)?);
         Ok(())
     }

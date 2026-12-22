@@ -19,7 +19,7 @@ fn built(release: &str, installed: bool) -> Result<(), String> {
         true => Wants::AStart,
         false => Wants::Everything,
     };
-    let mut here = Here::default();
+    let mut here = Here::default().saying(|words| eprintln!("{words}"));
     let needs = images::needs(&places, release)?;
     if let Some(lacks) = images::build_for(&places, &mut here, &needs, wants)? {
         eprintln!("{lacks}");
