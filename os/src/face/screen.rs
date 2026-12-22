@@ -6,10 +6,13 @@ use std::time::Duration;
 use crossterm::event::{self, Event, KeyEvent, KeyEventKind};
 use ratatui::backend::CrosstermBackend;
 use ratatui::layout::{Position, Rect};
+use ratatui::style::Modifier;
 use ratatui::text::Line;
 use ratatui::widgets::Paragraph;
 use ratatui::{Frame, Terminal};
 use solanum_common::tui;
+
+use super::text::console;
 
 const GONE: libc::c_short = libc::POLLHUP | libc::POLLERR | libc::POLLNVAL;
 const LEAST: (u16, u16) = (80, 24);
@@ -59,10 +62,22 @@ impl Bell {
     }
 }
 
+fn shade(tone: Modifier) -> Modifier {
+    let loud = match tone.intersects(Modifier::DIM | Modifier::REVERSED) {
+        true => Modifier::empty(),
+        false => Modifier::BOLD,
+    };
+    tone.difference(Modifier::DIM | Modifier::BOLD) | loud
+}
+
 fn cleaned(frame: &mut Frame) {
+    let console = console();
     for cell in &mut frame.buffer_mut().content {
         if cell.symbol().chars().any(char::is_control) {
             cell.set_symbol(" ");
+        }
+        if console && cell.symbol() != " " {
+            cell.modifier = shade(cell.modifier);
         }
     }
 }
