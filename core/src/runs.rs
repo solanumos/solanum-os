@@ -139,14 +139,12 @@ impl Runs for Here {
     }
 
     fn without_apt(&mut self) -> Result<(), String> {
-        if apt::around(&self.places) {
+        if apt::shut_out(&self.places, self.apt.as_ref()) {
             return Ok(());
         }
         self.begin()?;
-        if self.apt.is_none() {
-            let mut says = |words: &str| events::send(&Event::new(Kind::Busy, words));
-            self.apt = Some(apt::lock(&self.places, apt::WAIT, &mut says)?);
-        }
+        let mut says = |words: &str| events::send(&Event::new(Kind::Busy, words));
+        self.apt = Some(apt::lock(&self.places, apt::WAIT, &mut says)?);
         Ok(())
     }
 

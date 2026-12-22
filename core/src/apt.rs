@@ -50,6 +50,10 @@ pub fn around(places: &Places) -> bool {
     all.any(|pid| pid == lock.l_pid)
 }
 
+pub fn shut_out(places: &Places, held: Option<&File>) -> bool {
+    held.is_some() || around(places)
+}
+
 fn holder(places: &Places) -> String {
     let holder = Run::new().root(&places.root()).holder();
     holder.map_or_else(|| "apt".to_string(), |holder| holder.to_string())
