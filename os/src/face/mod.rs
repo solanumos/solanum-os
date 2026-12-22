@@ -2,6 +2,7 @@ mod over;
 mod paint;
 mod press;
 mod screen;
+mod sheet;
 mod text;
 mod work;
 
@@ -200,7 +201,7 @@ impl Face {
     pub fn draw(&mut self, size: (usize, usize)) -> Drawn {
         self.size = size;
         match &mut self.over {
-            Some(over) => over.draw(&self.desk.progress.log, size.0, size.1),
+            Some(over) => over.draw(&self.desk.progress.log, size),
             None => paint::page(&self.desk, &mut self.place, size),
         }
     }
