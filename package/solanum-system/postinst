@@ -27,7 +27,7 @@ if [ "$1" = configure ]; then
     put=/var/lib/solanum/system/kernel-hook
     if [ -e "$hook" ] && [ -e "$put" ] && ! cmp -s "$put" "$hook"; then
       cp -p "$hook" "$hook.dpkg-old"
-      echo "$hook is Solanum's own again, and yours is kept as $hook.dpkg-old. Lines of yours stay in a file beside it" >&2
+      echo "$hook is Solanum's own again, and yours is kept as $hook.dpkg-old. Put lines of your own in a file beside it, and they stay" >&2
     fi
     install -m 755 "$ours" "$hook"
     install -D -m 644 "$ours" "$put"
