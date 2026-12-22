@@ -92,6 +92,10 @@ impl Places {
         self.0.join("boot/grub/themes/solanum")
     }
 
+    pub fn keyboard(&self) -> PathBuf {
+        self.0.join("etc/default/keyboard")
+    }
+
     pub fn crypttab(&self) -> PathBuf {
         self.0.join("etc/crypttab")
     }

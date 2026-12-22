@@ -1,4 +1,6 @@
 use std::collections::BTreeMap;
+use std::fs;
+use std::io::ErrorKind;
 
 use solanum_common::run::{Limit, Output};
 use solanum_common::words::t;
@@ -7,6 +9,8 @@ use crate::bootimage::{self, Problem};
 use crate::commands;
 use crate::hands::Hands;
 use crate::luks::{Command, Input};
+use crate::places::Places;
+use crate::runs::Runs;
 use crate::texts;
 
 pub const LOADER: &str = "usr/bin/setupcon";
@@ -123,6 +127,21 @@ pub fn made(hands: &mut dyn Hands, id: &str) -> Result<String, String> {
 
 pub fn of(hands: &mut dyn Hands, id: &str) -> Result<Keymap, String> {
     made(hands, id).map(|text| Keymap::parse(&text))
+}
+
+pub fn yours(places: &Places) -> Result<Option<String>, String> {
+    let place = places.keyboard();
+    match fs::read_to_string(&place) {
+        Ok(text) if texts::layouts(&text).is_empty() => Ok(None),
+        Ok(text) => Ok(Some(text)),
+        Err(error) if error.kind() == ErrorKind::NotFound => Ok(None),
+        Err(error) => Err(t("Can't read %s: %s", &[&place.display(), &error])),
+    }
+}
+
+pub fn typed(runs: &mut dyn Runs, keyboard: &str) -> Result<Keymap, String> {
+    let made = runs.run(&make(keyboard), &[])?;
+    whole(&made, &texts::layouts(keyboard).join(",")).map(|text| Keymap::parse(&text))
 }
 
 pub fn load(text: &str) -> Result<(), String> {

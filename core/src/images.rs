@@ -3,17 +3,31 @@ use std::path::Path;
 
 use solanum_common::words::t;
 
-use crate::bootimage::{self, Image, Needs};
+use crate::bootimage::{self, Image, Needs, Problem};
 use crate::disk::ran;
 use crate::places::Places;
 use crate::root;
 use crate::runs::Runs;
-use crate::{paint, tpm, unlock};
+use crate::{keymap, paint, tpm, unlock};
 
 pub fn read(runs: &mut dyn Runs, image: &Path) -> Result<Image, String> {
     let listed = runs.run(&bootimage::list(image), &[])?;
     let crypttab = runs.run(&bootimage::crypttab(image), &[])?;
     Ok(Image::read(&listed, &crypttab))
+}
+
+pub fn keyboard(
+    places: &Places,
+    runs: &mut dyn Runs,
+    place: &Path,
+    image: &Image,
+) -> Result<Vec<Problem>, String> {
+    let Some(yours) = keymap::yours(places)? else {
+        return Ok(Vec::new());
+    };
+    let wanted = keymap::typed(runs, &yours)?;
+    let mut file = |name: &str| runs.run(&bootimage::file(place, name), &[]);
+    keymap::judged(&image.listing, &yours, &wanted, &mut file)
 }
 
 fn renamed(fresh: &Path, image: &Path) -> Result<(), String> {
@@ -32,6 +46,9 @@ fn made(places: &Places, runs: &mut dyn Runs, needs: &Needs) -> Result<(), Strin
     ran(runs, &build.make, &[])?;
     let image = read(runs, &build.fresh)?;
     let mut problems = image.problems(needs);
+    if problems.is_empty() && needs.lock.is_some() {
+        problems = keyboard(places, runs, &build.fresh, &image)?;
+    }
     if problems.is_empty() {
         problems = image.without(paint::pieces(places));
     }
