@@ -6,17 +6,12 @@ use os_core::runs::Here;
 use os_core::{images, kernels, look};
 use solanum_common::words::{self, t};
 
-const INSIDE: &str = "DPKG_MAINTSCRIPT_PACKAGE";
-
 fn built(release: &str) -> Result<(), String> {
     let places = Places::default();
     if !kernels::releases(&places.boot()).contains(&release.to_string()) {
         return Err(t("There's no kernel %s in /boot", &[&release]));
     }
-    let mut here = match env::var_os(INSIDE) {
-        Some(_) => Here::inside_apt(),
-        None => Here::default(),
-    };
+    let mut here = Here::default();
     let needs = images::needs(&places, release)?;
     images::build(&places, &mut here, &needs)?;
     let _ = look::look(&places, &mut here);

@@ -1,5 +1,6 @@
-use std::fs::{File, OpenOptions};
+use std::fs::{self, File, OpenOptions};
 use std::io;
+use std::iter;
 use std::os::fd::AsRawFd;
 use std::os::unix::fs::OpenOptionsExt;
 use std::thread;
@@ -25,6 +26,28 @@ fn take(file: &File) -> io::Result<bool> {
         Some(libc::EAGAIN | libc::EACCES) => Ok(false),
         _ => Err(error),
     }
+}
+
+fn parent(pid: libc::pid_t) -> Option<libc::pid_t> {
+    let text = fs::read_to_string(format!("/proc/{pid}/stat")).ok()?;
+    let (_, rest) = text.rsplit_once(')')?;
+    rest.split_whitespace().nth(1)?.parse().ok()
+}
+
+pub fn around(places: &Places) -> bool {
+    let Ok(file) = File::open(places.apt_lock()) else {
+        return false;
+    };
+    let mut lock: libc::flock = unsafe { std::mem::zeroed() };
+    lock.l_type = libc::F_WRLCK as libc::c_short;
+    lock.l_whence = libc::SEEK_SET as libc::c_short;
+    let asked = unsafe { libc::fcntl(file.as_raw_fd(), libc::F_GETLK, &mut lock) } == 0;
+    if !asked || lock.l_type == libc::F_UNLCK as libc::c_short || lock.l_pid <= 1 {
+        return false;
+    }
+    let me = std::process::id().try_into().ok();
+    let mut all = iter::successors(me, |pid| parent(*pid).filter(|up| *up > 1));
+    all.any(|pid| pid == lock.l_pid)
 }
 
 fn holder(places: &Places) -> String {

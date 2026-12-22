@@ -56,7 +56,6 @@ pub struct Here {
     places: Places,
     held: Option<(Held, Hold)>,
     apt: Option<File>,
-    inside: bool,
 }
 
 struct Credentials {
@@ -118,13 +117,6 @@ impl Drop for Credentials {
 }
 
 impl Here {
-    pub fn inside_apt() -> Here {
-        Here {
-            inside: true,
-            ..Here::default()
-        }
-    }
-
     pub fn under(places: Places) -> Here {
         Here {
             places,
@@ -147,7 +139,7 @@ impl Runs for Here {
     }
 
     fn without_apt(&mut self) -> Result<(), String> {
-        if self.inside {
+        if apt::around(&self.places) {
             return Ok(());
         }
         self.begin()?;
