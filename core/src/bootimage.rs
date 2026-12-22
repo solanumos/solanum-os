@@ -8,7 +8,9 @@ use regex::Regex;
 use solanum_common::run::Output;
 use solanum_common::words::t;
 
+use crate::kernels;
 use crate::luks::{Command, Input};
+use crate::places::Places;
 use crate::root::{self, BY_UUID};
 
 pub const TPM_OPTION: &str = "tpm2-device=auto";
@@ -201,11 +203,31 @@ pub fn module(path: &str) -> Option<String> {
     (end.is_empty() || end.starts_with('.')).then(|| plain(name))
 }
 
+fn listed(table: &str) -> BTreeSet<String> {
+    let paths = table.lines().filter_map(|line| line.split(':').next());
+    paths.filter_map(module).collect()
+}
+
+pub fn kernel_has(places: &Places, release: &str, names: &[String]) -> Result<(), String> {
+    let folder = places.modules().join(release);
+    let read = |path: &Path| kernels::text(path).unwrap_or_default();
+    let Some(builtin) = kernels::text(&folder.join("modules.builtin")) else {
+        return Ok(());
+    };
+    let loadable = listed(&read(&folder.join("modules.dep")));
+    let builtin = listed(&builtin);
+    let running = read(&places.loaded());
+    let mut running = running.lines().filter_map(|line| line.split(' ').next());
+    let gone = running.find(|name| {
+        let wanted = names.iter().any(|each| plain(each) == *name);
+        wanted && !loadable.contains(*name) && !builtin.contains(*name)
+    });
+    let words = "The kernel %s has no module %s, and this computer can't start without it";
+    gone.map_or(Ok(()), |name| Err(t(words, &[&release, &name])))
+}
+
 pub fn loadable(modules_dep: &str, names: &[String]) -> Vec<String> {
-    let there: BTreeSet<String> = modules_dep
-        .lines()
-        .filter_map(|line| module(line.split_once(':')?.0))
-        .collect();
+    let there = listed(modules_dep);
     names
         .iter()
         .filter(|name| there.contains(&plain(name)))

@@ -132,6 +132,10 @@ impl Places {
         self.0.join("lib/modules")
     }
 
+    pub fn loaded(&self) -> PathBuf {
+        self.0.join("proc/modules")
+    }
+
     pub fn aside(&self) -> PathBuf {
         self.0.join("run/solanum")
     }

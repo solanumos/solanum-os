@@ -189,10 +189,13 @@ pub fn needs(places: &Places, release: &str) -> Result<Needs, String> {
     if root::encrypted(places) {
         used.insert(CRYPT.to_string());
     }
-    let used: Vec<&str> = used.iter().map(String::as_str).collect();
+    let used: Vec<String> = used.into_iter().collect();
+    let names: Vec<&str> = used.iter().map(String::as_str).collect();
+    let modules = bootimage::wanted(&places.modules(), release, &names, Path::new("/"))?;
+    bootimage::kernel_has(places, release, &used)?;
     Ok(Needs {
         release: release.to_string(),
-        modules: bootimage::wanted(&places.modules(), release, &used, Path::new("/"))?,
+        modules,
         lock: None,
     })
 }

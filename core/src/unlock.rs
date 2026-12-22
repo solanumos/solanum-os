@@ -36,6 +36,9 @@ pub fn needs(places: &Places, root: &Root, release: &str, tpm: bool) -> Result<N
     let disk = places.blocks().join(root.block());
     let names = [CRYPT, root.filesystem.as_str()];
     let mut modules = bootimage::wanted(&places.modules(), release, &names, &disk)?;
+    let mut all = bootimage::drivers(&disk);
+    all.extend(names.map(str::to_string));
+    bootimage::kernel_has(places, release, &all)?;
     if tpm {
         let driver = places.tpm_driver();
         modules.extend(bootimage::wanted(&places.modules(), release, &[], &driver)?);
