@@ -1,7 +1,7 @@
 Package: solanum-os
 Architecture: any
 Maintainer: Ahmadlolbit <ahmadyassin714@gmail.com>
-Depends: ${shlibs:Depends}, pkexec, grub2-common, apt, cryptsetup-bin, systemd-cryptsetup, dracut-core, tpm2-tools, solanum-desktop, libglib2.0-bin
+Depends: ${shlibs:Depends}, pkexec, grub2-common, apt, cryptsetup-bin, systemd-cryptsetup, dracut-core, tpm2-tools, console-setup, kbd, solanum-desktop, libglib2.0-bin
 Section: admin
 Priority: optional
 Homepage: https://github.com/solanumos/solanum-os
