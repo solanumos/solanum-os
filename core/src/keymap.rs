@@ -191,8 +191,8 @@ pub fn yours(places: &Places) -> Result<Option<Yours>, String> {
         return Ok(None);
     }
     let value = |key: &str| texts::value(&settings, key);
-    let common = ["", "guess", "UTF-8"].contains(&value("CHARMAP"));
-    let console = common && value("KMAP").is_empty() && value("XKBRULES").is_empty();
+    let unicode = value("CHARMAP") == "UTF-8";
+    let console = unicode && value("KMAP").is_empty() && value("XKBRULES").is_empty();
     Ok(Some(Yours {
         written,
         settings,
