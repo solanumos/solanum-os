@@ -1,6 +1,7 @@
 use std::sync::mpsc::{self, Sender};
 use std::thread;
 
+use os_core::confirm::Confirm;
 use os_core::desk::{Lists, Look};
 use os_core::disks::Stick;
 use os_core::here::Here;
@@ -16,6 +17,7 @@ pub enum Work {
     Keyboard(usize, String),
     Install(String),
     Stop,
+    Confirm(Confirm),
     Restart(bool),
     Sticks(&'static str, String),
     Save(&'static str, Save),
@@ -28,6 +30,7 @@ pub enum Told {
     Heard(Heard),
     Sticks(&'static str, Result<Vec<Stick>, String>),
     Saved(Result<String, String>),
+    Confirmed(Result<(), String>),
     Restarts(Result<(), String>),
 }
 
@@ -100,6 +103,9 @@ impl Outside for Worker {
                 if let Some(talk) = &mut self.talk {
                     talk.stop();
                 }
+            }
+            Work::Confirm(asks) => {
+                self.aside(move || Told::Confirmed(talk::confirm(&asks)));
             }
             Work::Restart(firmware) => {
                 self.aside(move || Told::Restarts(talk::restart(firmware)));

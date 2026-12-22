@@ -8,6 +8,7 @@ use solanum_common::run::{Limit, Output};
 use solanum_common::words::t;
 
 use crate::answers::Wishes;
+use crate::confirm::Confirm;
 use crate::report::{Report, read};
 use crate::sticks::Save;
 
@@ -130,21 +131,31 @@ pub fn look(wishes: &Wishes) -> Result<Report, String> {
     Err(t("This computer's disks can't be read: %s", &[&why]))
 }
 
-pub fn answer(output: &Output) -> Result<String, String> {
+fn told(output: &Output, otherwise: &str) -> Result<String, String> {
     let text = output.text();
     match Event::parse(last(&text)) {
         Some(event) if event.kind == Kind::Ok && output.ok() => Ok(event.text),
         Some(event) if event.kind == Kind::Fail => Err(event.text),
         _ => {
             let errors = output.errors();
-            Err(t("Nothing was saved: %s", &[&last(&errors)]))
+            Err(t(otherwise, &[&last(&errors)]))
         }
     }
+}
+
+pub fn answer(output: &Output) -> Result<String, String> {
+    told(output, "Nothing was saved: %s")
 }
 
 pub fn save(verb: &str, asks: &Save) -> Result<String, String> {
     let request = serde_json::to_string(asks).map_err(|error| cant(&error))?;
     answer(&asked(verb, &request)?)
+}
+
+pub fn confirm(asks: &Confirm) -> Result<(), String> {
+    let request = serde_json::to_string(asks).map_err(|error| cant(&error))?;
+    let output = asked("confirm-key", &request)?;
+    told(&output, "The installer couldn't do it: %s").map(drop)
 }
 
 pub fn restart(firmware: bool) -> Result<(), String> {

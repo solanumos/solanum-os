@@ -50,12 +50,21 @@ pub enum Then {
     Ask(Question),
     Install(String),
     Stop,
+    Confirm,
     Restart,
     Firmware,
     ShowLog,
     ShowCode,
     SaveKey,
     SaveLog,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+enum Told {
+    #[default]
+    No,
+    Now,
+    Yes,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -105,6 +114,8 @@ pub struct Desk {
     pub(crate) again: String,
     suggested: String,
     asked: (String, String),
+    told: Told,
+    restarts: bool,
     pub(crate) keymap: Layout,
 }
 
@@ -228,6 +239,8 @@ impl Desk {
             again: String::new(),
             suggested: String::new(),
             asked: Default::default(),
+            told: Told::No,
+            restarts: false,
             keymap: Layout::Loading,
         }
     }
@@ -493,18 +506,25 @@ impl Desk {
         self.turn(page)
     }
 
-    fn unready(&mut self) -> Option<Then> {
-        if self.looking {
-            let words = "The installer is still looking at the disk";
-            self.note = Some((Status::Running, t(words, &[])));
-            return Some(Then::Stay);
-        }
+    pub fn stray(&mut self) -> Option<Then> {
         let asked = Page::ASKED.iter().filter(|page| **page != Page::Review);
         for page in asked {
             if let Some(wrong) = self.wrong(*page) {
                 self.note = Some((Status::Fail, wrong.words));
                 return Some(self.open(*page));
             }
+        }
+        None
+    }
+
+    fn unready(&mut self) -> Option<Then> {
+        if self.looking {
+            let words = "The installer is still looking at the disk";
+            self.note = Some((Status::Running, t(words, &[])));
+            return Some(Then::Stay);
+        }
+        if let Some(then) = self.stray() {
+            return Some(then);
         }
         let wrong = self.wrong_name()?;
         self.note = Some((Status::Fail, wrong.words));
@@ -524,6 +544,8 @@ impl Desk {
     fn begin(&mut self) -> Then {
         let request = request::written(&self.whole(), &self.typed);
         self.typed.clear();
+        self.back.clear();
+        self.told = Told::No;
         self.progress = Progress::begin();
         self.page = Page::Installing;
         Then::Install(request)
@@ -548,11 +570,46 @@ impl Desk {
         self.back.trim().eq_ignore_ascii_case(last)
     }
 
-    fn restart(&self) -> Then {
+    fn confirm(&mut self) -> Then {
+        let typed = self.progress.key().is_some() && self.typed_back();
+        if !typed || self.told != Told::No {
+            return Then::Stay;
+        }
+        self.told = Told::Now;
+        Then::Confirm
+    }
+
+    pub fn confirmed(&mut self, told: Result<(), String>) -> Then {
+        self.told = match told {
+            Ok(()) => Told::Yes,
+            Err(why) => {
+                let words =
+                    "They match, but the new system will ask you to check the key once more: %s";
+                self.note = Some((Status::Warn, t(words, &[&why])));
+                Told::No
+            }
+        };
+        match std::mem::take(&mut self.restarts) {
+            true => Then::Restart,
+            false => Then::Stay,
+        }
+    }
+
+    fn restart(&mut self) -> Then {
         match self.page == Page::Done && !self.typed_back() {
             true => Then::Ask(Question::Unkept),
-            false => Then::Restart,
+            false => self.leave(),
         }
+    }
+
+    fn leave(&mut self) -> Then {
+        if self.told != Told::Now {
+            return Then::Restart;
+        }
+        self.restarts = true;
+        let words = "The computer restarts as soon as the new system knows you have the key";
+        self.note = Some((Status::Running, t(words, &[])));
+        Then::Stay
     }
 
     pub fn act(&mut self, act: &Act) -> Then {
@@ -584,7 +641,7 @@ impl Desk {
                 self.progress.stopping = true;
                 Then::Stop
             }
-            Question::Unkept => Then::Restart,
+            Question::Unkept => self.leave(),
         }
     }
 
@@ -624,7 +681,10 @@ impl Desk {
             Field::Secret => self.answers.secret = value.to_string(),
             Field::Again => self.again = value.to_string(),
             Field::Typed => self.typed = value.to_string(),
-            Field::Back => self.back = value.to_string(),
+            Field::Back => {
+                self.back = value.to_string();
+                return self.confirm();
+            }
             Field::Disk => {}
         }
         Then::Stay

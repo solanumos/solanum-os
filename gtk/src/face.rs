@@ -2,6 +2,7 @@ use std::path::PathBuf;
 
 use os_core::answers::Field;
 use os_core::choices::Choice;
+use os_core::confirm::Confirm;
 use os_core::desk::{Desk, Lists, Page, Question, Then};
 use os_core::disks::Stick;
 use os_core::kept::Kept;
@@ -119,6 +120,10 @@ impl Face {
             Then::Ask(question) => self.over = Some(Over::Ask(question)),
             Then::Install(request) => self.outside.does(Work::Install(request)),
             Then::Stop => self.outside.does(Work::Stop),
+            Then::Confirm => {
+                let asks = Confirm::of(&self.desk);
+                self.outside.does(Work::Confirm(asks));
+            }
             Then::Restart => self.restart(false),
             Then::Firmware => self.restart(true),
             Then::ShowLog => self.over = Some(Over::Log),
@@ -293,6 +298,10 @@ impl Face {
             }
             Told::Sticks(verb, Ok(found)) => self.pick_stick(verb, found),
             Told::Saved(saved) => self.desk.put_away(saved),
+            Told::Confirmed(told) => {
+                let then = self.desk.confirmed(told);
+                self.go(then);
+            }
             Told::Restarts(Ok(())) => {}
             Told::Sticks(_, Err(why)) | Told::Restarts(Err(why)) => {
                 self.desk.note = Some((Status::Fail, why));
