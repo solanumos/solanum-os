@@ -1,12 +1,14 @@
 use std::collections::BTreeMap;
 use std::fs;
 use std::io::ErrorKind;
+use std::path::PathBuf;
 
 use solanum_common::run::{Limit, Output};
 use solanum_common::words::t;
 
 use crate::bootimage::{self, Problem};
 use crate::commands;
+use crate::disk::said;
 use crate::hands::Hands;
 use crate::luks::{Command, Input};
 use crate::places::Places;
@@ -20,7 +22,25 @@ const PLACE: &str = "/etc/console-setup/";
 const ALTGR: &str = "AltGr";
 const LONGEST: u64 = 20;
 const LEVELS: usize = 4;
+const READS: &str = r#"
+unset XKBMODEL XKBLAYOUT XKBVARIANT XKBOPTIONS XKBRULES BACKSPACE KMAP CHARMAP
+for file in "$1" "$2"; do
+  if [ -e "$file" ]; then
+    . "$file"
+  fi
+done >/dev/null
+[ -f "$KMAP" ] || KMAP=
+printf '%s="%s"\n' XKBMODEL "$XKBMODEL" XKBLAYOUT "$XKBLAYOUT" XKBVARIANT "$XKBVARIANT" \
+  XKBOPTIONS "$XKBOPTIONS" XKBRULES "$XKBRULES" BACKSPACE "$BACKSPACE" KMAP "$KMAP" CHARMAP "$CHARMAP"
+"#;
 const WITHOUT_ALTGR: usize = 2;
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Yours {
+    pub written: String,
+    pub settings: String,
+    pub console: bool,
+}
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Keymap {
@@ -79,18 +99,21 @@ impl Keymap {
     }
 }
 
+fn backspace(keyboard: &str) -> &'static str {
+    match texts::value(keyboard, "BACKSPACE") {
+        "bs" => "bs",
+        _ => "del",
+    }
+}
+
 pub fn make(keyboard: &str) -> Command {
     let given = |key: &str, otherwise: &str| match texts::value(keyboard, key) {
         "" => otherwise.to_string(),
         value => value.to_string(),
     };
-    let backspace = match texts::value(keyboard, "BACKSPACE") {
-        "bs" => "bs",
-        _ => "del",
-    };
     let args = vec![
         "-backspace".to_string(),
-        backspace.to_string(),
+        backspace(keyboard).to_string(),
         "-model".to_string(),
         given("XKBMODEL", "pc105"),
         given("XKBLAYOUT", ""),
@@ -129,14 +152,46 @@ pub fn of(hands: &mut dyn Hands, id: &str) -> Result<Keymap, String> {
     made(hands, id).map(|text| Keymap::parse(&text))
 }
 
-pub fn yours(places: &Places) -> Result<Option<String>, String> {
+pub fn written(places: &Places) -> Result<String, String> {
     let place = places.keyboard();
     match fs::read_to_string(&place) {
-        Ok(text) if texts::layouts(&text).is_empty() => Ok(None),
-        Ok(text) => Ok(Some(text)),
-        Err(error) if error.kind() == ErrorKind::NotFound => Ok(None),
+        Ok(text) => Ok(text),
+        Err(error) if error.kind() == ErrorKind::NotFound => Ok(String::new()),
         Err(error) => Err(t("Can't read %s: %s", &[&place.display(), &error])),
     }
+}
+
+fn sourced(places: &Places) -> Result<String, String> {
+    let failed = |why: &str| t("Your keyboard's settings can't be read: %s", &[&why]);
+    let path = |path: PathBuf| path.to_string_lossy().into_owned();
+    let (console, keyboard) = (path(places.console()), path(places.keyboard()));
+    let output = Limit::secs(LONGEST)
+        .english()
+        .capture("sh", &["-c", READS, "sh", &console, &keyboard])
+        .map_err(|error| failed(&error.to_string()))?;
+    match output.ok() {
+        true => Ok(output.text()),
+        false => Err(failed(&said(&output))),
+    }
+}
+
+pub fn yours(places: &Places) -> Result<Option<Yours>, String> {
+    let written = written(places)?;
+    if written.is_empty() {
+        return Ok(None);
+    }
+    let settings = sourced(places)?;
+    if texts::layouts(&settings).is_empty() {
+        return Ok(None);
+    }
+    let value = |key: &str| texts::value(&settings, key);
+    let common = ["", "guess", "UTF-8"].contains(&value("CHARMAP"));
+    let console = common && value("KMAP").is_empty() && value("XKBRULES").is_empty();
+    Ok(Some(Yours {
+        written,
+        settings,
+        console,
+    }))
 }
 
 pub fn typed(runs: &mut dyn Runs, keyboard: &str) -> Result<Keymap, String> {

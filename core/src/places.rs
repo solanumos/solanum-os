@@ -96,6 +96,10 @@ impl Places {
         self.0.join("etc/default/keyboard")
     }
 
+    pub fn console(&self) -> PathBuf {
+        self.0.join("etc/default/console-setup")
+    }
+
     pub fn crypttab(&self) -> PathBuf {
         self.0.join("etc/crypttab")
     }

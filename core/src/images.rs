@@ -25,9 +25,11 @@ pub fn keyboard(
     let Some(yours) = keymap::yours(places)? else {
         return Ok(Vec::new());
     };
-    let wanted = keymap::typed(runs, &yours)?;
+    let wanted = keymap::typed(runs, &yours.settings)?;
     let mut file = |name: &str| runs.run(&bootimage::file(place, name), &[]);
-    keymap::judged(&image.listing, &yours, &wanted, &mut file)
+    let mut problems = keymap::judged(&image.listing, &yours.written, &wanted, &mut file)?;
+    problems.retain(|problem| yours.console || *problem != Problem::Console);
+    Ok(problems)
 }
 
 fn renamed(fresh: &Path, image: &Path) -> Result<(), String> {
