@@ -170,8 +170,8 @@ impl Desk {
             }
             rows.push(Row::Gap);
         }
-        rows.push(look_again());
         rows.push(next());
+        rows.push(look_again());
         rows
     }
 

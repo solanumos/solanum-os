@@ -66,7 +66,7 @@ impl Desk {
             ),
             false => Button::row(Act::Stop, "Stop", "It asks before it stops"),
         };
-        rows.extend([stop, show_log()]);
+        rows.extend([show_log(), stop]);
         rows
     }
 
