@@ -10,7 +10,7 @@ use crate::rows::{Act, Button, Entry, Kind, Row, fact, heading, words};
 
 const FIRMWARE: &str = "secure-boot";
 const LEGACY: &str = "legacy";
-const HIDDEN: &str = "********";
+const HIDDEN: &str = "■ ■ ■ ■ ■ ■ ■ ■";
 
 fn stars(text: &str) -> &str {
     if text.is_empty() { "" } else { HIDDEN }
