@@ -159,7 +159,7 @@ impl Face {
                 let words = "That's the disk. The line below erases it and installs";
                 let wrong = self.desk.wrong(Page::Review);
                 self.desk.note = Some(match wrong {
-                    Some(wrong) => (Status::Fail, wrong.words),
+                    Some(wrong) => (Status::Warn, wrong.words),
                     None => (Status::Pass, t(words, &[])),
                 });
                 return;

@@ -466,7 +466,7 @@ impl Desk {
 
     fn next(&mut self) -> Then {
         if let Some(wrong) = self.wrong(self.page) {
-            self.note = Some((Status::Fail, wrong.words));
+            self.note = Some((Status::Warn, wrong.words));
             return Then::Stay;
         }
         let at = self.page.place().map_or(0, |(at, _)| at);
@@ -502,12 +502,12 @@ impl Desk {
         let asked = Page::ASKED.iter().filter(|page| **page != Page::Review);
         for page in asked {
             if let Some(wrong) = self.wrong(*page) {
-                self.note = Some((Status::Fail, wrong.words));
+                self.note = Some((Status::Warn, wrong.words));
                 return Some(self.open(*page));
             }
         }
         let wrong = self.wrong_name()?;
-        self.note = Some((Status::Fail, wrong.words));
+        self.note = Some((Status::Warn, wrong.words));
         Some(Then::Stay)
     }
 
