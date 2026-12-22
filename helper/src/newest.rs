@@ -14,13 +14,13 @@ pub fn run(_call: &Call) -> Result<(), Box<dyn Error>> {
     let (places, mut here) = (Places::default(), Here::default());
     here.without_apt()?;
     let marks = keep::marked()?;
+    let found = kernels::read(&places)?;
     let mut grub = Grub {
         places: &places,
         runs: &mut here,
     };
     grub.newest()?;
     keep::unmark(&marks)?;
-    let found = kernels::read(&places)?;
     let newest = found.newest().unwrap_or_default();
     let words = match found.first.as_deref().filter(|first| *first != newest) {
         Some(first) => t(
