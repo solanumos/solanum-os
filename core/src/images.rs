@@ -167,7 +167,7 @@ pub fn needs(places: &Places, release: &str) -> Result<Needs, String> {
     };
     if let Some(root) = root {
         let crypttab = root::crypttab(places)?;
-        root::listed(places, &crypttab, &root)?;
+        let root = root::listed(places, &crypttab, &root)?;
         let tpm = tpm::unlocks(&crypttab, &root.mapper);
         return unlock::needs(places, &root, release, tpm);
     }

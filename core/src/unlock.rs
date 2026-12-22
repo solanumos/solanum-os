@@ -65,7 +65,7 @@ impl Disk<'_> {
     pub fn rebuilt(&mut self, release: &str) -> Done<()> {
         self.runs.without_apt()?;
         let crypttab = root::crypttab(&self.places)?;
-        root::listed(&self.places, &crypttab, &self.root)?;
+        self.root = root::listed(&self.places, &crypttab, &self.root)?;
         let tpm = tpm::unlocks(&crypttab, &self.root.mapper);
         self.image(release, tpm)?;
         let done = "The boot image for %s is built again, and holds what the start needs";
@@ -73,11 +73,11 @@ impl Disk<'_> {
         Ok(())
     }
 
-    fn crypttab(&self) -> Done<String> {
+    fn crypttab(&mut self) -> Done<String> {
         let place = self.places.crypttab();
         let text = fs::read_to_string(&place)
             .map_err(|error| t("Can't read %s: %s", &[&place.display(), &error]))?;
-        root::listed(&self.places, &text, &self.root)?;
+        self.root = root::listed(&self.places, &text, &self.root)?;
         Ok(text)
     }
 

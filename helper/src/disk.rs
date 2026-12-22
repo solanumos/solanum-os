@@ -44,8 +44,7 @@ pub fn starting(places: &Places) -> Result<String, String> {
 
 fn found(places: &Places) -> Result<Root, String> {
     let root = root::find(places).map_err(|absent| absent.to_string())?;
-    root::listed(places, &root::crypttab(places)?, &root)?;
-    Ok(root)
+    root::listed(places, &root::crypttab(places)?, &root)
 }
 
 fn with(change: impl FnOnce(&mut Disk) -> Done<()>) -> Changed {

@@ -1,5 +1,3 @@
-use std::fs;
-
 use serde_json::{Value, json};
 use solanum_common::words::t;
 
@@ -19,11 +17,13 @@ pub struct State {
 pub fn read(places: &Places) -> State {
     let root = root::find(places);
     let keys = root.as_ref().ok().and_then(|root| look::keys(places, root));
-    let crypttab = fs::read_to_string(places.crypttab()).unwrap_or_default();
-    let named = root
+    let crypttab = root::crypttab(places).unwrap_or_default();
+    let listed = |root: &Root| root::listed(places, &crypttab, root).ok();
+    let next = root.as_ref().ok().and_then(listed);
+    let named = next
         .as_ref()
-        .is_ok_and(|root| tpm::unlocks(&crypttab, &root.mapper));
-    let unnamed = || unlock::unnamed(&crypttab, root.as_ref().ok()?);
+        .is_some_and(|root| tpm::unlocks(&crypttab, &root.mapper));
+    let unnamed = || unlock::unnamed(&crypttab, next.as_ref()?);
     State {
         tpm: named && keys.as_ref().is_none_or(|keys| keys.tpm > 0),
         missing: unlock::missing(places).or_else(unnamed),

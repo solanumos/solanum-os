@@ -242,13 +242,26 @@ pub fn by_uuid(fields: &[&str], uuid: &str) -> bool {
     named.or_else(|| fields[0].strip_prefix("luks-")) == Some(uuid)
 }
 
-pub fn listed(places: &Places, crypttab: &str, root: &Root) -> Result<(), String> {
-    match line(crypttab, &root.mapper) {
+fn line_of<'a>(places: &Places, crypttab: &'a str, root: &Root) -> Option<Vec<&'a str>> {
+    let mut lines = crypttab
+        .lines()
+        .map(|line| line.split_whitespace().collect::<Vec<&str>>());
+    lines.find(|fields| {
+        fields.len() > 1 && !fields[0].starts_with('#') && same(places, fields[1], root)
+    })
+}
+
+pub fn listed(places: &Places, crypttab: &str, root: &Root) -> Result<Root, String> {
+    let ours = line(crypttab, &root.mapper).or_else(|| line_of(places, crypttab, root));
+    match ours {
         None => Err(t(
             "/etc/crypttab has no line for %s, the disk the system runs from",
             &[&root.mapper],
         )),
-        Some(fields) if same(places, fields[1], root) => Ok(()),
+        Some(fields) if same(places, fields[1], root) => Ok(Root {
+            mapper: fields[0].to_string(),
+            ..root.clone()
+        }),
         Some(fields) => Err(t(
             "/etc/crypttab says %s is %s, but the system runs from %s",
             &[&root.mapper, &fields[1], &root.device],

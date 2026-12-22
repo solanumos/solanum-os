@@ -174,6 +174,8 @@ pub fn look(places: &Places, runs: &mut dyn Runs) -> Result<(), String> {
         }
     };
     let keys = look_at_keys(places, runs, &root);
+    let named = root::crypttab(places).and_then(|text| root::listed(places, &text, &root));
+    let root = named.unwrap_or(root);
     if places.dracut() {
         look_at_images(places, runs, &root)?;
     } else {
