@@ -117,17 +117,17 @@ fn head(desk: &Desk, width: usize) -> Vec<Line<'static>> {
 fn keys(desk: &Desk, row: Option<&Row>, leaves: bool) -> String {
     let does = match row {
         Some(Row::Entry(entry)) => match entry.kind {
-            Kind::Text | Kind::Secret => "Type · Ctrl+U clears",
-            Kind::Pick => "Enter opens the list",
-            Kind::Switch => "Space turns it on or off",
+            Kind::Text | Kind::Secret => "Type · Ctrl+U clear",
+            Kind::Pick => "Enter open the list",
+            Kind::Switch => "Space flip",
         },
-        _ => "Enter chooses",
+        _ => "Enter choose",
     };
     let leaves = match desk.page {
-        Page::Installing => "Esc stops",
-        Page::Welcome if leaves => "Page Up Page Down scroll · Esc leaves",
-        Page::Welcome | Page::Done | Page::Stopped => "Page Up Page Down scroll",
-        _ => "Page Up Page Down scroll · Esc goes back",
+        Page::Installing => "Esc stop",
+        Page::Welcome if leaves => "PgUp PgDn scroll · Esc leave",
+        Page::Welcome | Page::Done | Page::Stopped => "PgUp PgDn scroll",
+        _ => "PgUp PgDn scroll · Esc go back",
     };
     [does, "Up Down move", leaves]
         .map(|text| t(text, &[]))

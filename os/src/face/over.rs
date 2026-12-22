@@ -150,7 +150,7 @@ impl Picker {
         ];
         lines.push(Line::default());
         if shown.is_empty() {
-            lines.push(Line::from(t("Nothing has that in its name", &[])));
+            lines.push(Line::from(t("Nothing matches %s", &[&self.typed])));
         }
         let items = shown.iter().enumerate().skip(top).take(room);
         lines.extend(items.map(|(place, one)| item(&one.label, place == at, width)));
@@ -158,7 +158,7 @@ impl Picker {
             true => (wide(&find), 1),
             false => (2, 3 + at - top),
         };
-        let keys = t("Up Down move · Enter picks · Esc goes back", &[]);
+        let keys = t("Up Down move · Enter choose · Esc go back", &[]);
         Drawn {
             lines: ended(lines, height, &keys),
             cursor,
@@ -189,7 +189,7 @@ impl Ask {
         let first = lines.len();
         let answers = self.question.answers().into_iter().enumerate();
         lines.extend(answers.map(|(at, answer)| item(&answer, at == self.at, width)));
-        let keys = t("Up Down move · Enter chooses · Esc goes back", &[]);
+        let keys = t("Up Down move · Enter choose · Esc go back", &[]);
         Drawn {
             lines: ended(lines, height, &keys),
             cursor: (2, first + self.at),
@@ -253,7 +253,7 @@ impl View {
             true => (0, lines.len().saturating_sub(1)),
             false => (0, start),
         };
-        let keys = t("Up Down scroll · Esc goes back", &[]);
+        let keys = t("Up Down scroll · Esc go back", &[]);
         Drawn {
             lines: ended(lines, height, &keys),
             cursor,
