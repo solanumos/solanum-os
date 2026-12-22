@@ -1,5 +1,5 @@
 polkit.addRule(function(action, subject) {
-    var allowed = ["plan", "apply", "save-key", "save-log"].map(function(verb) {
+    var allowed = ["plan", "apply", "save-key", "save-log", "confirm-key"].map(function(verb) {
         return "org.solanumos.installer." + verb;
     });
     allowed.push("org.freedesktop.login1.reboot");

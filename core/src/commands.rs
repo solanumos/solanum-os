@@ -347,6 +347,20 @@ pub fn mount_system(ids: &Ids) -> Vec<Command> {
     all
 }
 
+pub fn open_again(root: &str) -> Command {
+    let mut open = Command::from(luks::open(root, MAPPER));
+    open.input = Some(Secret::RecoveryKey);
+    open
+}
+
+pub fn mount_again() -> [Command; 2] {
+    let root = VOLUMES[0];
+    [
+        make_folders(&["/"]),
+        mount_volume(&root.mounting(), root.place),
+    ]
+}
+
 pub fn copy() -> Command {
     let args = ["-force", "-quiet", "-percentage", "-dest", TARGET, IMAGE];
     let mut copy = command("unsquashfs", &args);

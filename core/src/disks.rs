@@ -268,6 +268,12 @@ impl Device {
         })
     }
 
+    pub fn installed(&self) -> Option<&Device> {
+        self.partitions()
+            .into_iter()
+            .find(|part| part.system == LUKS && INSTALLED.contains(&part.part_name.as_str()))
+    }
+
     pub fn extended(&self) -> bool {
         EXTENDED.contains(&self.part_type.as_str())
     }
