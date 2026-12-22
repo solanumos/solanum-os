@@ -284,7 +284,10 @@ pub fn typed(
         return Ok((keymap, None));
     }
     let others: Vec<&str> = layouts.iter().copied().filter(|id| *id != USUAL).collect();
-    let others = others.join(",");
+    let others = match others.is_empty() {
+        true => USUAL.to_string(),
+        false => others.join(","),
+    };
     let behind = text
         .split_whitespace()
         .any(|symbol| letter(symbol) == Some(LETTER));
