@@ -216,12 +216,15 @@ impl Device {
         self.path.strip_prefix(MAPPED).unwrap_or(&self.path)
     }
 
-    pub fn name(&self) -> String {
-        let model = match self.model.as_str() {
+    pub fn title(&self) -> String {
+        match self.model.as_str() {
             "" => t("Disk", &[]),
             model => model.to_string(),
-        };
-        format!("{model} ({}, {})", self.short(), size(self.size))
+        }
+    }
+
+    pub fn name(&self) -> String {
+        format!("{} ({}, {})", self.title(), self.short(), size(self.size))
     }
 
     pub fn id(&self) -> String {
