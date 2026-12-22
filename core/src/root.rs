@@ -6,6 +6,7 @@ use std::path::{Path, PathBuf};
 use solanum_common::words::t;
 
 use crate::bootimage;
+use crate::kernels;
 use crate::places::Places;
 
 const LUKS2: &str = "CRYPT-LUKS2-";
@@ -160,7 +161,8 @@ pub fn find(places: &Places) -> Result<Root, Absent> {
     let mounts = fs::read_to_string(places.mounts())
         .map_err(|error| Absent::Unknown(format!("{}: {error}", places.mounts().display())))?;
     let Some((filesystem, source)) = mounted(&mounts, "/") else {
-        return Err(Absent::Unknown("/".to_string()));
+        let folder = "/ is a folder here, not a mount of its own. To repair a system from another, mount the system itself, as in mount -o subvol=@ DISK FOLDER, and chroot to that folder";
+        return Err(Absent::Unknown(t(folder, &[])));
     };
     let Some(block) = block(places, &source) else {
         return Err(Absent::Unknown(source));
@@ -177,10 +179,17 @@ pub fn find(places: &Places) -> Result<Root, Absent> {
     })
 }
 
+fn opens_a_disk(places: &Places) -> bool {
+    let crypttab = kernels::text(&places.crypttab()).unwrap_or_default();
+    let mut lines = crypttab.lines().map(str::trim);
+    lines.any(|line| !line.is_empty() && !line.starts_with('#'))
+}
+
 pub fn elsewhere(places: &Places) -> bool {
-    fs::read_to_string(places.mounts()).is_ok_and(|mounts| {
+    let apart = |mounts: String| {
         mounted(&mounts, "/").is_none_or(|(_, source)| !source.starts_with("/dev/"))
-    })
+    };
+    !opens_a_disk(places) && fs::read_to_string(places.mounts()).is_ok_and(apart)
 }
 
 pub fn encrypted(places: &Places) -> bool {
