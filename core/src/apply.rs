@@ -12,7 +12,7 @@ use crate::bootimage::{self, Image, Lock, Needs, Problem};
 use crate::commands::{self, Command, DRIVER_STAYS, Gone, NAME_STAYS, TARGET};
 use crate::disks::{Device, Refusal};
 use crate::facts;
-use crate::hands::{Face, Hands};
+use crate::hands::{Erase, Face, Hands};
 use crate::holds::Sits;
 use crate::keymap::{self, Keymap};
 use crate::layout::MAPPER;
@@ -43,13 +43,6 @@ enum Halt {
 }
 
 type Done = Result<(), Halt>;
-
-#[derive(Clone, Copy, PartialEq, Eq)]
-enum Erase {
-    No,
-    Begun,
-    Done,
-}
 
 struct Ready {
     plan: Plan,
@@ -230,8 +223,7 @@ impl Install<'_> {
 
     fn opens(&mut self, undo: Vec<Command>) {
         self.open.extend(undo);
-        let erased = self.erase == Erase::Done;
-        self.hands.if_it_breaks(&self.open, erased);
+        self.hands.if_it_breaks(&self.open, self.erase);
     }
 
     fn closed(&mut self) {
@@ -474,6 +466,7 @@ impl Install<'_> {
         self.touched = true;
         if command.erases() {
             self.erase = Erase::Begun;
+            self.opens(Vec::new());
         }
         self.log.line(&format!("$ {command}"));
         let answers = &self.request.answers;

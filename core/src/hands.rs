@@ -11,6 +11,13 @@ use crate::holds::Holds;
 use crate::layout::Ids;
 use crate::report::Seen;
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Erase {
+    No,
+    Begun,
+    Done,
+}
+
 pub trait Hands {
     fn look(&mut self, wishes: &Wishes) -> Result<Seen, String>;
 
@@ -45,7 +52,7 @@ pub trait Hands {
 
     fn modules(&mut self, release: &str, root: &str) -> Result<Vec<String>, String>;
 
-    fn if_it_breaks(&mut self, undo: &[Command], erased: bool);
+    fn if_it_breaks(&mut self, undo: &[Command], erase: Erase);
 
     fn keep(&mut self, from: &Path, folder: &str) -> Result<(), String>;
 }
