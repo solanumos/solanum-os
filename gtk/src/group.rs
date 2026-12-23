@@ -65,16 +65,23 @@ pub fn at(progress: &Progress) -> usize {
     ends.take_while(|end| *end < progress.begun).count()
 }
 
+fn unfinished(step: &Mark, stopping: bool) -> bool {
+    match step.status {
+        Status::Running | Status::Fail => true,
+        Status::NotRun => stopping,
+        Status::Pass | Status::Warn => false,
+    }
+}
+
 pub fn done(progress: &Progress) -> f64 {
-    let shares: Vec<u32> = GROUPS
-        .iter()
-        .flat_map(|(_, shares)| *shares)
-        .copied()
-        .collect();
-    let running = progress.running();
-    let over: u32 = shares.iter().take(running.unwrap_or(progress.begun)).sum();
-    let share = running.and_then(|at| shares.get(at)).copied().unwrap_or(0);
-    let percent = progress.percent.unwrap_or(0).min(100) as f64;
-    let whole: u32 = shares.iter().sum();
-    (f64::from(over) + f64::from(share) * percent / 100.0) / f64::from(whole)
+    let shares = || GROUPS.iter().flat_map(|(_, shares)| *shares).copied();
+    let last = progress.begun.saturating_sub(1);
+    let step = progress.marks.get(last);
+    let (over, percent) = match step.is_some_and(|step| unfinished(step, progress.stopping)) {
+        true => (last, progress.percent.unwrap_or(0).min(100)),
+        false => (progress.begun, 0),
+    };
+    let over: u32 = shares().take(over).sum();
+    let part = f64::from(shares().nth(last).unwrap_or(0)) * percent as f64 / 100.0;
+    (f64::from(over) + part) / f64::from(shares().sum::<u32>())
 }

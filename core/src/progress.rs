@@ -71,7 +71,9 @@ impl Progress {
         };
         mark.status = status;
         mark.title.clone_from(&event.text);
-        self.percent = None;
+        if !matches!(status, Status::Fail | Status::NotRun) {
+            self.percent = None;
+        }
         self.begun = self.begun.max(at + 1);
         self.blamed = matches!(status, Status::Warn | Status::Fail).then_some(at);
         true
