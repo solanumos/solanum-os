@@ -7,7 +7,8 @@ use crate::texts;
 pub const AGAIN: u8 = 75;
 pub const WINDOW: &str = "/usr/bin/solanum-os-gtk";
 pub const TEXT: &str = "/usr/bin/solanum-os";
-pub const CAGE: &str = "/usr/bin/cage";
+pub const SWAY: &str = "/usr/bin/sway";
+pub const SWAY_CONFIG: &str = "/usr/share/solanum/installer/sway.conf";
 const SOON: Duration = Duration::from_secs(10);
 const WHILE: Duration = Duration::from_secs(60);
 const ENDS: usize = 3;
@@ -49,7 +50,9 @@ impl Place {
         Place {
             cmdline: fs::read_to_string(CMDLINE).unwrap_or_default(),
             screen: names.any(|name| name.starts_with(SCREEN)),
-            window: [CAGE, WINDOW].iter().all(|path| Path::new(path).is_file()),
+            window: [SWAY, SWAY_CONFIG, WINDOW]
+                .iter()
+                .all(|path| Path::new(path).is_file()),
         }
     }
 

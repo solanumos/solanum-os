@@ -52,7 +52,7 @@ add_layer() {
   done < <(find /src/iso/layer ! -type d -print0)
   [[ -e $root$(readlink "$root/etc/systemd/system/default.target") ]] || stop "default.target leads nowhere"
   [[ -x $root/usr/lib/solanum/installer-session && -x $root/usr/lib/solanum/os-install ]] || stop "the installer isn't in the layer"
-  [[ -z $WINDOW || (-x $root/usr/bin/solanum-os-gtk && -x $root/usr/bin/cage) ]] || stop "--window asks for solanum-os-gtk and cage, and they aren't both there"
+  [[ -z $WINDOW || (-x $root/usr/bin/solanum-os-gtk && -x $root/usr/bin/sway) ]] || stop "--window asks for solanum-os-gtk and sway, and they aren't both there"
 }
 
 boot_image() {

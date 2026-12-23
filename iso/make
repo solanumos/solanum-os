@@ -279,10 +279,8 @@ fetch_all() {
   [[ -f $closed ]] || closed="$here/pool/debian/closed"
   mkdir -p "$work/recipes/repos/solanum-os/$pins"
   cp "$here/$pins/solanum-backports" "$work/recipes/repos/solanum-os/$pins/"
-  echo cage- >"$work/recipes/face"
-  [[ -z $window ]] || echo cage >"$work/recipes/face"
   recipe image "" "$here/image/packages"
-  recipe iso "" "$here/image/packages" "$here/iso/packages" "$work/recipes/face"
+  recipe iso "" "$here/image/packages" "$here/iso/packages"
   if [[ $source == none ]]; then
     rm -f "$work"/locks/{open,closed,pool}.lock
   else
@@ -299,7 +297,6 @@ fetch_all() {
   for lock in $lists; do
     cp "$work/recipes/$lock/image.lock" "$work/locks/$lock.lock"
   done
-  echo "${window:-no}" >"$work/locks/window"
 }
 
 take_ours() {
@@ -405,10 +402,9 @@ if wants iso; then
   [[ $source != none ]] || : >"$work/out/drivers"
   [[ $source == none || -f $work/out/drivers && $(cat "$work/out/tried" 2>/dev/null) == "$(mark)" ]] ||
     stop "NVIDIA's modules weren't tried for this image yet, so the steps pool and try come first" pool
-  [[ $(cat "$work/locks/window") == "${window:-no}" ]] || stop "The packages here were fetched for the other installer, not $face, so the step fetch comes first, with --download" fetch
   find "${work:?}/out" -maxdepth 1 -name 'solanumos-*.iso*' -delete
   strong_box 7200 -e "NAME=$name" -e "WINDOW=$window" -e "WITHOUT=$(lacking)" \
-    -e "PACKAGES=$(sed '/-$/d' "$here/iso/packages" | tr '\n' ' ')${window:+cage}" -- /src/iso/inside
+    -e "PACKAGES=$(sed '/-$/d' "$here/iso/packages" | tr '\n' ' ')" -- /src/iso/inside
   hush
   printf '\n%s The ISO is ready: %s\n%s\n' "$(date +%H:%M)" "$(du -h "$work/out/$name.iso" | cut -f 1)" "$work/out/$name.iso"
   lacking

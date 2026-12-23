@@ -2,7 +2,7 @@ Package: solanum-installer
 Architecture: any
 Maintainer: Ahmadlolbit <ahmadyassin714@gmail.com>
 Depends: ${shlibs:Depends}, mount, fdisk, gdisk, parted, udev, lvm2, cryptsetup-bin, systemd-cryptsetup, btrfs-progs, dosfstools, e2fsprogs, squashfs-tools, efibootmgr, console-setup, kbd, pciutils, pkexec, libpam-systemd
-Recommends: cage, orca, speech-dispatcher, fonts-ibm-plex
+Recommends: sway, orca, speech-dispatcher, fonts-ibm-plex
 Section: admin
 Priority: optional
 Homepage: https://github.com/solanumos/solanum-os
@@ -21,7 +21,7 @@ Description: The installer of Solanum's ISO
  first step that fails, closes what it opened, and keeps a log that holds
  no password.
  .
- solanum-installer.target runs it on the stick's first console, in cage
+ solanum-installer.target runs it on the stick's first console, in sway
  when there's a screen and on the text console when there isn't, with a root
  shell on the second. Nothing here turns that target on.
  .
