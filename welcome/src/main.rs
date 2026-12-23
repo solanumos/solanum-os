@@ -1,5 +1,6 @@
 mod art;
 mod canvas;
+mod colours;
 mod front;
 mod hello;
 mod ink;
@@ -9,6 +10,7 @@ mod recovery;
 mod sheet;
 mod spread;
 mod stage;
+mod themes;
 mod tools;
 mod wifi;
 mod window;

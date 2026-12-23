@@ -2,10 +2,11 @@ use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 
 use solanum_common::look::gtk::prelude::*;
-use solanum_common::look::gtk::{self, gdk, glib};
+use solanum_common::look::gtk::{self, gdk, gio, glib};
 use solanum_common::look::{Hints, Slide, Span, Stops};
 use solanum_common::words::t;
 
+use crate::colours::Colours;
 use crate::hello::Hello;
 use crate::network;
 use crate::recovery::Recovery;
@@ -34,13 +35,15 @@ pub struct Window {
     at: Cell<usize>,
     settled: Cell<bool>,
     pub wifi: Option<Rc<Wifi>>,
+    pub colours: Option<Rc<Colours>>,
 }
 
-fn pages(wifi: &Option<Rc<Wifi>>) -> Vec<Rc<dyn Page>> {
-    let hello: Rc<dyn Page> = Hello::new();
+fn pages(wifi: &Option<Rc<Wifi>>, colours: &Option<Rc<Colours>>) -> Vec<Rc<dyn Page>> {
+    let hello: Rc<dyn Page> = Hello::new(colours.is_some());
     let recovery: Rc<dyn Page> = Recovery::new();
     let mut pages = vec![hello, recovery];
     pages.extend(wifi.iter().map(|page| page.clone() as Rc<dyn Page>));
+    pages.extend(colours.iter().map(|page| page.clone() as Rc<dyn Page>));
     pages
 }
 
@@ -63,8 +66,8 @@ impl Window {
         window.set_title(Some(&t("Welcome", &[])));
         let [wide, high] = size(&window);
         window.set_default_size(wide, high);
-        let wifi = Wifi::new();
-        let pages = pages(&wifi);
+        let (wifi, colours) = (Wifi::new(), Colours::new());
+        let pages = pages(&wifi, &colours);
         let room = gtk::Stack::new();
         room.set_vhomogeneous(false);
         let window = Rc::new(Window {
@@ -85,6 +88,7 @@ impl Window {
             at: Cell::new(0),
             settled: Cell::new(true),
             wifi,
+            colours,
         });
         window.lay_out();
         window.listen();
@@ -400,5 +404,19 @@ fn later(act: impl FnOnce(&Rc<Window>) + Send + 'static) {
         if let Some(window) = crate::open() {
             act(&window);
         }
+    });
+}
+
+pub fn apart<T: Send + 'static>(
+    work: impl FnOnce() -> T + Send + 'static,
+    then: impl FnOnce(&Rc<Window>, T) + 'static,
+) {
+    let held = gio::Application::default().map(|app| app.hold());
+    glib::spawn_future_local(async move {
+        let done = gio::spawn_blocking(work).await;
+        if let (Ok(done), Some(window)) = (done, crate::open()) {
+            then(&window, done);
+        }
+        drop(held);
     });
 }

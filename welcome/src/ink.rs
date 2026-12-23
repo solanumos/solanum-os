@@ -49,6 +49,20 @@ impl Ink<'_> {
             .append_color(ink, &graphene::Rect::new(x, y, wide, high));
     }
 
+    pub fn flood(&self, ink: &gdk::RGBA) {
+        let [wide, high] = self.room;
+        self.fill(ink, [0.0, 0.0, wide, high]);
+    }
+
+    pub fn edge(&self, ink: &gdk::RGBA) {
+        let thin = self.scale.floor().max(1.0);
+        let [wide, high] = self.room;
+        self.fill(ink, [0.0, 0.0, wide, thin]);
+        self.fill(ink, [0.0, high - thin, wide, thin]);
+        self.fill(ink, [0.0, 0.0, thin, high]);
+        self.fill(ink, [wide - thin, 0.0, thin, high]);
+    }
+
     pub fn picture(&self, ink: &gdk::RGBA, rows: &Rows, dot: i32) {
         let dot = (f64::from(dot) * self.scale + NEAR).floor().max(1.0);
         let size = dot * SIDE as f64;

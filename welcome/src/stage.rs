@@ -3,7 +3,7 @@ use std::rc::Rc;
 
 use solanum_common::look::gtk::prelude::*;
 
-use crate::art::Art;
+use crate::art::{Art, Inks};
 use crate::canvas::Canvas;
 use crate::pictures;
 
@@ -12,6 +12,7 @@ pub enum Scene {
     Hello,
     Key,
     Waves,
+    Theme(Option<Inks>),
 }
 
 pub struct Stage {
@@ -22,7 +23,7 @@ pub struct Stage {
 
 impl Stage {
     pub fn new() -> Stage {
-        let art = Art::new(pictures::logo());
+        let art = Art::stage(pictures::logo());
         let root = art.canvas.clone();
         root.add_css_class("stage");
         Stage {
@@ -36,12 +37,13 @@ impl Stage {
         if self.scene.replace(Some(scene)) == Some(scene) {
             return;
         }
-        let rows = match scene {
-            Scene::Hello => pictures::logo(),
-            Scene::Key => pictures::key(),
-            Scene::Waves => pictures::waves(),
+        let (rows, inks) = match scene {
+            Scene::Hello => (pictures::logo(), None),
+            Scene::Key => (pictures::key(), None),
+            Scene::Waves => (pictures::waves(), None),
+            Scene::Theme(inks) => (pictures::logo(), inks),
         };
-        self.art.show(rows);
+        self.art.show(rows, inks);
         if scene == Scene::Hello {
             self.art.play();
         }

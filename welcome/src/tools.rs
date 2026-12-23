@@ -6,6 +6,7 @@ use solanum_common::log;
 const PROGRAMS: &str = "/usr/bin";
 
 pub const SETTINGS: &str = "solanum-settings";
+pub const THEME: &str = "solanum-theme";
 
 pub type Command = &'static [&'static str];
 
@@ -14,6 +15,7 @@ pub const NETWORK: &[Command] = &[
     &["solanum-popup", "network"],
     &[SETTINGS, "open", "network"],
 ];
+pub const THEMES: &[Command] = &[&[THEME]];
 
 pub fn here(program: &str) -> bool {
     Path::new(PROGRAMS).join(program).is_file()

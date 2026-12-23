@@ -10,11 +10,12 @@ use crate::stage::Scene;
 pub struct Hello(Rc<Sheet>);
 
 impl Hello {
-    pub fn new() -> Rc<Hello> {
-        let sheet = Sheet::new(
-            &t("Welcome to\nSolanumOS", &[]),
-            &t("The desktop is yours.", &[]),
-        );
+    pub fn new(colours: bool) -> Rc<Hello> {
+        let lead = match colours {
+            true => "Choose your colours, and the desktop is yours.",
+            false => "The desktop is yours.",
+        };
+        let sheet = Sheet::new(&t("Welcome to\nSolanumOS", &[]), &t(lead, &[]));
         sheet.root.add_css_class("hello");
         sheet.root.set_valign(gtk::Align::Center);
         Rc::new(Hello(sheet))
