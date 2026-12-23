@@ -20,6 +20,7 @@ const RUNNING: &str = "/proc/sys/kernel/osrelease";
 const PREFIX: &str = "vmlinuz-";
 const IMAGE: &str = "linux-image-";
 const SETTING: &str = "GRUB_DEFAULT=";
+const DRIVER: &str = "nvidia.ko";
 const GARBAGE: [&str; 4] = [".rpmsave", ".rpmnew", ".sig", ".old"];
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -36,10 +37,17 @@ pub enum Start {
     Entry(String),
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Lack {
+    Image,
+    Driver,
+}
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Kernels {
     pub kernels: Vec<Kernel>,
     pub first: Option<String>,
+    pub lack: Lack,
     pub running: Option<String>,
     pub starts: Start,
     pub once: Option<Start>,
@@ -420,19 +428,46 @@ fn passed_over(places: &Places, release: &str) -> bool {
     refused(places, release) || since && places.refused(release).exists()
 }
 
+pub fn driven(places: &Places, release: &str) -> bool {
+    let entries = fs::read_dir(places.built_modules(release));
+    let names = entries.into_iter().flatten().flatten();
+    names
+        .map(|entry| entry.file_name())
+        .any(|name| name.to_string_lossy().starts_with(DRIVER))
+}
+
 fn first(places: &Places, kernels: &[Kernel]) -> Option<String> {
     let image = |release: &str| bootimage::path(&places.boot(), release).metadata();
     let fits = |release: &str| image(release).is_ok_and(|info| info.len() > 0);
-    let mut releases = kernels.iter().rev().map(|kernel| &kernel.release);
     let newest = kernels.last()?.release.clone();
-    let whole = releases.find(|release| fits(release) && !passed_over(places, release));
-    let other = whole.filter(|whole| **whole != newest);
-    let passed =
-        || root::opens_a_disk(places) || unfinished(&newest) || passed_over(places, &newest);
+    let releases = kernels.iter().rev().map(|kernel| kernel.release.as_str());
+    let whole: Vec<&str> = releases
+        .filter(|release| fits(release) && !passed_over(places, release))
+        .collect();
+    let driver = whole.iter().find(|release| driven(places, release));
+    let other = driver.or(whole.first()).filter(|whole| **whole != newest);
+    let passed = || {
+        driver.is_some() && !driven(places, &newest)
+            || root::opens_a_disk(places)
+            || unfinished(&newest)
+            || passed_over(places, &newest)
+    };
     Some(match other {
-        Some(other) if passed() => other.clone(),
+        Some(other) if passed() => other.to_string(),
         _ => newest,
     })
+}
+
+fn lack(places: &Places, kernels: &[Kernel], first: Option<&str>) -> Lack {
+    let newest = kernels.last().map(|kernel| kernel.release.as_str());
+    let made = |release| {
+        bootimage::path(&places.boot(), release).is_file() && !passed_over(places, release)
+    };
+    let without = |release| made(release) && !driven(places, release);
+    match newest.is_some_and(without) && first.is_some_and(|first| driven(places, first)) {
+        true => Lack::Driver,
+        false => Lack::Image,
+    }
 }
 
 pub fn read(places: &Places) -> Result<Kernels, String> {
@@ -444,8 +479,10 @@ pub fn read(places: &Places) -> Result<Kernels, String> {
         chosen = saved("saved_entry");
     }
     let once = Some(saved("next_entry")).filter(|entry| !entry.is_empty());
+    let first = first(places, &kernels);
     Ok(Kernels {
-        first: first(places, &kernels),
+        lack: lack(places, &kernels, first.as_deref()),
+        first,
         kernels,
         running: running(),
         starts: start(&chosen),

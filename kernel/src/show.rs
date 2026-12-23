@@ -1,6 +1,6 @@
 use std::process::ExitCode;
 
-use os_core::kernels::{self, Kernels, Start};
+use os_core::kernels::{self, Kernels, Lack, Start};
 use os_core::places::Places;
 use serde_json::json;
 use solanum_common::words::t;
@@ -23,6 +23,10 @@ fn marks(kernels: &Kernels, release: &str) -> String {
 fn starts(kernels: &Kernels) -> Option<String> {
     let (newest, first) = (kernels.newest()?, kernels.first.as_deref()?);
     Some(match &kernels.starts {
+        Start::Newest if first != newest && kernels.lack == Lack::Driver => t(
+            "The computer starts %s, since NVIDIA's driver isn't built for the newest kernel, %s.",
+            &[&first, &newest],
+        ),
         Start::Newest if first != newest => t(
             "The computer starts %s, since the newest kernel, %s, has no boot image made for it.",
             &[&first, &newest],

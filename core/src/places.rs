@@ -148,6 +148,26 @@ impl Places {
         self.0.join("lib/modules")
     }
 
+    pub fn built_modules(&self, release: &str) -> PathBuf {
+        self.modules().join(release).join("updates/dkms")
+    }
+
+    pub fn module(&self, name: &str) -> PathBuf {
+        self.0.join("sys/module").join(name)
+    }
+
+    pub fn driver_source(&self) -> PathBuf {
+        self.0.join("var/lib/dkms/nvidia")
+    }
+
+    pub fn driver_notes(&self) -> PathBuf {
+        self.0.join("var/lib/solanum/system/driver")
+    }
+
+    pub fn driver_now(&self) -> PathBuf {
+        self.0.join("run/solanum-driver")
+    }
+
     pub fn loaded(&self) -> PathBuf {
         self.0.join("proc/modules")
     }
