@@ -30,6 +30,8 @@ done < <(find "$root/boot" -xdev -type f -links +1 -print0)
 sed -i 's/^# *\(en_US\.UTF-8 UTF-8\)/\1/' "$root/etc/locale.gen"
 grep -qx 'en_US.UTF-8 UTF-8' "$root/etc/locale.gen" || stop "/etc/locale.gen names no en_US.UTF-8"
 chroot "$root" locale-gen >&2
+sed -i 's/^ENABLED=.*/ENABLED=yes/' "$root/etc/ufw/ufw.conf" || true
+grep -qsx 'ENABLED=yes' "$root/etc/ufw/ufw.conf" || stop "the firewall isn't on in /etc/ufw/ufw.conf"
 rm -f "$root/etc/apt/sources.list" "$root"/etc/apt/sources.list.d/0000*.list "$root"/etc/{apt/apt.conf.d,dpkg/dpkg.cfg.d}/99mmdebstrap
 install -m 644 /src/image/debian.sources "$root/etc/apt/sources.list.d/debian.sources"
 key="$root/usr/share/keyrings/solanum.asc"

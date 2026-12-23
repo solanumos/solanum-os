@@ -8,7 +8,14 @@ tools="${SOLANUM_PACKAGES:-$repos/solanum-packages}"
 repository="${SOLANUM_REPOSITORY:-$HOME/Developer/solanum-work/repository}"
 work="${SOLANUM_ISO:-$HOME/Developer/solanum-work/iso}"
 builder="${SOLANUM_BUILDER:-solanum-build}"
+source="$(awk '$1 == "from" { print $2 }' "$here/pool/driver")"
+branch="$(awk '$1 == "branch" { print $2 }' "$here/pool/driver")"
 all="ours fetch image pool try iso"
+lists="image iso open closed"
+[[ $source != none ]] || {
+  all="ours fetch image iso"
+  lists="image iso"
+}
 download=""
 window=""
 today=""
@@ -22,7 +29,7 @@ for given in SOLANUM_REPOS SOLANUM_PACKAGES SOLANUM_REPOSITORY SOLANUM_ISO SOLAN
   [[ -z ${!given:-} ]] || again="$given=$(printf %q "${!given}") $again"
 done
 usage() {
-  cat >&2 <<'WORDS'
+  cat >&2 <<WORDS
 usage: iso/make [OPTION…]: builds SolanumOS's image, NVIDIA's packages and the installer's ISO
   --download        fetch what isn't here yet, saying how much first. Without it nothing uses the network
   --window          start the installer's window; without it the ISO has the text installer alone
@@ -30,7 +37,7 @@ usage: iso/make [OPTION…]: builds SolanumOS's image, NVIDIA's packages and the
   --branch A,B      build them from the first of these branches each repository has, main if not given
   --release NAME    take them from the signed suite chert, and sign the ISO's own packages with its key
   --today           take Debian's packages from deb.debian.org, not from the dated snapshot
-  --steps LIST      only these, of: ours fetch image pool try iso
+  --steps LIST      only these, of: $all
 It uses 8 GB of Docker's memory and 6 processors: SOLANUM_MEMORY=4g SOLANUM_CPUS=2 gives it less
 WORDS
   exit 1
@@ -99,9 +106,7 @@ date="$(cat "$here/image/date")"
 name="solanumos-${release:-test-$(git -C "$here" rev-parse --short HEAD)}"
 suite=chert
 pins=package/solanum-system/files/etc/apt/preferences.d
-source="$(awk '$1 == "from" { print $2 }' "$here/pool/driver")"
-branch="$(awk '$1 == "branch" { print $2 }' "$here/pool/driver")"
-[[ $source =~ ^[a-z]+$ && -f $here/pool/$source/open ]] || stop "pool/driver takes NVIDIA's packages from ${source:-nowhere}, and there's no pool/$source/open"
+[[ $source == none || $source =~ ^[a-z]+$ && -f $here/pool/$source/open ]] || stop "pool/driver takes NVIDIA's packages from ${source:-nowhere}, and there's no pool/$source/open"
 command -v docker >/dev/null || stop "The ISO is built in Docker, and there's no docker on this computer"
 processors="$(docker info -f '{{.NCPU}}')" || stop "Docker doesn't answer"
 ((processors < 6)) || processors=6
@@ -264,7 +269,7 @@ recipe() {
 fetch_all() {
   local extra="" closed="$here/pool/$source/closed" lock before left
   if [[ -z $download ]]; then
-    for lock in image iso open closed; do
+    for lock in $lists; do
       [[ -s $work/locks/$lock.lock ]] || stop "Debian's packages aren't here yet. --download fetches them, about 1.4 GB the first time"
     done
     echo "Nothing is downloaded: the packages of the last download are used"
@@ -278,16 +283,20 @@ fetch_all() {
   [[ -z $window ]] || echo cage >"$work/recipes/face"
   recipe image "" "$here/image/packages"
   recipe iso "" "$here/image/packages" "$here/iso/packages" "$work/recipes/face"
-  recipe open "$extra" "$here/image/packages" "$here/pool/$source/open"
-  recipe closed "" "$here/image/packages" "$closed"
+  if [[ $source == none ]]; then
+    rm -f "$work"/locks/{open,closed,pool}.lock
+  else
+    recipe open "$extra" "$here/image/packages" "$here/pool/$source/open"
+    recipe closed "" "$here/image/packages" "$closed"
+  fi
   before="$(du -sm "$work/mirror" | cut -f 1)"
-  for lock in image iso open closed; do
+  for lock in $lists; do
     printf '\n%s Fetching: %s\n' "$(date +%H:%M)" "$lock"
     left=$((${SOLANUM_LIMIT:-1700} + before - $(du -sm "$work/mirror" | cut -f 1)))
     ((left > 0)) || left=0
     SOLANUM_REPOS="$work/recipes/repos" "$tools/fetch" "$work/recipes/$lock" "$work/mirror" "$left"
   done
-  for lock in image iso open closed; do
+  for lock in $lists; do
     cp "$work/recipes/$lock/image.lock" "$work/locks/$lock.lock"
   done
   echo "${window:-no}" >"$work/locks/window"
@@ -328,6 +337,10 @@ mark() {
 
 lacking() {
   local open="" closed=""
+  [[ $source != none ]] || {
+    echo "The stick has none of NVIDIA's drivers. On NVIDIA's cards the installer uses nouveau"
+    return
+  }
   grep -qx nvidia-open "$work/out/drivers" || open=" open"
   grep -qx nvidia "$work/out/drivers" || closed=" closed"
   if [[ -n $open && -n $closed ]]; then
@@ -389,7 +402,8 @@ fi
 if wants iso; then
   begin iso "The ISO: the installer's layer, the boot image, the menu. 10 to 40 minutes"
   fits
-  [[ -f $work/out/drivers && $(cat "$work/out/tried" 2>/dev/null) == "$(mark)" ]] ||
+  [[ $source != none ]] || : >"$work/out/drivers"
+  [[ $source == none || -f $work/out/drivers && $(cat "$work/out/tried" 2>/dev/null) == "$(mark)" ]] ||
     stop "NVIDIA's modules weren't tried for this image yet, so the steps pool and try come first" pool
   [[ $(cat "$work/locks/window") == "${window:-no}" ]] || stop "The packages here were fetched for the other installer, not $face, so the step fetch comes first, with --download" fetch
   find "${work:?}/out" -maxdepth 1 -name 'solanumos-*.iso*' -delete
