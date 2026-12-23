@@ -86,9 +86,6 @@ impl Foot {
             }
             self.row.append(button);
         }
-        if let Some((_, last)) = buttons.last().filter(|_| foot.main) {
-            last.add_css_class("main");
-        }
         self.buttons.replace(buttons);
     }
 
@@ -109,6 +106,12 @@ impl Foot {
                 })
                 .collect()
         };
+        if let Some(last) = there.last() {
+            match foot.main {
+                true => last.add_css_class("main"),
+                false => last.remove_css_class("main"),
+            }
+        }
         for (button, press) in there.iter().zip(foot.all()) {
             let help = press.help();
             button.set_sensitive(press.on());

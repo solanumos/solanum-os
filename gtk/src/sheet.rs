@@ -455,6 +455,9 @@ impl Sorter<'_> {
         }
         let mut sheet = self.sheet;
         sheet.foot = Foot::of(page, self.buttons);
+        if page == Page::Done && !self.desk.key_is_safe() {
+            sheet.foot.main = false;
+        }
         if page == Page::Review && self.leaf == Leaf::First {
             sheet.foot.right.push(Press::On);
             sheet.foot.main = true;

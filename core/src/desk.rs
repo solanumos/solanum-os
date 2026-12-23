@@ -110,7 +110,7 @@ pub struct Desk {
     pub note: Option<(Status, String)>,
     pub lists: Lists,
     pub progress: Progress,
-    pub saved: String,
+    on_stick: bool,
     pub(crate) twice: String,
     pub(crate) again: String,
     suggested: String,
@@ -235,7 +235,7 @@ impl Desk {
             note: None,
             lists,
             progress: Progress::default(),
-            saved: String::new(),
+            on_stick: false,
             twice: String::new(),
             again: String::new(),
             suggested: String::new(),
@@ -546,6 +546,7 @@ impl Desk {
         let request = request::written(&self.whole(), &self.typed);
         self.typed.clear();
         self.back.clear();
+        self.on_stick = false;
         self.told = Told::No;
         self.progress = Progress::begin();
         self.page = Page::Installing;
@@ -569,6 +570,10 @@ impl Desk {
         };
         let last = &key[key.len().saturating_sub(LAST)..];
         self.back.trim().eq_ignore_ascii_case(last)
+    }
+
+    pub fn key_is_safe(&self) -> bool {
+        self.on_stick || self.typed_back()
     }
 
     fn confirm(&mut self) -> Then {
@@ -597,7 +602,7 @@ impl Desk {
     }
 
     fn restart(&mut self) -> Then {
-        match self.page == Page::Done && !self.typed_back() {
+        match self.page == Page::Done && !self.key_is_safe() {
             true => Then::Ask(Question::Unkept),
             false => self.leave(),
         }
@@ -745,7 +750,7 @@ impl Desk {
     pub fn put_away(&mut self, saved: Result<String, String>) {
         self.note = Some(match saved {
             Ok(words) => {
-                self.saved.clone_from(&words);
+                self.on_stick = self.page == Page::Done;
                 (Status::Pass, words)
             }
             Err(why) => (Status::Fail, why),
@@ -759,7 +764,7 @@ impl Question {
             Question::Leave => "Leave the installer?",
             Question::NoKey => "Install without a recovery key?",
             Question::Stop => "Stop the install?",
-            Question::Unkept => "Restart before you've typed the key back?",
+            Question::Unkept => "Restart before the key is safe?",
         };
         t(title, &[])
     }
@@ -775,7 +780,9 @@ impl Question {
             Question::Stop => {
                 "What's running ends first, which can take some minutes. What's erased stays erased."
             }
-            Question::Unkept => "The key is shown only now, and never again.",
+            Question::Unkept => {
+                "It's shown only now, and never again. Save it to a stick, or type its last eight letters back."
+            }
         };
         t(words, &[])
     }
