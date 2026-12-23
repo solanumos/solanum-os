@@ -11,7 +11,7 @@ free="$(df -BM --output=avail /work | tail -1 | tr -dc 0-9)"
 wanted="$(cut -d ' ' -f 1 /locks/image.lock | tr '\n' ',')"
 mkdir -p /work/tmp
 TMPDIR=/work/tmp mmdebstrap --mode=root --variant=apt --architectures=amd64 --include="${wanted%,}" \
-  --aptopt='Apt::Install-Recommends "true"' --aptopt='Acquire::Languages "none"' \
+  --aptopt='Apt::Install-Recommends "true"' --aptopt='Acquire::Languages "none"' --dpkgopt=force-unsafe-io \
   --customize-hook=/src/image/hook \
   trixie - 'deb [trusted=yes] copy:/work/archive trixie main' |
   env -u SOURCE_DATE_EPOCH mksquashfs - /out/image.new -tar -root-mode 755 -comp zstd -Xcompression-level 19 -b 1M -noappend -no-progress \
