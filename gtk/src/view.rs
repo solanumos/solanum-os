@@ -27,7 +27,6 @@ use crate::work::Told;
 const TICK: Duration = Duration::from_millis(40);
 const ROOMY: (i32, i32) = (1600, 900);
 const TALL: i32 = 700;
-const QUARTERS: f64 = 4.0;
 const REAL: &str = "Every start asks for this password before a keyboard can be drawn on the screen, so a real one has to be connected then";
 
 type Place = (Stage, Leaf);
@@ -53,7 +52,6 @@ pub struct View {
     group: Cell<usize>,
     wrong: Cell<usize>,
     pub along: Cell<bool>,
-    quarter: Cell<f64>,
     noted: RefCell<Option<(Status, String)>>,
     due: Cell<bool>,
     size: Cell<(i32, i32)>,
@@ -144,7 +142,6 @@ impl View {
             group: Cell::new(0),
             wrong: Cell::new(0),
             along: Cell::new(false),
-            quarter: Cell::new(0.0),
             noted: RefCell::default(),
             due: Cell::new(false),
             size: Cell::new((0, 0)),
@@ -379,10 +376,6 @@ impl View {
         let next = next.filter(|next| !self.reads(*next, Some(*next)));
         let group = next.and_then(|next| sheet.groups().nth(next));
         said.extend(group.map(|group| group.title.clone()));
-        let quarter = (sheet.done.unwrap_or(0.0) * QUARTERS).floor();
-        if self.quarter.replace(quarter) != quarter && quarter > 0.0 {
-            said.push(format!("{:.0}%", quarter * 100.0 / QUARTERS));
-        }
         if !said.is_empty() {
             self.window.announce(&said.join(". "), how);
         }
