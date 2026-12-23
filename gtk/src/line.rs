@@ -148,17 +148,25 @@ fn entry(entry: &Entry, heard: &Heard) -> (Row, Takes, Option<gtk::Label>) {
     }
 }
 
-fn listens(row: &Row, field: Field, secret: bool, heard: &Heard) {
+fn listens(row: &Row, field: Field, heard: &Heard) {
     let Some(editable) = field_in(row.upcast_ref()) else {
         return;
     };
     let live = Rc::new(Cell::new(false));
     let (tell, writes) = (heard.clone(), live.clone());
-    editable.connect_changed(move |editable| {
+    let wrote = move |text: &str| {
         if writes.get() {
-            tell(Did::Write(field, editable.text().to_string()));
+            tell(Did::Write(field, text.to_string()));
         }
-    });
+    };
+    let secret = row.secret();
+    let hidden = secret.is_some();
+    match secret {
+        Some(secret) => secret.on_change(wrote),
+        None => {
+            editable.connect_changed(move |editable| wrote(&editable.text()));
+        }
+    }
     let tell = heard.clone();
     let focus = gtk::EventControllerFocus::new();
     let enters = live.clone();
@@ -170,7 +178,7 @@ fn listens(row: &Row, field: Field, secret: bool, heard: &Heard) {
             return;
         };
         let text = editable.text().to_string();
-        if !secret && text != row.value() {
+        if !hidden && text != row.value() {
             row.set(&text);
         }
         tell(Did::Left);
@@ -243,8 +251,8 @@ impl Line {
                 (row, takes)
             }
         };
-        if let (Takes::Write(field), Item::Entry(entry, _)) = (takes, item) {
-            listens(&row, field, entry.kind == Kind::Secret, heard);
+        if let Takes::Write(field) = takes {
+            listens(&row, field, heard);
         }
         Line {
             id,
@@ -317,11 +325,7 @@ impl Line {
         let text = desk.typed_in(entry.field);
         match entry.kind {
             Kind::Text if self.row.value() != text => self.row.set(text),
-            Kind::Secret => {
-                if let Some(field) = self.field().filter(|field| field.text() != text) {
-                    field.set_text(text);
-                }
-            }
+            Kind::Secret => self.put(text),
             _ => {}
         }
     }
@@ -353,6 +357,23 @@ impl Line {
 
     pub fn field(&self) -> Option<gtk::Editable> {
         field_in(self.row.upcast_ref()).filter(|_| matches!(self.takes, Takes::Write(_)))
+    }
+
+    pub fn typed(&self) -> Option<String> {
+        let field = self.field()?;
+        let secret = self.row.secret().map(|secret| secret.text());
+        Some(secret.unwrap_or_else(|| field.text().to_string()))
+    }
+
+    pub fn put(&self, text: &str) {
+        if self.typed().is_none_or(|typed| typed == text) {
+            return;
+        }
+        match (self.row.secret(), self.field()) {
+            (Some(secret), _) => secret.set_text(text),
+            (None, Some(field)) => field.set_text(text),
+            _ => {}
+        }
     }
 
     pub fn edit(&self) -> bool {
