@@ -1,5 +1,7 @@
 use std::path::{Path, PathBuf};
 
+use crate::confirm::FOLDER;
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Places(PathBuf);
 
@@ -155,7 +157,7 @@ impl Places {
     }
 
     pub fn seen(&self) -> PathBuf {
-        self.0.join("var/lib/solanum/os")
+        self.0.join(FOLDER.trim_start_matches('/'))
     }
 
     pub fn dracut(&self) -> bool {

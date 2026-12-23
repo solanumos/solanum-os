@@ -3,9 +3,8 @@ use std::io;
 use std::os::unix::fs::MetadataExt;
 use std::path::PathBuf;
 
+use crate::confirm::MARK;
 use crate::places::Places;
-
-const MARK: &str = "recovery-key-unconfirmed";
 
 fn mark(places: &Places) -> PathBuf {
     places.seen().join(MARK)
