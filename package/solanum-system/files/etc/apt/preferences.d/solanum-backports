@@ -1,4 +1,4 @@
-Package: src:linux src:linux-signed-amd64
+Package: src:linux src:linux-signed-amd64 src:linux-base
 Pin: release n=trixie-backports
 Pin-Priority: 900
 
