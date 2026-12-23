@@ -14,6 +14,6 @@ TMPDIR=/work/tmp mmdebstrap --mode=root --variant=apt --architectures=amd64 --in
   --aptopt='Apt::Install-Recommends "true"' --aptopt='Acquire::Languages "none"' \
   --customize-hook=/src/image/hook \
   trixie - 'deb [trusted=yes] copy:/work/archive trixie main' |
-  env -u SOURCE_DATE_EPOCH mksquashfs - /out/image.new -tar -comp zstd -Xcompression-level 19 -b 1M -noappend -no-progress \
+  env -u SOURCE_DATE_EPOCH mksquashfs - /out/image.new -tar -root-mode 755 -comp zstd -Xcompression-level 19 -b 1M -noappend -no-progress \
     -all-time "$SOURCE_DATE_EPOCH" -mkfs-time "$SOURCE_DATE_EPOCH" -processors "${JOBS:-4}"
 mv /out/image.new /out/image.squashfs
