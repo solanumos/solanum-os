@@ -5,6 +5,8 @@ const NO_CORE: libc::rlimit = libc::rlimit {
     rlim_max: 0,
 };
 
+const MANY: libc::rlim_t = 65_536;
+
 pub struct Wiping;
 
 unsafe impl GlobalAlloc for Wiping {
@@ -26,4 +28,14 @@ unsafe impl GlobalAlloc for Wiping {
 
 pub fn no_core() {
     unsafe { libc::setrlimit(libc::RLIMIT_CORE, &NO_CORE) };
+}
+
+pub fn open_many() {
+    let mut files = NO_CORE;
+    unsafe {
+        if libc::getrlimit(libc::RLIMIT_NOFILE, &mut files) == 0 && files.rlim_cur < MANY {
+            files.rlim_cur = files.rlim_max.min(MANY);
+            libc::setrlimit(libc::RLIMIT_NOFILE, &files);
+        }
+    }
 }

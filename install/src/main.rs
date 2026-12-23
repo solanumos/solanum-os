@@ -68,6 +68,7 @@ extern "C" fn ended(_: libc::c_int) {
 
 fn guard() {
     guard::no_core();
+    guard::open_many();
     unsafe {
         libc::umask(0o022);
         libc::prctl(libc::PR_SET_DUMPABLE, 0);
