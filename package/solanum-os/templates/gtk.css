@@ -1,0 +1,81 @@
+.stage {
+  background-color: var(--bg);
+  color: var(--accent);
+}
+
+.page {
+  padding: 40px 40px 8px;
+}
+
+.foot {
+  padding: 16px 40px 28px;
+}
+
+.tight .page {
+  padding: 24px 24px 8px;
+}
+
+.tight .foot {
+  padding: 16px 24px 20px;
+}
+
+.low .page {
+  padding: 16px 24px 8px;
+}
+
+.low .foot {
+  padding: 12px 24px 8px;
+}
+
+.page > label.title {
+  font-size: calc({{ display-size_pt }}pt * 3);
+  line-height: 30pt;
+}
+
+.hello > label.title {
+  font-size: calc({{ display-size_pt }}pt * 4);
+  line-height: 36pt;
+}
+
+.page > label.lead {
+  margin-top: 12px;
+  font-size: calc({{ body-size_pt }}pt + 1.5pt);
+  line-height: 18pt;
+  color: var(--fg-2);
+}
+
+.low .page > label.title {
+  font-size: calc({{ display-size_pt }}pt * 2);
+  line-height: 21pt;
+}
+
+.low .hello > label.title {
+  font-size: calc({{ display-size_pt }}pt * 3);
+  line-height: 27pt;
+}
+
+.low .page > label.lead {
+  margin-top: 4px;
+  font-size: {{ body-size_pt }}pt;
+  line-height: 15pt;
+}
+
+.step {
+  min-width: 6pt;
+  min-height: 6pt;
+  box-shadow: inset 0 0 0 1px var(--fg-2);
+}
+
+.step.on {
+  background-color: var(--fg);
+  box-shadow: none;
+}
+
+box.hints {
+  padding: 8px 40px 8px 24px;
+}
+
+.tight box.hints,
+.low box.hints {
+  padding: 8px 24px;
+}
