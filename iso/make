@@ -115,6 +115,15 @@ strong_box() {
   box "$builder" "$limit" --privileged -v /work "$@"
 }
 
+tag_common() {
+  local into="$1" commit="$2" version
+  version="$(git -C "$into" cat-file blob "$commit:Cargo.toml" | sed -n 's/^version = "\(.*\)"$/\1/p' | head -n 1)"
+  [[ -n $version ]] || return 0
+  ! git -C "$into" rev-parse -q --verify "refs/tags/$version" >/dev/null || return 0
+  git -C "$into" update-ref "refs/tags/$version" "$commit"
+  echo "  solanum-common has no tag $version, so this build takes it from $3, $(git -C "$into" rev-parse --short "$commit")"
+}
+
 build_ours() {
   local clone repo into commit branch wanted
   [[ -z $release ]] || return 0
@@ -135,6 +144,7 @@ build_ours() {
     for branch in "${wanted[@]}" origin/main; do
       commit="$(git -C "$into" rev-parse -q --verify "refs/heads/$branch^{commit}" || git -C "$into" rev-parse -q --verify "refs/remotes/$branch^{commit}")" && break
     done
+    [[ $repo != solanum-common || -z $commit ]] || tag_common "$into" "$commit" "$branch"
     git -C "$into" cat-file -e "$commit:package" 2>/dev/null || continue
     [[ $repo != solanum-common ]] || continue
     git -C "$into" update-ref refs/heads/iso "$commit"
