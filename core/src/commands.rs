@@ -28,8 +28,8 @@ const SLEEP: [&str; 3] = [
     "nvidia-resume.service",
     "nvidia-hibernate.service",
 ];
-const NO_VARIABLES: &str = "The new system can't reach the firmware's boot menu, so the computer starts from the disk's fallback path";
-const NO_ENTRY: &str = "The firmware's boot menu didn't take a new entry, so the computer starts from the disk's fallback path";
+const NO_VARIABLES: &str = "The new system can't reach the firmware's boot menu. If the computer starts something else, pick this disk in that menu";
+const NO_ENTRY: &str = "The firmware's boot menu didn't take a new entry. If the computer starts something else, pick this disk in that menu";
 const FALLBACK_STAYS: &str =
     "Updates of GRUB won't reach the disk's fallback path, which some computers start from";
 const ORDER_STAYS: &str =
