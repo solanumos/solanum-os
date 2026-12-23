@@ -18,6 +18,7 @@ use solanum_common::privilege::Call;
 use solanum_common::run::Limit;
 use solanum_common::words::t;
 
+const KERNEL: &str = "linux-image-amd64";
 const BUILDING: u64 = 60 * 60;
 const PURGING: u64 = 10 * 60;
 const ASKING: u64 = 60;
@@ -159,7 +160,8 @@ fn installed(places: &Places, now: &Graphics) -> Changed {
         solanum_common::fs::install(&power, POWER.as_bytes(), 0o644).map_err(failed(&power))?;
     }
     refreshed()?;
-    let names = Driver::Nvidia.packages();
+    let mut names = vec![KERNEL];
+    names.extend(Driver::Nvidia.packages());
     let plan = Run::new().install(&names).simulate();
     let plan = plan.map_err(|error| t("NVIDIA's driver can't be had now: %s", &[&error]))?;
     if !plan.remove.is_empty() {
