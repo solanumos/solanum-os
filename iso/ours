@@ -69,6 +69,7 @@ loose="$(cut -d ' ' -f 1 /tmp/ours | sort -u | comm -23 - /tmp/known | tr '\n' '
   exit 1
 }
 for lock in /locks/{image,iso,open,closed}.lock; do
+  [[ -e $lock ]] || continue
   awk 'NR == FNR { ours[$1] = $1 " " $2 " " $3; next } $1 in ours { print ours[$1]; next } { print }' /tmp/ours "$lock" >/tmp/lock
   cp /tmp/lock "$lock"
 done
