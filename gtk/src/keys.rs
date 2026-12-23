@@ -17,6 +17,7 @@ const NEAR: i32 = 4;
 pub enum Aid {
     Reader,
     Large,
+    Keys,
 }
 
 pub struct Keys {
@@ -26,12 +27,13 @@ pub struct Keys {
 }
 
 impl Aid {
-    pub const ALL: [Aid; 2] = [Aid::Reader, Aid::Large];
+    pub const ALL: [Aid; 3] = [Aid::Reader, Aid::Large, Aid::Keys];
 
     fn key(self) -> &'static str {
         match self {
             Aid::Reader => "F2",
             Aid::Large => "F3",
+            Aid::Keys => "F4",
         }
     }
 
@@ -39,6 +41,7 @@ impl Aid {
         match self {
             Aid::Reader => "screen reader",
             Aid::Large => "larger text",
+            Aid::Keys => "on-screen keyboard",
         }
     }
 
@@ -46,6 +49,7 @@ impl Aid {
         match self {
             Aid::Reader => wants.reader,
             Aid::Large => wants.large,
+            Aid::Keys => wants.keys,
         }
     }
 }

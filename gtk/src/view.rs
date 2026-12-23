@@ -11,8 +11,9 @@ use solanum_common::look::{self, Frame, Heading};
 use solanum_common::status::Status;
 use solanum_common::words::t;
 
-use crate::access::Access;
+use crate::access::{Access, Wants};
 use crate::ask::Open;
+use crate::board::Board;
 use crate::column::column;
 use crate::face::Face;
 use crate::foot::Foot;
@@ -26,6 +27,7 @@ const TICK: Duration = Duration::from_millis(40);
 const TALL: i32 = 700;
 const TAIL: i32 = 760;
 const QUARTER: u64 = 25;
+const REAL: &str = "Every start asks for this password before a keyboard can be drawn on the screen, so a real one has to be connected then";
 
 type Place = (Stage, Leaf);
 type Shape = (Place, Vec<(Id, Option<String>)>, Vec<String>);
@@ -38,6 +40,7 @@ pub struct View {
     pub frame: Frame,
     pub lines: RefCell<Vec<Line>>,
     pub foot: Foot,
+    pub board: Board,
     pub keys: Keys,
     pub open: RefCell<Option<Open>>,
     pub quiet: Cell<bool>,
@@ -127,6 +130,7 @@ impl View {
             frame,
             lines: RefCell::default(),
             foot: Foot::new(),
+            board: Board::new(view.clone()),
             keys: Keys::new(view.clone()),
             open: RefCell::default(),
             quiet: Cell::new(false),
@@ -155,6 +159,7 @@ impl View {
         self.body.append(&side);
         let whole = gtk::Box::new(gtk::Orientation::Vertical, 0);
         whole.append(&self.body);
+        whole.append(&self.board.root);
         whole.append(&self.keys.root);
         self.window.set_child(Some(&whole));
         self.stand(screen());
@@ -212,6 +217,7 @@ impl View {
             }
             glib::Propagation::Stop
         });
+        self.board.show(self.access.wants.get().keys);
         self.window.present();
         self.refresh();
         if self.access.wants.get().reader {
@@ -329,10 +335,14 @@ impl View {
         let desk = &face.desk;
         let title = format!("{} · {}", t("SolanumOS installer", &[]), sheet.title);
         self.window.set_title(Some(&title));
-        let large = self.access.wants.get().large;
+        let Wants {
+            keys: drawn, large, ..
+        } = self.access.wants.get();
         let hero = !desk.page.asks() || desk.page == Stage::Welcome;
-        let tall = self.size.get().1 >= TALL;
+        let tall = self.size.get().1 >= TALL && !drawn;
         self.pane.show(sheet, hero && tall);
+        let narrow = !pane::beside(self.size.get().0);
+        self.pane.brief(drawn && narrow && !sheet.grave);
         for line in self.lines.borrow().iter() {
             let item = sheet.body.iter().find(|(id, _)| *id == line.id);
             if let Some((_, item)) = item {
@@ -343,8 +353,10 @@ impl View {
             }
         }
         self.foot.update(&sheet.foot);
+        let warned = drawn && desk.page == Stage::Lock;
+        let warned = warned.then(|| (Status::Warn, t(REAL, &[])));
         let said = desk.note.as_ref().or(sheet.says.as_ref());
-        self.foot.say(said);
+        self.foot.say(said.or(warned.as_ref()));
     }
 
     fn announce(&self, sheet: &Sheet, turned: bool) {

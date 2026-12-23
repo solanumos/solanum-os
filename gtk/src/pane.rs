@@ -106,6 +106,10 @@ impl Pane {
         }
     }
 
+    pub fn brief(&self, wanted: bool) {
+        self.lead.set_visible(!wanted);
+    }
+
     pub fn show(&self, sheet: &Sheet, large: bool) {
         self.place.set_text(&sheet.place);
         self.place.set_visible(!sheet.place.is_empty());

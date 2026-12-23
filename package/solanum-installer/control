@@ -14,7 +14,7 @@ Description: The installer of Solanum's ISO
  solanum-os alone is the installer on a console: its pages from the keyboard
  and the disk to the recovery key, on 80 columns by 24 lines. solanum-os-gtk
  is the same pages in a window: F2 starts the screen reader, F3 makes the
- letters larger.
+ letters larger, F4 draws a keyboard for someone with only a mouse.
  .
  os-install apply does it: it makes the plan again, erases only the disk
  whose name you typed and whose WWN or serial still matches, stops at the

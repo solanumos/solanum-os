@@ -9,6 +9,7 @@ use solanum_common::status::Status;
 use solanum_common::words::t;
 
 use crate::access;
+use crate::board::Cap;
 use crate::face::{Aim, Face};
 use crate::keys::Aid;
 use crate::line::{Line, Takes, letter, typing};
@@ -45,6 +46,22 @@ fn entering(key: gdk::Key) -> bool {
 
 fn hint(keys: &'static str, word: &str) -> Hint {
     (keys, t(word, &[]))
+}
+
+fn write(field: &gtk::Editable, letter: char) {
+    field.delete_selection();
+    let mut at = field.position();
+    field.insert_text(&letter.to_string(), &mut at);
+    field.set_position(at);
+}
+
+fn rub(field: &gtk::Editable) {
+    let at = field.position();
+    match field.selection_bounds() {
+        Some(_) => field.delete_selection(),
+        None if at > 0 => field.delete_text(at - 1, at),
+        None => {}
+    }
 }
 
 impl View {
@@ -192,7 +209,10 @@ impl View {
     fn first(&self, lines: &[Line]) {
         let takes = || lines.iter().filter(|line| line.takes != Takes::Nothing);
         let heads = |line: &&Line| matches!(line.id, Id::Heading(_));
-        let row = takes().find(|line| !heads(line));
+        let writes = |line: &&Line| matches!(line.takes, Takes::Write(_));
+        let drawn = self.access.wants.get().keys;
+        let field = takes().filter(|_| drawn).find(writes);
+        let row = field.or_else(|| takes().find(|line| !heads(line)));
         match row.or_else(|| takes().find(heads)) {
             Some(line) => self.reach(line),
             None => self.main(),
@@ -250,6 +270,7 @@ impl View {
         match key {
             gdk::Key::F2 => self.ease(Aid::Reader),
             gdk::Key::F3 => self.ease(Aid::Large),
+            gdk::Key::F4 => self.ease(Aid::Keys),
             _ => return false,
         }
         true
@@ -265,6 +286,7 @@ impl View {
                 }
             }
             Aid::Large => self.enlarge(),
+            Aid::Keys => self.board.show(self.access.draw_keys()),
         }
         self.keys.mark(self.access.wants.get());
         self.touch(|_| {});
@@ -424,6 +446,25 @@ impl View {
         });
         if let Some(field) = list {
             self.touch(|face| face.open(field, &letter.to_string()));
+        }
+    }
+
+    pub fn capped(self: &Rc<View>, cap: Cap) {
+        let focus = self.focused();
+        let field = focus
+            .as_ref()
+            .and_then(|focus| focus.downcast_ref::<gtk::Editable>());
+        match (cap, field) {
+            (Cap::Letter(letter), Some(field)) => write(field, letter),
+            (Cap::Letter(letter), None) if !letter.is_whitespace() => self.wrote(letter),
+            (Cap::Erase, Some(field)) => rub(field),
+            (Cap::Enter, Some(_)) => self.entered(),
+            (Cap::Enter, None) => {
+                focus.iter().for_each(|focus| {
+                    focus.activate();
+                });
+            }
+            _ => {}
         }
     }
 

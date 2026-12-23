@@ -28,6 +28,7 @@ const NAP: Duration = Duration::from_millis(50);
 pub struct Wants {
     pub reader: bool,
     pub large: bool,
+    pub keys: bool,
 }
 
 pub struct Access {
@@ -110,6 +111,9 @@ impl Access {
         };
         match kept {
             Some(kept) => {
+                if kept.keys {
+                    access.draw_keys();
+                }
                 if kept.large {
                     access.enlarge();
                 }
@@ -159,6 +163,14 @@ impl Access {
         if let Some(settings) = gtk::Settings::default() {
             settings.set_gtk_xft_dpi(self.usual / by * times);
         }
+    }
+
+    pub fn draw_keys(&self) -> bool {
+        let wants = self.wants.get();
+        let keys = !wants.keys;
+        self.wants.set(Wants { keys, ..wants });
+        self.keep();
+        keys
     }
 
     pub fn read_aloud(&self, page: &str) -> Result<(), String> {

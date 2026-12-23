@@ -1,5 +1,6 @@
 pub mod access;
 pub mod ask;
+pub mod board;
 pub mod code;
 pub mod column;
 pub mod face;
