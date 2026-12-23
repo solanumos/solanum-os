@@ -1,0 +1,6 @@
+[Unit]
+Description=Keep NVIDIA's driver once a desktop has run with it
+ConditionPathExists=/run/solanum-driver/trial
+
+[Service]
+ExecStart=/usr/lib/solanum/driver-guard keep
