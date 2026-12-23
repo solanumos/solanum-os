@@ -26,14 +26,11 @@ chroot "$root" locale-gen
 rm -f "$root/etc/apt/sources.list" "$root"/etc/apt/sources.list.d/0000*.list "$root/etc/apt/apt.conf.d/99mmdebstrap"
 install -m 644 /src/image/debian.sources "$root/etc/apt/sources.list.d/debian.sources"
 key="$root/usr/share/keyrings/solanum.asc"
-rm -f /out/key.asc
-if [[ -f $key ]]; then
-  cp "$key" /out/key.asc
-elif [[ -f /key/test.asc ]]; then
+if [[ ! -f $key ]]; then
+  [[ -f /key/test.asc ]] || stop "solanum-repository brings no key, and a release needs one"
   install -m 644 /key/test.asc "$key"
-else
-  stop "solanum-repository brings no key, and a release needs one"
 fi
+cp "$key" /out/key.asc
 rm -f "$root"/boot/initrd.img-* "$root"/{,boot/}initrd.img{,.old} "$root"/etc/ssh/ssh_host_* "$root/etc/hostname" "$root/etc/resolv.conf" \
   "$root"/var/lib/systemd/{random-seed,credential.secret} "$root/var/lib/NetworkManager/secret_key" "$root/etc/.pwd.lock"
 find "$root/var/log" -type f -delete
