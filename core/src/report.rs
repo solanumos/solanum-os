@@ -264,11 +264,15 @@ fn erased(disk: &Device) -> Erased {
 
 fn graphics(wishes: &Wishes, machine: &Machine) -> Graphics {
     let (fit, driver) = (drivers::driver(&machine.cards), machine.driver(wishes));
-    let offered = matches!(fit, Driver::Open | Driver::Closed);
+    let lacking = machine.lacking.contains(&fit);
+    let offered = matches!(fit, Driver::Open | Driver::Closed) && !lacking;
     let words = match driver {
         Driver::Open => "NVIDIA's driver, with its open kernel module",
         Driver::Closed => "NVIDIA's driver",
         Driver::Nouveau if offered => "nouveau, the free driver",
+        Driver::Nouveau if lacking => {
+            "nouveau, the free driver: this stick has none of NVIDIA's for its kernel"
+        }
         Driver::Nouveau => {
             "nouveau, the free driver: the card is too old for the one NVIDIA makes now"
         }

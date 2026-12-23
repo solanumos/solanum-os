@@ -72,7 +72,9 @@ pub struct Machine {
     pub groups: Vec<String>,
     pub languages: Vec<String>,
     pub cards: Vec<Card>,
+    pub lacking: Vec<Driver>,
     pub ssh: bool,
+    pub certificate: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
@@ -239,7 +241,9 @@ impl Machine {
             groups: groups(&text("/etc/group")),
             languages: texts::languages(&text("/etc/locale.gen")),
             cards: drivers::cards(),
+            lacking: drivers::lacking(),
             ssh: Path::new("/usr/sbin/sshd").exists(),
+            certificate: Path::new("/usr/sbin/make-ssl-cert").exists(),
         })
     }
 
@@ -250,6 +254,7 @@ impl Machine {
     pub fn driver(&self, wishes: &Wishes) -> Driver {
         match drivers::driver(&self.cards) {
             Driver::Open | Driver::Closed if wishes.free_driver => Driver::Nouveau,
+            driver if self.lacking.contains(&driver) => Driver::Nouveau,
             driver => driver,
         }
     }
@@ -334,6 +339,10 @@ fn identity(machine: &Machine) -> Step {
     work.push(remove("/etc/ssh", "ssh_host_"));
     if machine.ssh {
         work.push(Work::Run(commands::new_host_keys()));
+    }
+    if machine.certificate {
+        work.push(remove("/etc/ssl/private", "ssl-cert-snakeoil.key"));
+        work.push(Work::Run(commands::new_certificate()));
     }
     step(work)
 }

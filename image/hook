@@ -1,0 +1,47 @@
+#!/usr/bin/env bash
+set -euo pipefail
+shopt -s nullglob
+
+root="$1"
+new=/work/new
+stop() {
+  echo "The image stops here: $1" >&2
+  exit 1
+}
+echo "# Looking the image over" >&2
+mkdir -p "$new"
+chroot "$root" dpkg-query -W -f "\${db:Status-Status} \${Package} \${Version}\n" | LC_ALL=C sort >"$new/state"
+! grep -v '^installed ' "$new/state" >&2 || stop "these packages aren't fully installed"
+sed 's/^installed //' "$new/state" >"$new/installed"
+cut -d ' ' -f 1,2 /locks/image.lock | LC_ALL=C sort >"$new/locked"
+diff "$new/locked" "$new/installed" >&2 || stop "its packages aren't the lock's (< locked, > installed)"
+sed 's/#.*//; s/[[:space:]]//g; /^$/d; /-$/d' /src/image/packages >"$new/asked"
+cut -d ' ' -f 1 "$new/locked" | grep -vxF -f "$new/asked" | xargs chroot "$root" apt-mark auto >&2
+people="$(awk -F: '$3 >= 1000 && $3 < 60000 { print $1 }' "$root/etc/passwd")"
+[[ -z $people ]] || stop "it has an account: $people"
+kernels=("$root"/boot/vmlinuz-*)
+((${#kernels[@]} == 1)) || stop "it has ${#kernels[@]} kernels, and the installer builds one boot image"
+while IFS= read -r -d '' file; do
+  cp -p "$file" "$file.own"
+  mv "$file.own" "$file"
+done < <(find "$root/boot" -xdev -type f -links +1 -print0)
+[[ -s $root/boot/grub/themes/solanum/theme.txt ]] || stop "GRUB's theme wasn't painted into /boot/grub/themes/solanum"
+[[ -f $root/etc/locale.gen ]] || stop "it has no /etc/locale.gen, so the installer couldn't make a language"
+sed -i 's/^# *\(en_US\.UTF-8 UTF-8\)/\1/' "$root/etc/locale.gen"
+grep -qx 'en_US.UTF-8 UTF-8' "$root/etc/locale.gen" || stop "/etc/locale.gen names no en_US.UTF-8"
+chroot "$root" locale-gen >&2
+rm -f "$root/etc/apt/sources.list" "$root"/etc/apt/sources.list.d/0000*.list "$root"/etc/{apt/apt.conf.d,dpkg/dpkg.cfg.d}/99mmdebstrap
+install -m 644 /src/image/debian.sources "$root/etc/apt/sources.list.d/debian.sources"
+key="$root/usr/share/keyrings/solanum.asc"
+if [[ ! -f $key ]]; then
+  [[ -f /key/test.asc ]] || stop "solanum-repository brings no key, and a release needs one"
+  install -m 644 /key/test.asc "$key"
+fi
+cp "$key" "$new/key.asc"
+rm -f "$root"/boot/initrd.img-* "$root"/{,boot/}initrd.img{,.old} "$root"/etc/ssh/ssh_host_* "$root/etc/hostname" "$root/etc/resolv.conf" \
+  "$root"/var/lib/systemd/{random-seed,credential.secret} "$root/var/lib/NetworkManager/secret_key" "$root/etc/.pwd.lock" \
+  "$root/etc/ssl/private/ssl-cert-snakeoil.key" "$root/etc/ssl/certs/ssl-cert-snakeoil.pem"
+find "$root/etc/ssl/certs" -lname '*ssl-cert-snakeoil.pem' -delete 2>/dev/null || true
+find "$root/var/log" -type f -delete
+find "$root/root/.cache" -mindepth 1 -delete 2>/dev/null || true
+echo "# Packing the image" >&2

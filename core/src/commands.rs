@@ -44,6 +44,7 @@ const ERASES: &str = "wipefs";
 pub const MAKES_KEYMAPS: &str = "ckbcomp";
 const LISTED: &str = "--showformat=${db:Status-Status} ${binary:Package}\\n";
 const NOT_THERE: [&str; 2] = ["not-installed", "config-files"];
+const NO_CERTIFICATE: &str = "The computer has no certificate of its own yet. sudo make-ssl-cert generate-default-snakeoil makes it";
 const ARCHIVES_STAY: &str =
     "What apt downloaded couldn't be deleted, so it takes some room in /var/cache/apt";
 
@@ -397,6 +398,11 @@ pub fn new_machine_id() -> Command {
 
 pub fn new_host_keys() -> Command {
     inside("ssh-keygen", &["-A"])
+}
+
+pub fn new_certificate() -> Command {
+    let args = ["generate-default-snakeoil", "--force-overwrite"];
+    inside("make-ssl-cert", &args).may_fail(NO_CERTIFICATE)
 }
 
 pub fn make_account(user: &str, name: &str, groups: &[String]) -> Vec<Command> {

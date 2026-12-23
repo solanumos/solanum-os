@@ -1,0 +1,17 @@
+solanum
+solanum-system
+init
+login
+sudo
+less
+nano
+man-db
+logrotate
+iproute2
+iputils-ping
+fonts-noto-cjk
+fonts-noto-color-emoji
+grub-efi-amd64-signed-
+shim-signed-
+sddm-theme-debian-breeze-
+pulseaudio-

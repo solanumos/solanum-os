@@ -1,0 +1,6 @@
+linux-headers-amd64
+nvidia-kernel-dkms
+nvidia-driver
+firmware-nvidia-gsp
+nvidia-suspend-common
+nvidia-vaapi-driver

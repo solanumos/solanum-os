@@ -1,0 +1,29 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+export INITRD=No
+new=/work/new
+now() {
+  echo "# $1" >&2
+}
+free="$(df -BM --output=avail /work | tail -1 | tr -dc 0-9)"
+((free > 12000)) || {
+  echo "the image needs 12 GB free inside Docker, and there's $free MB" >&2
+  exit 1
+}
+rm -f /out/image.new /out/image.lock
+mkdir -p /work/tmp "$new"
+now "Copying the image's packages"
+/src/image/archive trixie /work/archive /locks/image.lock
+wanted="$(cut -d ' ' -f 1 /locks/image.lock | tr '\n' ',')"
+mount --bind /usr/bin/bash /usr/bin/dash
+now "Installing $(wc -l </locks/image.lock) packages"
+TMPDIR=/work/tmp mmdebstrap --verbose --mode=root --variant=apt --architectures=amd64 --include="${wanted%,}" \
+  --aptopt='Apt::Install-Recommends "true"' --aptopt='Acquire::Languages "none"' --dpkgopt=force-unsafe-io \
+  --customize-hook=/src/image/hook \
+  trixie - 'deb [trusted=yes] copy:/work/archive trixie main' |
+  env -u SOURCE_DATE_EPOCH mksquashfs - /out/image.new -tar -root-mode 755 -comp zstd -Xcompression-level 19 -b 1M -noappend \
+    -no-progress -all-time "$SOURCE_DATE_EPOCH" -mkfs-time "$SOURCE_DATE_EPOCH" -processors "${JOBS:-4}" >&2
+mv /out/image.new /out/image.squashfs
+cp "$new"/{installed,key.asc} /out/
+cp /locks/image.lock /out/image.lock
