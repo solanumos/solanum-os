@@ -11,7 +11,15 @@ iproute2
 iputils-ping
 fonts-noto-cjk
 fonts-noto-color-emoji
+firefox-esr
+nautilus
+imv
+evince
+mpv
+mpv-mpris
+gnome-text-editor
 grub-efi-amd64-signed-
 shim-signed-
 sddm-theme-debian-breeze-
 pulseaudio-
+gnome-sushi-
