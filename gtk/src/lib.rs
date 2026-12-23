@@ -7,6 +7,7 @@ pub mod foot;
 pub mod keys;
 pub mod line;
 pub mod log;
+pub mod logo;
 pub mod over;
 pub mod pane;
 pub mod pick;

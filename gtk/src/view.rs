@@ -23,6 +23,7 @@ use crate::sheet::{Id, Item, Leaf, Sheet};
 use crate::work::Told;
 
 const TICK: Duration = Duration::from_millis(40);
+const TALL: i32 = 700;
 const TAIL: i32 = 760;
 const QUARTER: u64 = 25;
 
@@ -326,7 +327,9 @@ impl View {
         let title = format!("{} · {}", t("SolanumOS installer", &[]), sheet.title);
         self.window.set_title(Some(&title));
         let large = self.access.wants.get().large;
-        self.pane.show(sheet);
+        let hero = !desk.page.asks() || desk.page == Stage::Welcome;
+        let tall = self.size.get().1 >= TALL;
+        self.pane.show(sheet, hero && tall);
         for line in self.lines.borrow().iter() {
             let item = sheet.body.iter().find(|(id, _)| *id == line.id);
             if let Some((_, item)) = item {

@@ -4,6 +4,7 @@ use solanum_common::look::gtk::prelude::*;
 use solanum_common::words::t;
 
 use crate::column::{column, grown, whole};
+use crate::logo::Logo;
 use crate::sheet::Sheet;
 
 const LEAST: i32 = 352;
@@ -11,11 +12,14 @@ const MOST: i32 = 460;
 const SHARE: i32 = 30;
 const GAP: i32 = 16;
 const APART: i32 = 24;
+const SMALL: i32 = 64;
+const LARGE: i32 = 256;
 
 pub struct Pane {
     pub root: gtk::Box,
     words: gtk::Box,
     head: gtk::Box,
+    logo: Logo,
     place: gtk::Label,
     title: gtk::Label,
     lead: gtk::Box,
@@ -61,6 +65,7 @@ impl Pane {
             root: gtk::Box::new(gtk::Orientation::Vertical, 0),
             words: gtk::Box::new(gtk::Orientation::Vertical, 0),
             head: gtk::Box::new(gtk::Orientation::Vertical, 0),
+            logo: Logo::new(SMALL),
             place,
             title,
             lead: gtk::Box::new(gtk::Orientation::Vertical, GAP),
@@ -78,7 +83,10 @@ impl Pane {
         pane.words.append(&pane.lead);
         pane.words.append(&pane.bar);
         pane.words.append(&pane.done);
+        let between = gtk::Box::builder().vexpand(true).build();
         pane.root.append(&column(&pane.words));
+        pane.root.append(&between);
+        pane.root.append(&pane.logo.area);
         pane
     }
 
@@ -92,9 +100,13 @@ impl Pane {
         };
         self.head.set_orientation(way);
         self.place.set_margin_end(apart);
+        self.logo.area.set_visible(beside);
+        if let Some(between) = self.logo.area.prev_sibling() {
+            between.set_visible(beside);
+        }
     }
 
-    pub fn show(&self, sheet: &Sheet) {
+    pub fn show(&self, sheet: &Sheet, large: bool) {
         self.place.set_text(&sheet.place);
         self.place.set_visible(!sheet.place.is_empty());
         self.title.set_text(&sheet.title);
@@ -113,6 +125,8 @@ impl Pane {
             true => self.lead.add_css_class("grave"),
             false => self.lead.remove_css_class("grave"),
         }
+        self.logo.size(if large { LARGE } else { SMALL });
+        self.logo.moves(sheet.done.is_some());
         self.bar.set_visible(sheet.done.is_some());
         self.done.set_visible(sheet.done.is_some());
         if let Some(done) = sheet.done {
