@@ -4,6 +4,7 @@ use solanum_common::sway::{self, Event, EventType, Fallible, Sway};
 use crate::tools::aside;
 
 pub const CLOSE: &str = "kill";
+const FOCUSED: &str = "[con_id=__focused__]";
 const MATTER: [&str; 6] = [
     "solanum-launcher apps",
     "solanum-terminal",
@@ -23,6 +24,7 @@ pub struct Chord {
 
 fn bare(command: &str) -> &str {
     let command = command.trim();
+    let command = command.strip_prefix(FOCUSED).unwrap_or(command).trim();
     command.strip_prefix("exec ").unwrap_or(command).trim()
 }
 
