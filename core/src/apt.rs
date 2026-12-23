@@ -40,6 +40,11 @@ pub fn runs_us(holder: libc::pid_t) -> bool {
     all.any(|pid| pid == holder)
 }
 
+pub fn ours(lock: &libc::flock) -> bool {
+    let held = lock.l_type != libc::F_UNLCK as libc::c_short;
+    held && lock.l_pid > 0 && runs_us(lock.l_pid)
+}
+
 pub fn around(places: &Places) -> bool {
     let Ok(file) = File::open(places.apt_lock()) else {
         return false;
@@ -48,8 +53,7 @@ pub fn around(places: &Places) -> bool {
     lock.l_type = libc::F_WRLCK as libc::c_short;
     lock.l_whence = libc::SEEK_SET as libc::c_short;
     let asked = unsafe { libc::fcntl(file.as_raw_fd(), libc::F_GETLK, &mut lock) } == 0;
-    let held = asked && lock.l_type != libc::F_UNLCK as libc::c_short;
-    held && lock.l_pid > 0 && runs_us(lock.l_pid)
+    asked && ours(&lock)
 }
 
 pub fn shut_out(places: &Places, held: Option<&File>) -> bool {
