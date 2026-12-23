@@ -4,6 +4,7 @@ use std::sync::OnceLock;
 
 use regex::Regex;
 use solanum_common::run::Limit;
+use solanum_common::words::t;
 
 use crate::live::DRIVERS;
 
@@ -15,6 +16,7 @@ const MAKERS: [(u16, &str, &str); 3] = [
 ];
 const FIRST_SUPPORTED: u16 = 0x1340;
 const FIRST_OPEN: u16 = 0x1e00;
+const NAMELESS: &str = "Device";
 const DISPLAYS: [&str; 3] = ["0300", "0302", "0380"];
 const LINE: &str = r"^\S+ [^\[]*\[([0-9a-f]{4})\]: (.*)\[([0-9a-f]{4}):([0-9a-f]{4})\]";
 const DEVICES: &str = "/sys/bus/pci/devices";
@@ -66,6 +68,10 @@ impl Card {
     }
 
     pub fn called(&self) -> String {
+        if self.name.is_empty() || self.name.split(' ').next_back() == Some(NAMELESS) {
+            let numbers = format!("{:04x}:{:04x}", self.vendor, self.device);
+            return t("Unknown card, %s", &[&numbers]);
+        }
         let made = MAKERS.iter().find(|(vendor, ..)| *vendor == self.vendor);
         let found = made.and_then(|(_, maker, start)| {
             let chip = self.name.strip_prefix(start)?;
@@ -75,7 +81,6 @@ impl Card {
             Some((maker, model.map_or(chip, |(_, model)| model)))
         });
         match found {
-            None if self.name.is_empty() => format!("{:04x}:{:04x}", self.vendor, self.device),
             None => self.name.clone(),
             Some((maker, model)) if model.starts_with(maker) => model.to_string(),
             Some((maker, model)) => format!("{maker} {model}"),
