@@ -74,7 +74,7 @@ impl View {
         let lines = self.lines.borrow();
         if let Some(line) = lines.iter().find(|line| holds(&line.row, &focus)) {
             let field = line.field().filter(|_| line.editing());
-            let typed = field.map(|field| (field.text().to_string(), field.position()));
+            let typed = line.typed().zip(field.map(|field| field.position()));
             return Some(Held::Line(line.id.clone(), typed));
         }
         let buttons = self.foot.buttons.borrow();
@@ -183,11 +183,9 @@ impl View {
                     return self.first(&lines);
                 };
                 self.reach(&lines[at]);
-                if let (Some((text, at)), Some(field)) = (typed, lines[at].field()) {
-                    if field.text() != *text {
-                        field.set_text(text);
-                    }
-                    field.set_position(*at);
+                if let (Some((text, place)), Some(field)) = (typed, lines[at].field()) {
+                    lines[at].put(text);
+                    field.set_position(*place);
                 }
             }
             (None, Some(Held::Button(name))) => {
