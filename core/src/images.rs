@@ -5,11 +5,13 @@ use solanum_common::words::t;
 
 use crate::bootimage::{self, CRYPT, Image, Needs, Problem};
 use crate::disk::ran;
+use crate::kernels;
+use crate::keymap::{self, Keymap, Yours};
 use crate::places::Places;
 use crate::root::{self, Absent};
 use crate::runs::Runs;
 use crate::startup::Now;
-use crate::{keymap, options, paint, tpm, unlock};
+use crate::{options, paint, tpm, unlock};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Wants {
@@ -17,18 +19,19 @@ pub enum Wants {
     AStart,
 }
 
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Keyboard {
-    pub problems: Vec<Problem>,
-    pub on_splash: bool,
-    pub note: Option<String>,
+    yours: Yours,
+    keymap: Option<Keymap>,
+    problems: Vec<Problem>,
+    splashes: bool,
 }
 
-#[derive(Default)]
-struct Asked {
-    hard: Vec<Problem>,
-    soft: Vec<Problem>,
-    note: Option<String>,
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Asked {
+    pub hard: Vec<Problem>,
+    pub soft: Vec<Problem>,
+    pub note: Option<String>,
 }
 
 pub fn read(runs: &mut dyn Runs, image: &Path) -> Result<Image, String> {
@@ -37,32 +40,72 @@ pub fn read(runs: &mut dyn Runs, image: &Path) -> Result<Image, String> {
     Ok(Image::read(&listed, &crypttab))
 }
 
-fn splash_types(places: &Places, image: &Image) -> bool {
-    bootimage::splashes(&image.listing)
-        && Now::read(places).is_ok_and(|now| options::splash_types(&now.words))
+pub fn splash_types(places: &Places) -> bool {
+    Now::read(places).is_ok_and(|now| options::splash_types(&now.words))
 }
 
-pub fn keyboard(
+impl Keyboard {
+    pub fn read(
+        places: &Places,
+        runs: &mut dyn Runs,
+        place: &Path,
+        image: &Image,
+    ) -> Result<Keyboard, String> {
+        let yours = keymap::yours(places)?;
+        let mut found = Keyboard {
+            splashes: bootimage::splashes(&image.listing),
+            problems: Vec::new(),
+            keymap: None,
+            yours,
+        };
+        if found.yours.chosen() {
+            let keymap = keymap::chosen(runs, &found.yours)?;
+            let mut file = |name: &str| runs.run(&bootimage::file(place, name), &[]);
+            let written = &found.yours.written;
+            found.problems = keymap::judged(&image.listing, written, &keymap, &mut file)?;
+            found
+                .problems
+                .retain(|problem| found.yours.console || *problem != Problem::Console);
+            found.keymap = Some(keymap);
+        }
+        Ok(found)
+    }
+
+    pub fn typed(&self, splash: bool) -> Result<Asked, String> {
+        let on_splash = splash && self.splashes && keymap::on_splash(&self.yours)?;
+        let Some(keymap) = &self.keymap else {
+            return Ok(Asked::default());
+        };
+        let trifle = |problem: &Problem| on_splash == bootimage::only_console(problem);
+        let (soft, hard) = self.problems.iter().cloned().partition(trifle);
+        let note = keymap::typed(keymap, &self.yours, on_splash)?;
+        Ok(Asked { hard, soft, note })
+    }
+}
+
+pub fn lacking(
     places: &Places,
     runs: &mut dyn Runs,
-    place: &Path,
-    image: &Image,
-) -> Result<Keyboard, String> {
-    let yours = keymap::yours(places)?;
-    let on_splash = splash_types(places, image) && keymap::on_splash(&yours)?;
-    if !yours.chosen() {
-        return Ok(Keyboard::default());
+    splash: bool,
+) -> Result<Option<String>, String> {
+    if !root::encrypted(places) || !places.dracut() {
+        return Ok(None);
     }
-    let wanted = keymap::chosen(runs, &yours)?;
-    let note = keymap::typed(&wanted, &yours, on_splash)?;
-    let mut file = |name: &str| runs.run(&bootimage::file(place, name), &[]);
-    let mut problems = keymap::judged(&image.listing, &yours.written, &wanted, &mut file)?;
-    problems.retain(|problem| yours.console || *problem != Problem::Console);
-    Ok(Keyboard {
-        problems,
-        on_splash,
-        note,
-    })
+    let release = kernels::read(places)?.starting().unwrap_or_default();
+    let place = bootimage::path(&places.boot(), &release);
+    if !place.is_file() {
+        return Ok(None);
+    }
+    let image = read(runs, &place)?;
+    let typed = Keyboard::read(places, runs, &place, &image).and_then(|found| found.typed(splash));
+    let stays = match splash {
+        true => "The splash stays off. %s",
+        false => {
+            "The splash stays, since the console would ask for the disk password without it. %s"
+        }
+    };
+    let hard = typed.map_err(|why| t(stays, &[&why]))?.hard;
+    Ok((!hard.is_empty()).then_some(release))
 }
 
 fn renamed(fresh: &Path, image: &Path) -> Result<(), String> {
@@ -93,14 +136,10 @@ fn asked(
     if root::encrypted(places) {
         found.hard.extend(image.shut(&root::locks(places)));
         found.hard.extend(image.without(&bootimage::LOCK));
-        let keyboard = keyboard(places, runs, place, &image)?;
-        for problem in keyboard.problems {
-            match keyboard.on_splash == bootimage::only_console(&problem) {
-                true => found.soft.push(problem),
-                false => found.hard.push(problem),
-            }
-        }
-        found.note = keyboard.note;
+        let typed = Keyboard::read(places, runs, place, &image)?.typed(splash_types(places))?;
+        found.hard.extend(typed.hard);
+        found.soft.extend(typed.soft);
+        found.note = typed.note;
     }
     if found.soft.is_empty() {
         found.soft.extend(image.without(paint::pieces(places)));

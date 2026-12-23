@@ -143,9 +143,11 @@ fn judged(
 ) -> Result<(String, bool), String> {
     let place = bootimage::path(&places.boot(), release);
     let image = images::read(runs, &place)?;
-    let keyboard = match images::keyboard(places, runs, &place, &image) {
-        Ok(found) if found.problems.is_empty() => String::new(),
-        Ok(found) => bootimage::lacks(release, &found.problems),
+    let splash = images::splash_types(places);
+    let keyboard = images::Keyboard::read(places, runs, &place, &image);
+    let keyboard = match keyboard.and_then(|found| found.typed(splash)) {
+        Ok(found) if found.hard.is_empty() && found.soft.is_empty() => String::new(),
+        Ok(found) => bootimage::lacks(release, &[found.hard, found.soft].concat()),
         Err(why) => why,
     };
     let lacks = |tpm: bool| match unlock::needs(places, root, release, tpm) {

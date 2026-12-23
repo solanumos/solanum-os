@@ -7,6 +7,7 @@ use solanum_common::run::Limit;
 use solanum_common::words::t;
 
 use crate::grub::{self, Grub};
+use crate::images;
 use crate::kernels;
 use crate::modules;
 use crate::options::{self, NO_SPLASH, SPLASH};
@@ -92,15 +93,19 @@ fn usual(shown: bool) -> u32 {
 }
 
 impl Choices {
+    fn words(&self) -> Vec<&str> {
+        let splash = self.splash.map(|on| if on { SPLASH } else { NO_SPLASH });
+        let options = self.options.iter().map(String::as_str);
+        splash.into_iter().chain(options).collect()
+    }
+
     pub fn text(&self) -> Option<String> {
         let mut text = String::new();
         if let Some(menu) = &self.menu {
             let style = style(menu.shown);
             text += &format!("{STYLE}{style}\n{SECONDS}{}\n", menu.seconds);
         }
-        let splash = self.splash.map(|on| if on { SPLASH } else { NO_SPLASH });
-        let options = self.options.iter().map(String::as_str);
-        let words: Vec<&str> = splash.into_iter().chain(options).collect();
+        let words = self.words();
         if !words.is_empty() {
             text += &format!("{WORDS}{}\"\n", words.join(" "));
         }
@@ -346,11 +351,37 @@ impl Boot<'_> {
         }
     }
 
+    fn typable(&mut self, choices: &Choices) -> Result<(), String> {
+        let now = Now::read(self.places)?.words;
+        let mut then = now.clone();
+        for word in Choices::read(self.places)?.words() {
+            if let Some(at) = then.iter().position(|each| each == word) {
+                then.remove(at);
+            }
+        }
+        then.extend(choices.words().into_iter().map(str::to_string));
+        let splash = options::splash_types(&then);
+        if splash == options::splash_types(&now) {
+            return Ok(());
+        }
+        let Some(release) = images::lacking(self.places, self.runs, splash)? else {
+            return Ok(());
+        };
+        let words = t("Building the boot image for %s", &[&release]);
+        self.say(Kind::Busy, &words);
+        let needs = images::needs(self.places, &release)?;
+        if let Some(note) = images::build(self.places, self.runs, &needs)? {
+            self.say(Kind::Warn, &note);
+        }
+        Ok(())
+    }
+
     fn written(
         &mut self,
         choices: &Choices,
         right: impl Fn(&str) -> Result<(), String>,
     ) -> Result<String, String> {
+        self.typable(choices)?;
         let mut grub = Grub {
             places: self.places,
             runs: self.runs,

@@ -1,5 +1,6 @@
 use std::error::Error;
 
+use os_core::look;
 use os_core::paint::{Colours, Paint};
 use os_core::places::Places;
 use os_core::runs::Here;
@@ -12,12 +13,13 @@ type Changed = Result<(), Box<dyn Error>>;
 
 fn with(change: impl FnOnce(&mut Boot) -> Result<(), String>) -> Changed {
     let (places, mut here, mut person) = (Places::default(), Here::default(), Person);
-    change(&mut Boot {
+    let done = change(&mut Boot {
         places: &places,
         runs: &mut here,
         talks: &mut person,
-    })?;
-    Ok(())
+    });
+    let _ = look::look(&places, &mut here);
+    Ok(done?)
 }
 
 pub fn menu(call: &Call) -> Changed {
