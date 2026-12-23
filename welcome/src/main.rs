@@ -1,9 +1,13 @@
 mod art;
+mod board;
 mod canvas;
+mod chords;
 mod colours;
+mod crop;
 mod front;
 mod hello;
 mod ink;
+mod keys;
 mod network;
 mod pictures;
 mod recovery;

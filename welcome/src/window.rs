@@ -8,12 +8,13 @@ use solanum_common::words::t;
 
 use crate::colours::Colours;
 use crate::hello::Hello;
-use crate::network;
+use crate::keys::Keys;
 use crate::recovery::Recovery;
 use crate::sheet::{Hint, Page};
 use crate::spread::{BESIDE, LOW, Spread, grown};
 use crate::stage::Stage;
 use crate::wifi::Wifi;
+use crate::{chords, network};
 
 const WIDE: i32 = 880;
 const HIGH: i32 = 560;
@@ -36,14 +37,20 @@ pub struct Window {
     settled: Cell<bool>,
     pub wifi: Option<Rc<Wifi>>,
     pub colours: Option<Rc<Colours>>,
+    pub keys: Option<Rc<Keys>>,
 }
 
-fn pages(wifi: &Option<Rc<Wifi>>, colours: &Option<Rc<Colours>>) -> Vec<Rc<dyn Page>> {
-    let hello: Rc<dyn Page> = Hello::new(colours.is_some());
+fn pages(
+    wifi: &Option<Rc<Wifi>>,
+    colours: &Option<Rc<Colours>>,
+    keys: &Option<Rc<Keys>>,
+) -> Vec<Rc<dyn Page>> {
+    let hello: Rc<dyn Page> = Hello::new(colours.is_some(), keys.is_some());
     let recovery: Rc<dyn Page> = Recovery::new();
     let mut pages = vec![hello, recovery];
     pages.extend(wifi.iter().map(|page| page.clone() as Rc<dyn Page>));
     pages.extend(colours.iter().map(|page| page.clone() as Rc<dyn Page>));
+    pages.extend(keys.iter().map(|page| page.clone() as Rc<dyn Page>));
     pages
 }
 
@@ -66,8 +73,8 @@ impl Window {
         window.set_title(Some(&t("Welcome", &[])));
         let [wide, high] = size(&window);
         window.set_default_size(wide, high);
-        let (wifi, colours) = (Wifi::new(), Colours::new());
-        let pages = pages(&wifi, &colours);
+        let (wifi, colours, keys) = (Wifi::new(), Colours::new(), Keys::new());
+        let pages = pages(&wifi, &colours, &keys);
         let room = gtk::Stack::new();
         room.set_vhomogeneous(false);
         let window = Rc::new(Window {
@@ -89,6 +96,7 @@ impl Window {
             settled: Cell::new(true),
             wifi,
             colours,
+            keys,
         });
         window.lay_out();
         window.listen();
@@ -241,6 +249,13 @@ impl Window {
                 later(move |window| {
                     window.wifi.iter().for_each(|wifi| wifi.heard(net.clone()));
                     window.refresh();
+                });
+            });
+        }
+        if self.keys.is_some() {
+            chords::follow(|command| {
+                later(move |window| {
+                    window.keys.iter().for_each(|keys| keys.heard(&command));
                 });
             });
         }

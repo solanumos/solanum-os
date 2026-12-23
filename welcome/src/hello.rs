@@ -10,10 +10,14 @@ use crate::stage::Scene;
 pub struct Hello(Rc<Sheet>);
 
 impl Hello {
-    pub fn new(colours: bool) -> Rc<Hello> {
-        let lead = match colours {
-            true => "Choose your colours, and the desktop is yours.",
-            false => "The desktop is yours.",
+    pub fn new(colours: bool, keys: bool) -> Rc<Hello> {
+        let lead = match (colours, keys) {
+            (true, true) => {
+                "Choose your colours, try a few keys, and the desktop is yours.\nIt takes a minute."
+            }
+            (true, false) => "Choose your colours, and the desktop is yours.",
+            (false, true) => "Try a few keys, and the desktop is yours.",
+            (false, false) => "The desktop is yours.",
         };
         let sheet = Sheet::new(&t("Welcome to\nSolanumOS", &[]), &t(lead, &[]));
         sheet.root.add_css_class("hello");
