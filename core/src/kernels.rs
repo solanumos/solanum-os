@@ -19,7 +19,7 @@ const RUNNING: &str = "/proc/sys/kernel/osrelease";
 const PREFIX: &str = "vmlinuz-";
 const IMAGE: &str = "linux-image-";
 const SETTING: &str = "GRUB_DEFAULT=";
-const GARBAGE: [&str; 3] = [".rpmsave", ".rpmnew", ".sig"];
+const GARBAGE: [&str; 4] = [".rpmsave", ".rpmnew", ".sig", ".old"];
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Kernel {
