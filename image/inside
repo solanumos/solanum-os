@@ -16,6 +16,7 @@ mkdir -p /work/tmp "$new"
 now "Copying the image's packages"
 /src/image/archive trixie /work/archive /locks/image.lock
 wanted="$(cut -d ' ' -f 1 /locks/image.lock | tr '\n' ',')"
+mount --bind /usr/bin/bash /usr/bin/dash
 now "Installing $(wc -l </locks/image.lock) packages"
 TMPDIR=/work/tmp mmdebstrap --verbose --mode=root --variant=apt --architectures=amd64 --include="${wanted%,}" \
   --aptopt='Apt::Install-Recommends "true"' --aptopt='Acquire::Languages "none"' --dpkgopt=force-unsafe-io \
