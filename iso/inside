@@ -84,7 +84,7 @@ pack_layer() {
   local upper=/work/upper
   now "Packing the installer"
   rm -f "$upper"/boot/initrd* "$upper/etc/.pwd.lock" "$upper"/var/cache/apt/*.bin "$upper"/var/lib/dpkg/*-old "$upper"/etc/{passwd,shadow,group,gshadow}-
-  find "$upper/var/lib/apt/lists" -type f -delete 2>/dev/null || true
+  find "$upper/var/lib/apt/lists" \( -type f -o -type l \) -delete 2>/dev/null || true
   find "$upper/var/log" -type f -delete 2>/dev/null || true
   find "$upper/tmp" "$upper/var/tmp" -mindepth 1 -delete 2>/dev/null || true
   env -u SOURCE_DATE_EPOCH mksquashfs "$upper" /work/iso/solanum/installer.squashfs -comp zstd -Xcompression-level 19 -b 1M -noappend -no-progress \
