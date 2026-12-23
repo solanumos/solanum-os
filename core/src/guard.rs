@@ -1,4 +1,5 @@
 use std::alloc::{GlobalAlloc, Layout, System};
+use std::{io, ptr};
 
 const NO_CORE: libc::rlimit = libc::rlimit {
     rlim_cur: 0,
@@ -38,4 +39,13 @@ pub fn open_many() {
             libc::setrlimit(libc::RLIMIT_NOFILE, &files);
         }
     }
+}
+
+pub fn own_mounts() -> io::Result<()> {
+    let (none, all) = (ptr::null(), libc::MS_REC | libc::MS_SLAVE);
+    let own = unsafe {
+        libc::unshare(libc::CLONE_NEWNS) == 0
+            && libc::mount(none, c"/".as_ptr(), none, all, ptr::null()) == 0
+    };
+    own.then_some(()).ok_or_else(io::Error::last_os_error)
 }

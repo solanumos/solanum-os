@@ -69,6 +69,11 @@ extern "C" fn ended(_: libc::c_int) {
 fn guard() {
     guard::no_core();
     guard::open_many();
+    if let Err(error) = guard::own_mounts() {
+        log::warn(format_args!(
+            "a service can hold on to what's mounted: {error}"
+        ));
+    }
     unsafe {
         libc::umask(0o022);
         libc::prctl(libc::PR_SET_DUMPABLE, 0);
