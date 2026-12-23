@@ -72,6 +72,7 @@ pub struct Machine {
     pub languages: Vec<String>,
     pub cards: Vec<Card>,
     pub ssh: bool,
+    pub certificate: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
@@ -239,6 +240,7 @@ impl Machine {
             languages: texts::languages(&text("/etc/locale.gen")),
             cards: drivers::cards(),
             ssh: Path::new("/usr/sbin/sshd").exists(),
+            certificate: Path::new("/usr/sbin/make-ssl-cert").exists(),
         })
     }
 
@@ -333,6 +335,10 @@ fn identity(machine: &Machine) -> Step {
     work.push(remove("/etc/ssh", "ssh_host_"));
     if machine.ssh {
         work.push(Work::Run(commands::new_host_keys()));
+    }
+    if machine.certificate {
+        work.push(remove("/etc/ssl/private", "ssl-cert-snakeoil.key"));
+        work.push(Work::Run(commands::new_certificate()));
     }
     step(work)
 }

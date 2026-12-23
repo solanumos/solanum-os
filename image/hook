@@ -36,6 +36,8 @@ if [[ ! -f $key ]]; then
 fi
 cp "$key" /out/key.asc
 rm -f "$root"/boot/initrd.img-* "$root"/{,boot/}initrd.img{,.old} "$root"/etc/ssh/ssh_host_* "$root/etc/hostname" "$root/etc/resolv.conf" \
-  "$root"/var/lib/systemd/{random-seed,credential.secret} "$root/var/lib/NetworkManager/secret_key" "$root/etc/.pwd.lock"
+  "$root"/var/lib/systemd/{random-seed,credential.secret} "$root/var/lib/NetworkManager/secret_key" "$root/etc/.pwd.lock" \
+  "$root/etc/ssl/private/ssl-cert-snakeoil.key" "$root/etc/ssl/certs/ssl-cert-snakeoil.pem"
+find "$root/etc/ssl/certs" -lname '*ssl-cert-snakeoil.pem' -delete 2>/dev/null || true
 find "$root/var/log" -type f -delete
 find "$root/root/.cache" -mindepth 1 -delete 2>/dev/null || true
