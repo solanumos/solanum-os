@@ -18,6 +18,10 @@ people="$(awk -F: '$3 >= 1000 && $3 < 60000 { print $1 }' "$root/etc/passwd")"
 [[ -z $people ]] || stop "it has an account: $people"
 kernels=("$root"/boot/vmlinuz-*)
 ((${#kernels[@]} == 1)) || stop "it has ${#kernels[@]} kernels, and the installer builds one boot image"
+while IFS= read -r -d '' file; do
+  cp -p "$file" "$file.own"
+  mv "$file.own" "$file"
+done < <(find "$root/boot" -xdev -type f -links +1 -print0)
 [[ -s $root/boot/grub/themes/solanum/theme.txt ]] || stop "GRUB's theme wasn't painted into /boot/grub/themes/solanum"
 [[ -f $root/etc/locale.gen ]] || stop "it has no /etc/locale.gen, so the installer couldn't make a language"
 sed -i 's/^# *\(en_US\.UTF-8 UTF-8\)/\1/' "$root/etc/locale.gen"
