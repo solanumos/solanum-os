@@ -20,6 +20,13 @@ room() {
   chmod 755 "$root/usr/sbin/policy-rc.d"
 }
 
+unpack() {
+  (
+    ulimit -n "$(ulimit -Hn)"
+    unsquashfs -force -quiet -no-progress -dest "$1" /out/image.squashfs >&2
+  )
+}
+
 leave() {
   local root="$1" place
   rm -f "$root/usr/sbin/policy-rc.d"

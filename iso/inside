@@ -18,7 +18,7 @@ now() {
 open_image() {
   now "Unpacking the image"
   mkdir -p "$lower" /work/upper /work/overlay "$root"
-  unsquashfs -force -quiet -no-progress -dest "$lower" /out/image.squashfs >&2
+  unpack "$lower"
   mount -t overlay overlay -o "lowerdir=$lower,upperdir=/work/upper,workdir=/work/overlay,redirect_dir=off,metacopy=off,index=off" "$root"
   room "$root"
 }

@@ -171,7 +171,7 @@ box() {
     shift
   done
   shift
-  docker run --rm --init --network none --pull never --platform linux/amd64 --ulimit nofile=1024:1024 \
+  docker run --rm --init --network none --pull never --platform linux/amd64 --ulimit nofile=1024:65536 \
     --memory "$SOLANUM_MEMORY" --cpus "$SOLANUM_CPUS" \
     -v "$here:/src:ro" -v "$work/mirror:/mirror" -v "$work/locks:/locks" -v "$work/out:/out" -v "$work/key:/key" \
     -e "SOURCE_DATE_EPOCH=$epoch" -e "JOBS=${SOLANUM_CPUS%.*}" -e "OWNER=$(id -u):$(id -g)" \

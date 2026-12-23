@@ -13,7 +13,7 @@ for driver in open closed; do
   leave "$root"
   find "$root" -xdev -delete 2>/dev/null || true
   echo "# Unpacking the image, to try NVIDIA's $driver driver in it as the installer does" >&2
-  unsquashfs -quiet -no-progress -dest "$root" /out/image.squashfs >&2
+  unpack "$root"
   room "$root"
   mkdir "$root/run/solanum-pool"
   mount --bind /out/pool "$root/run/solanum-pool"
