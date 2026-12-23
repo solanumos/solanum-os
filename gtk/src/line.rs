@@ -1,21 +1,30 @@
+use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 
 use os_core::answers::Field;
 use os_core::desk::{Desk, YES};
-use os_core::rows::{Act, Button, Entry, Kind, Row as Model};
+use os_core::rows::{Act, Button, Entry, Kind};
 use solanum_common::look::Row;
 use solanum_common::look::gtk;
-use solanum_common::look::gtk::gdk;
+use solanum_common::look::gtk::accessible::{Property, State};
 use solanum_common::look::gtk::prelude::*;
+use solanum_common::look::gtk::{gdk, pango};
+use solanum_common::status::Status;
 use solanum_common::words::t;
 
-use crate::sheet::Id;
+use crate::pane::label;
+use crate::sheet::{Id, Item, Said};
+use crate::tile;
+
+const LAST: usize = 4;
+const GAP: i32 = 8;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Did {
     Act(Act),
     Write(Field, String),
     Open(Field),
+    Left,
 }
 
 pub type Heard = Rc<dyn Fn(Did)>;
@@ -33,14 +42,8 @@ pub struct Line {
     pub id: Id,
     pub row: Row,
     pub takes: Takes,
-}
-
-pub fn label(text: &str, class: &str) -> gtk::Label {
-    let label = gtk::Label::new(Some(text));
-    label.add_css_class(class);
-    label.set_xalign(0.0);
-    label.set_wrap(true);
-    label
+    shown: RefCell<Option<Item>>,
+    own: Option<gtk::Label>,
 }
 
 pub fn field_in(widget: &gtk::Widget) -> Option<gtk::Editable> {
@@ -63,124 +66,285 @@ pub fn typing(focus: Option<&gtk::Widget>) -> bool {
     focus.is_some_and(|focus| focus.is::<gtk::Editable>())
 }
 
-fn entry_row(entry: &Entry, heard: &Heard) -> (Row, Takes) {
+fn classed(row: Row, class: &str) -> Row {
+    row.add_css_class(class);
+    row
+}
+
+fn parts(row: &Row) -> Option<[gtk::Box; 2]> {
+    let column = row.child().and_downcast::<gtk::Box>()?;
+    let line = column.first_child().and_downcast::<gtk::Box>()?;
+    Some([column, line])
+}
+
+fn instead(row: &Row, widget: &impl IsA<gtk::Widget>) {
+    if let Some([column, line]) = parts(row) {
+        line.set_visible(false);
+        column.append(widget);
+    }
+}
+
+fn boxed(row: &Row) -> gtk::Label {
+    let words = label("", "choice");
+    words.set_wrap(false);
+    words.set_ellipsize(pango::EllipsizeMode::End);
+    words.set_hexpand(true);
+    let list = gtk::Box::new(gtk::Orientation::Horizontal, GAP);
+    list.add_css_class("list");
+    list.append(&words);
+    list.append(&gtk::Image::from_icon_name("pan-down-symbolic"));
+    beside(row, &list);
+    words
+}
+
+fn beside(row: &Row, widget: &impl IsA<gtk::Widget>) {
+    let end = parts(row).and_then(|[_, line]| line.last_child());
+    if let Some(control) = end.and_downcast::<gtk::Box>() {
+        control.append(widget);
+    }
+}
+
+fn percent(row: &Row) -> gtk::Label {
+    let words = label("", "detail");
+    words.update_state(&[State::Hidden(true)]);
+    beside(row, &words);
+    words
+}
+
+fn valued(row: &Row, opens: bool) -> gtk::Label {
+    let words = label("", "value");
+    words.set_max_width_chars(1);
+    words.set_hexpand(true);
+    let side = gtk::Box::new(gtk::Orientation::Horizontal, GAP);
+    side.add_css_class("side");
+    side.append(&words);
+    if opens {
+        side.append(&gtk::Image::from_icon_name("pan-end-symbolic"));
+    }
+    beside(row, &side);
+    words
+}
+
+fn entry(entry: &Entry, heard: &Heard) -> (Row, Takes, Option<gtk::Label>) {
     let (field, tell) = (entry.field, heard.clone());
     match entry.kind {
         Kind::Pick => {
-            let row = Row::button(&entry.label, "");
-            (
-                row.on_change(move |_| tell(Did::Open(field))),
-                Takes::Pick(field),
-            )
+            let row = Row::button(&entry.label, "").on_change(move |_| tell(Did::Open(field)));
+            let words = boxed(&row);
+            (row, Takes::Pick(field), Some(words))
         }
         Kind::Switch => {
             let row = Row::toggle(&entry.label, false).on_change(move |value| {
                 let value = if value == "yes" { YES } else { "" };
                 tell(Did::Write(field, value.to_string()));
             });
-            (row, Takes::Flip)
+            (row, Takes::Flip, None)
         }
-        Kind::Text | Kind::Secret => {
-            let row = match entry.kind {
-                Kind::Secret => Row::password(&entry.label),
-                _ => Row::text(&entry.label, "").hint(""),
-            };
-            let row = row.on_change(move |text| tell(Did::Write(field, text.to_string())));
-            (row, Takes::Write(field))
+        Kind::Text => {
+            let row = Row::text(&entry.label, "").hint("");
+            (row, Takes::Write(field), None)
         }
+        Kind::Secret => (Row::password(&entry.label), Takes::Write(field), None),
     }
 }
 
-fn keep_on_leave(row: &Row, field: Field, secret: bool, heard: &Heard) {
+fn listens(row: &Row, field: Field, secret: bool, heard: &Heard) {
     let Some(editable) = field_in(row.upcast_ref()) else {
         return;
     };
+    let live = Rc::new(Cell::new(false));
+    let (tell, writes) = (heard.clone(), live.clone());
+    editable.connect_changed(move |editable| {
+        if writes.get() {
+            tell(Did::Write(field, editable.text().to_string()));
+        }
+    });
+    let tell = heard.clone();
     let focus = gtk::EventControllerFocus::new();
-    let (row, tell) = (row.downgrade(), heard.clone());
-    let weak = editable.downgrade();
+    let enters = live.clone();
+    focus.connect_enter(move |_| enters.set(true));
+    let (row, weak) = (row.downgrade(), editable.downgrade());
     focus.connect_leave(move |_| {
+        live.set(false);
         let (Some(row), Some(editable)) = (row.upgrade(), weak.upgrade()) else {
             return;
         };
         let text = editable.text().to_string();
-        if text == row.value() {
-            return;
-        }
-        if !secret {
+        if !secret && text != row.value() {
             row.set(&text);
         }
-        tell(Did::Write(field, text));
+        tell(Did::Left);
     });
     editable.add_controller(focus);
 }
 
 impl Line {
-    pub fn new(id: Id, model: &Model, heard: &Heard) -> Option<Line> {
-        let (row, takes) = match model {
-            Model::Gap | Model::Heading(_) | Model::Bar(_) => return None,
-            Model::Words(text) | Model::Mark(_, text) | Model::Key(text) => {
-                (Row::note(text, ""), Takes::Nothing)
-            }
-            Model::Entry(entry) => entry_row(entry, heard),
-            Model::Button(button) => {
+    pub fn new(id: Id, item: &Item, heard: &Heard) -> Line {
+        let press = |button: &Button| {
+            let (act, tell) = (button.act.clone(), heard.clone());
+            let row = Row::button(&button.label, "");
+            (
+                row.on_change(move |_| tell(Did::Act(act.clone()))),
+                Takes::Press,
+            )
+        };
+        let still = |row: Row, class: &str| (classed(row, class), Takes::Nothing);
+        let mut own = None;
+        let (row, takes) = match item {
+            Item::Heading(text, Some(button)) => {
                 let (act, tell) = (button.act.clone(), heard.clone());
-                let row = Row::button(&button.label, "");
+                let row = Row::button(text, &button.label);
                 (
                     row.on_change(move |_| tell(Did::Act(act.clone()))),
                     Takes::Press,
                 )
             }
+            Item::Heading(text, None) | Item::Words(text) => still(Row::note(text, ""), "quiet"),
+            Item::Mark(_, text) => still(Row::note(text, ""), "said"),
+            Item::Refused(name, _) => still(Row::note(name, ""), "refused"),
+            Item::Fact(label, _) => {
+                let row = Row::note(label, "");
+                own = Some(valued(&row, false));
+                still(row, "fact")
+            }
+            Item::Step(mark, _) => {
+                let row = Row::note(&mark.title, "");
+                own = Some(percent(&row));
+                still(row, "step")
+            }
+            Item::Tail => {
+                let words = label("", "code");
+                words.set_wrap(false);
+                words.set_ellipsize(pango::EllipsizeMode::End);
+                let row = Row::note(&t("The log's last lines", &[]), "");
+                instead(&row, &words);
+                own = Some(words);
+                still(row, "tail")
+            }
+            Item::Key(key) => {
+                let row = Row::note(&tile::spelled(key), "");
+                instead(&row, &tile::key(key));
+                still(row, "tile")
+            }
+            Item::Erased(erased, name, about) => {
+                let row = Row::note(&erased.words, "");
+                instead(&row, &tile::erased(erased, name, about));
+                still(row, "tile")
+            }
+            Item::Disk(button, _) | Item::Button(button) => press(button),
+            Item::Answer(button) => {
+                let (row, takes) = press(button);
+                own = Some(valued(&row, true));
+                (classed(row, "fact"), takes)
+            }
+            Item::Entry(one, _) => {
+                let (row, takes, words) = entry(one, heard);
+                own = words;
+                (row, takes)
+            }
         };
-        if let (Takes::Write(field), Model::Entry(entry)) = (takes, model) {
-            keep_on_leave(&row, field, entry.kind == Kind::Secret, heard);
+        if let (Takes::Write(field), Item::Entry(entry, _)) = (takes, item) {
+            listens(&row, field, entry.kind == Kind::Secret, heard);
         }
-        Some(Line { id, row, takes })
+        Line {
+            id,
+            row,
+            takes,
+            shown: RefCell::default(),
+            own,
+        }
     }
 
-    pub fn update(&self, model: &Model, desk: &Desk) {
-        match model {
-            Model::Mark(status, _) => self.row.status(Some(*status)),
-            Model::Entry(entry) => self.answer(entry, desk),
-            Model::Button(button) => self.press(button),
+    pub fn update(&self, item: &Item, desk: &Desk) {
+        if let (Item::Entry(entry, _), false) = (item, self.editing()) {
+            self.refill(entry, desk);
+        }
+        if let (Item::Tail, Some(words)) = (item, &self.own) {
+            let log = &desk.progress.log;
+            let last = log[log.len().saturating_sub(LAST)..].join("\n");
+            if words.text() != last {
+                words.set_text(&last);
+            }
+        }
+        if self.shown.borrow().as_ref() == Some(item) {
+            return;
+        }
+        match item {
+            Item::Mark(status, _) => self.row.status(Some(*status)),
+            Item::Refused(_, about) => {
+                self.row.clone().help(about);
+            }
+            Item::Fact(_, value) => self.value(value),
+            Item::Step(mark, percent) => self.step(mark.status, *percent),
+            Item::Disk(button, about) => {
+                let picked = button.chosen == Some(true);
+                self.row.clone().help(about).tag(&word(picked, "Picked"));
+            }
+            Item::Answer(button) => self.value(&button.value),
+            Item::Button(button) => {
+                self.row.clone().help(&button.help);
+            }
+            Item::Entry(entry, said) => self.answer(entry, said.as_ref(), desk),
+            _ => {}
+        }
+        self.shown.replace(Some(item.clone()));
+    }
+
+    fn value(&self, value: &str) {
+        if let Some(words) = &self.own {
+            words.set_text(value);
+        }
+        self.row.update_property(&[Property::Description(value)]);
+    }
+
+    fn step(&self, status: Status, percent: Option<u64>) {
+        let waits = status == Status::NotRun;
+        match waits {
+            true => self.row.add_css_class("waits"),
+            false => self.row.remove_css_class("waits"),
+        }
+        let before = self.shown.borrow().clone();
+        if !matches!(before, Some(Item::Step(mark, _)) if mark.status == status) {
+            self.row.status((!waits).then_some(status));
+        }
+        if let Some(words) = &self.own {
+            let percent = percent.map(|percent| format!("{percent}%"));
+            words.set_text(&percent.unwrap_or_default());
+        }
+    }
+
+    fn refill(&self, entry: &Entry, desk: &Desk) {
+        let text = desk.typed_in(entry.field);
+        match entry.kind {
+            Kind::Text if self.row.value() != text => self.row.set(text),
+            Kind::Secret => {
+                if let Some(field) = self.field().filter(|field| field.text() != text) {
+                    field.set_text(text);
+                }
+            }
             _ => {}
         }
     }
 
-    fn answer(&self, entry: &Entry, desk: &Desk) {
-        self.row.clone().help(&entry.help);
-        match entry.kind {
-            Kind::Pick => self.row.beside(&entry.value),
-            Kind::Switch => self
-                .row
-                .set(if desk.is_on(entry.field) { "yes" } else { "no" }),
-            Kind::Secret => {
-                let typed = !desk.typed_in(entry.field).is_empty();
-                let word = if typed {
-                    t("Typed", &[])
-                } else {
-                    String::new()
-                };
-                self.row.clone().tag(&word);
+    fn answer(&self, entry: &Entry, said: Option<&Said>, desk: &Desk) {
+        let help = said.map_or(&entry.help, |(_, words)| words);
+        self.row.clone().help(help);
+        self.row.status(said.map(|(status, _)| *status));
+        match (entry.kind, &self.own) {
+            (Kind::Switch, _) => {
+                let on = if desk.is_on(entry.field) { "yes" } else { "no" };
+                self.row.set(on);
             }
-            Kind::Text => {
-                let text = desk.typed_in(entry.field);
-                if !self.editing() && self.row.value() != text {
-                    self.row.set(text);
-                }
+            (Kind::Pick, Some(words)) => {
+                words.set_text(&entry.value);
+                let all = format!("{}. {help}", entry.value);
+                self.row.update_property(&[Property::Description(&all)]);
             }
+            _ => {}
         }
-    }
-
-    fn press(&self, button: &Button) {
-        let picked = button.chosen == Some(true);
-        let word = if picked {
-            t("Picked", &[])
-        } else {
-            String::new()
-        };
-        self.row.clone().help(&button.help).tag(&word);
-        self.row.beside(&button.value);
-        self.row.set_sensitive(button.off.is_none());
+        if let Some(field) = self.field() {
+            field.update_property(&[Property::Description(help)]);
+        }
     }
 
     pub fn editing(&self) -> bool {
@@ -191,9 +355,14 @@ impl Line {
         field_in(self.row.upcast_ref()).filter(|_| matches!(self.takes, Takes::Write(_)))
     }
 
-    pub fn edit(&self) {
-        if let Some(field) = self.field() {
-            field.grab_focus();
-        }
+    pub fn edit(&self) -> bool {
+        self.field().is_some_and(|field| field.grab_focus())
+    }
+}
+
+fn word(there: bool, word: &str) -> String {
+    match there {
+        true => t(word, &[]),
+        false => String::new(),
     }
 }

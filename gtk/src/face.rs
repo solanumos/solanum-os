@@ -3,7 +3,7 @@ use std::path::PathBuf;
 use os_core::answers::Field;
 use os_core::choices::Choice;
 use os_core::confirm::Confirm;
-use os_core::desk::{Desk, Lists, Page, Question, Then};
+use os_core::desk::{Desk, Lists, Page, Question, Then, Wrong};
 use os_core::disks::Stick;
 use os_core::kept::Kept;
 use os_core::rows::Act;
@@ -13,7 +13,7 @@ use os_core::talk::Heard;
 use solanum_common::status::Status;
 use solanum_common::words::t;
 
-use crate::code;
+use crate::sheet::{Id, Leaf, Sheet};
 use crate::work::{Outside, Told, Work};
 
 const KEY: &str = "save-key";
@@ -24,18 +24,22 @@ pub enum Over {
     Ask(Question),
     Pick(Field, String),
     Sticks(&'static str, Vec<Stick>),
-    Code(Vec<Vec<bool>>),
     Log,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Aim {
-    Begin(Option<Field>),
-    Act(Act),
+    First,
+    On(Id),
+    After(Id),
+    Next,
+    Step(usize),
 }
 
 pub struct Face {
     pub desk: Desk,
+    pub leaf: Leaf,
+    pub fault: Option<Wrong>,
     pub over: Option<Over>,
     pub aim: Option<Aim>,
     pub ends: Option<u8>,
@@ -43,12 +47,15 @@ pub struct Face {
     place: Option<PathBuf>,
     layout: String,
     kept: Kept,
+    waits: bool,
 }
 
 impl Face {
     pub fn new(desk: Desk, place: Option<PathBuf>, outside: Box<dyn Outside>) -> Face {
         let layout = desk.wishes().keyboard.clone();
         let mut face = Face {
+            leaf: Leaf::First,
+            fault: None,
             over: None,
             aim: None,
             ends: None,
@@ -56,12 +63,17 @@ impl Face {
             place,
             layout: layout.clone(),
             kept: Kept::of(&desk),
+            waits: false,
             desk,
         };
         face.load(layout);
         face.go(Then::Look);
         face.arrive();
         face
+    }
+
+    pub fn sheet(&self) -> Sheet {
+        Sheet::of(&self.desk, self.leaf, self.fault.as_ref())
     }
 
     pub fn leaves(&self) -> bool {
@@ -73,7 +85,19 @@ impl Face {
     }
 
     fn arrive(&mut self) {
-        self.aim = Some(Aim::Begin(self.desk.begins_on()));
+        let fault = self.fault.as_ref().and_then(|wrong| wrong.field);
+        self.aim = Some(match (fault, self.desk.page, self.leaf) {
+            (Some(field), _, _) => Aim::On(Id::Field(field)),
+            (None, Page::Review, Leaf::First) => Aim::Next,
+            (None, Page::Installing, _) => Aim::On(Id::Step(0)),
+            _ => Aim::First,
+        });
+    }
+
+    pub fn starts_again(&mut self) {
+        if self.desk.page == Page::Welcome {
+            self.aim = Some(Aim::After(Id::Field(Field::Keyboard)));
+        }
     }
 
     fn load(&mut self, id: String) {
@@ -111,7 +135,7 @@ impl Face {
 
     fn go(&mut self, then: Then) {
         match then {
-            Then::Stay => {}
+            Then::Stay | Then::ShowCode => {}
             Then::Look => {
                 let look = self.desk.looks();
                 self.outside.does(Work::Look(look));
@@ -127,7 +151,6 @@ impl Face {
             Then::Restart => self.restart(false),
             Then::Firmware => self.restart(true),
             Then::ShowLog => self.over = Some(Over::Log),
-            Then::ShowCode => self.code(),
             Then::SaveKey => self.sticks(KEY),
             Then::SaveLog => self.sticks(LOG),
         }
@@ -136,17 +159,6 @@ impl Face {
     fn restart(&mut self, firmware: bool) {
         self.say(Status::Running, "The computer restarts");
         self.outside.does(Work::Restart(firmware));
-    }
-
-    fn code(&mut self) {
-        let code = self.desk.progress.key().and_then(code::squares);
-        match code {
-            Some(squares) => self.over = Some(Over::Code(squares)),
-            None => {
-                let words = "The QR code can't be drawn. Write the key down, or save it to a stick";
-                self.say(Status::Fail, words);
-            }
-        }
     }
 
     fn sticks(&mut self, verb: &'static str) {
@@ -181,55 +193,117 @@ impl Face {
 
     fn settled(&mut self, page: Page) {
         if self.desk.page != page {
+            self.leaf = Leaf::First;
             self.arrive();
         }
         self.keep();
     }
 
+    fn blames(&mut self) {
+        let said = self.desk.note.as_ref().map(|(_, words)| words.clone());
+        let wrong = self.desk.wrong(self.desk.page);
+        let wrong = wrong.filter(|wrong| Some(&wrong.words) == said.as_ref());
+        let there = |field: Field| {
+            let sheet = self.sheet();
+            sheet.body.iter().any(|(id, _)| *id == Id::Field(field))
+        };
+        if let Some(wrong) = wrong.filter(|wrong| wrong.field.is_some_and(there)) {
+            self.desk.note = None;
+            self.fault = Some(wrong);
+            self.arrive();
+        }
+    }
+
     pub fn act(&mut self, act: &Act) {
         let page = self.desk.page;
+        self.fault = None;
+        self.waits = *act == Act::Next && self.desk.looking;
+        if self.waits {
+            return;
+        }
         let then = self.desk.act(act);
         self.go(then);
         if matches!(act, Act::Pick(_)) {
-            self.aim = Some(Aim::Act(Act::Next));
+            self.aim = Some(Aim::Next);
         }
         self.settled(page);
+        self.blames();
     }
 
     pub fn set(&mut self, field: Field, value: &str) {
         let page = self.desk.page;
+        self.fault = None;
+        self.waits = false;
         let then = self.desk.set(field, value);
         self.go(then);
-        if field == Field::Typed && !value.is_empty() {
-            self.named();
+        if field == Field::Typed && self.desk.wrong(Page::Review).is_none() {
+            let words = "That's the disk. The button below erases it and installs";
+            self.say(Status::Pass, words);
         }
         self.settled(page);
     }
 
-    fn named(&mut self) {
-        let words = "That's the disk. The button below erases it and installs";
-        self.desk.note = Some(match self.desk.wrong(Page::Review) {
-            Some(wrong) => (Status::Warn, wrong.words),
-            None => (Status::Pass, t(words, &[])),
-        });
+    pub fn entered(&mut self, field: Field) {
+        if field != Field::Typed {
+            self.aim = Some(Aim::After(Id::Field(field)));
+        } else if let Some(wrong) = self.desk.wrong(Page::Review) {
+            self.desk.note = Some((Status::Warn, wrong.words));
+        }
     }
 
     pub fn open(&mut self, field: Field, typed: &str) {
         self.over = Some(Over::Pick(field, typed.to_string()));
     }
 
+    pub fn on(&mut self) {
+        let page = self.desk.page;
+        self.waits = page == Page::Review && self.desk.looking;
+        if page != Page::Review || self.waits {
+            return;
+        }
+        self.desk.note = None;
+        match self.desk.stray() {
+            Some(then) => self.go(then),
+            None => {
+                self.leaf = Leaf::Erase;
+                self.arrive();
+            }
+        }
+        self.settled(page);
+        self.blames();
+    }
+
+    fn goes_on(&mut self) {
+        if self.desk.looking || !std::mem::take(&mut self.waits) {
+            return;
+        }
+        match self.desk.page {
+            Page::Review => self.on(),
+            _ => self.act(&Act::Next),
+        }
+    }
+
     pub fn back(&mut self) {
         let page = self.desk.page;
+        self.fault = None;
+        self.waits = false;
         match page {
             Page::Installing if !self.desk.progress.stopping => self.act(&Act::Stop),
             Page::Welcome if self.leaves() => self.ends = Some(0),
             Page::Installing | Page::Welcome | Page::Done | Page::Stopped => {}
+            Page::Review if self.leaf == Leaf::Erase => self.first_leaf(),
             _ => {
                 let then = self.desk.go_back();
                 self.go(then);
                 self.settled(page);
             }
         }
+    }
+
+    fn first_leaf(&mut self) {
+        self.desk.set(Field::Typed, "");
+        self.leaf = Leaf::First;
+        self.arrive();
     }
 
     pub fn items(&self) -> Vec<Choice> {
@@ -252,7 +326,10 @@ impl Face {
 
     pub fn picked(&mut self, id: &str) {
         match self.over.take() {
-            Some(Over::Pick(field, _)) => self.set(field, id),
+            Some(Over::Pick(field, _)) => {
+                self.set(field, id);
+                self.aim = Some(Aim::After(Id::Field(field)));
+            }
             Some(Over::Sticks(verb, found)) => {
                 if let Some(stick) = found.iter().find(|stick| stick.path == id) {
                     self.save(verb, stick);
@@ -275,14 +352,24 @@ impl Face {
             self.desk.declined(question);
         }
         self.settled(page);
+        self.blames();
     }
 
     pub fn listed(&mut self, lists: Lists) {
         self.desk.lists = lists;
     }
 
+    fn walks(&mut self, step: usize) {
+        self.aim = match self.aim.take() {
+            None | Some(Aim::Step(_)) => Some(Aim::Step(step)),
+            Some(Aim::On(Id::Step(_))) => Some(Aim::On(Id::Step(step))),
+            aim => aim,
+        };
+    }
+
     pub fn told(&mut self, told: Told) {
         let page = self.desk.page;
+        let step = self.desk.progress.running();
         match told {
             Told::Listed(lists) => self.listed(*lists),
             Told::Looked(looked) => {
@@ -307,6 +394,16 @@ impl Face {
                 self.desk.note = Some((Status::Fail, why));
             }
         }
+        let now = self.desk.progress.running();
+        if let Some(now) = now.filter(|now| step != Some(*now)) {
+            self.walks(now);
+        }
         self.settled(page);
+        let report = self.desk.report.as_ref();
+        let gone = report.is_none_or(|report| report.erases.is_none());
+        if self.leaf == Leaf::Erase && gone && !self.desk.looking {
+            self.first_leaf();
+        }
+        self.goes_on();
     }
 }

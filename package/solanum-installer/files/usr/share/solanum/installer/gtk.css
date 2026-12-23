@@ -1,0 +1,301 @@
+window.installer {
+  font-size: 12pt;
+}
+
+window.installer label.word,
+window.installer label.key,
+window.installer button > label {
+  font-size: 11px;
+}
+
+window.installer.large label.word,
+window.installer.large label.key,
+window.installer.large button > label {
+  font-size: 22px;
+}
+
+window.installer label.place,
+window.installer row.tile label.title,
+window.installer box.ends > button > label,
+window.installer box.buttons:not(.answers) > button > label,
+window.installer box.paged list.rows > box.heading label.heading,
+window.installer box.paged list.rows > row.heading label.label {
+  font-size: 22px;
+  line-height: 28px;
+  letter-spacing: 0;
+  text-transform: none;
+}
+
+window.installer.large label.place,
+window.installer.large row.tile label.title,
+window.installer.large box.ends > button > label,
+window.installer.large box.buttons:not(.answers) > button > label,
+window.installer.large box.paged list.rows > box.heading label.heading,
+window.installer.large box.paged list.rows > row.heading label.label {
+  font-size: 33px;
+  line-height: 40px;
+}
+
+window.installer box.pane label.title {
+  font-size: 33px;
+  line-height: 40px;
+}
+
+window.installer.large box.pane label.title {
+  font-size: 44px;
+  line-height: 48px;
+}
+
+window.installer label.place {
+  font-family: "Departure Mono", monospace;
+  color: var(--soft);
+}
+
+window.installer label.about {
+  color: var(--soft);
+  line-height: 16.5pt;
+}
+
+window.installer box.pane {
+  padding: 56px 32px 32px;
+  background-color: var(--raise);
+  box-shadow: inset -1px 0 0 0 var(--line);
+}
+
+window.installer box.lead {
+  margin-top: 16px;
+}
+
+window.installer box.lead > label.about {
+  line-height: 18pt;
+}
+
+window.installer box.lead.grave > label.about {
+  color: var(--fg);
+}
+
+window.installer box.pane progressbar {
+  margin: 32px 0 8px;
+}
+
+window.installer box.stacked box.pane {
+  padding: 24px 16px 0;
+  background-color: transparent;
+  box-shadow: none;
+}
+
+window.installer box.stacked box.words {
+  padding: 0 32px;
+}
+
+window.installer box.stacked box.lead {
+  margin-top: 8px;
+}
+
+window.installer box.column > box.sections {
+  margin-top: 56px;
+  margin-bottom: 0;
+}
+
+window.installer box.stacked box.column > box.sections {
+  margin-top: 24px;
+}
+
+window.installer box.paged list.rows > box.first {
+  padding-top: 0;
+}
+
+window.installer box.paged list.rows > row.heading:first-child {
+  margin-top: -10px;
+}
+
+window.installer box.paged undershoot.bottom {
+  box-shadow: inset 0 -1px 0 0 var(--line);
+}
+
+window.installer box.paged list.rows > row label.label,
+window.installer box.paged list.rows > row label.help,
+window.installer box.paged list.rows > row label.detail {
+  line-height: 16.5pt;
+}
+
+window.installer box.paged list.rows > row.quiet label.label,
+window.installer box.paged list.rows > row.fact label.label,
+window.installer box.paged list.rows > row.step.waits label.label {
+  color: var(--soft);
+}
+
+window.installer box.paged list.rows > row.quiet label.label,
+window.installer box.paged list.rows > row.said label.label,
+window.installer box.paged list.rows > row.fact label.label,
+window.installer box.paged list.rows > row.step label.label {
+  font-weight: 400;
+}
+
+window.installer box.paged list.rows > row.fact box.text {
+  margin: 2px 0;
+}
+
+window.installer box.side {
+  min-width: 384pt;
+}
+
+window.installer box.side > label.value {
+  line-height: 16.5pt;
+}
+
+window.installer box.side > image {
+  -gtk-icon-size: 9pt;
+  color: var(--soft);
+}
+
+window.installer box.paged list.rows > row.step > box {
+  padding: 2px 0;
+}
+
+window.installer box.paged list.rows > row.step > box > box:first-child {
+  min-height: 18pt;
+}
+
+window.installer box.paged list.rows > row.step box.text {
+  margin: 0;
+}
+
+window.installer box.paged list.rows > row.tail {
+  padding-top: 12px;
+}
+
+window.installer label.code {
+  color: var(--soft);
+  line-height: 15pt;
+}
+
+window.installer box.paged list.rows > row.tile > box {
+  padding: 0 0 16px;
+}
+
+window.installer box.paged list.rows > row.tile:focus-within {
+  box-shadow: none;
+}
+
+window.installer box.erased,
+window.installer box.handed {
+  padding: 2px;
+  box-shadow: inset 0 0 0 2px var(--fg);
+}
+
+window.installer box.erased > box.inside {
+  padding: 20px 24px 24px;
+}
+
+window.installer box.parts {
+  margin-top: 16px;
+}
+
+window.installer box.handed {
+  padding: 24px;
+}
+
+window.installer box.control > box.list,
+window.installer box.control > entry {
+  min-height: 21pt;
+  padding: 4px 12px;
+}
+
+window.installer box.list {
+  box-shadow: inset 0 0 0 1px var(--soft);
+}
+
+window.installer row:hover box.list {
+  box-shadow: inset 0 0 0 1px var(--ink);
+}
+
+window.installer box.list > image {
+  -gtk-icon-size: 9pt;
+}
+
+window.installer box.paged:not(.tight) box.control > box.list,
+window.installer box.paged:not(.tight) box.control > entry {
+  min-width: 198pt;
+}
+
+window.installer box.foot {
+  padding: 16px 32px 24px;
+}
+
+window.installer box.notice {
+  margin-bottom: 16px;
+}
+
+window.installer box.notice > box.mark {
+  min-height: 16.5pt;
+}
+
+window.installer box.ends > button {
+  padding: 10px 24px;
+}
+
+window.installer box.hints {
+  font-size: 10.5pt;
+}
+
+window.installer box.hints > box.hints {
+  padding: 0;
+  background-color: transparent;
+  box-shadow: none;
+}
+
+window.installer button.aid {
+  margin: 0;
+  padding: 0;
+  border: none;
+  background-color: transparent;
+  color: inherit;
+  box-shadow: none;
+  transform: none;
+}
+
+window.installer button.aid:hover label.hint,
+window.installer button.aid.on label.hint {
+  color: var(--fg);
+}
+
+window.installer button.aid.on label.key {
+  background-color: var(--fg);
+  color: var(--bg);
+}
+
+window.installer box.answers > button > label {
+  font-size: 12pt;
+}
+
+window.installer list.choices > row {
+  min-height: 24pt;
+  padding: 0 24px 0 12px;
+}
+
+window.installer list.choices > row:hover {
+  background-color: var(--dim);
+}
+
+window.installer list.choices > row:selected {
+  box-shadow: inset 0 0 0 1px var(--fg-2);
+}
+
+window.installer list.choices > row:focus-within {
+  background-color: var(--accent);
+  color: var(--bg);
+}
+
+window.installer textview {
+  font-family: "JetBrains Mono", monospace;
+  font-size: 10.5pt;
+}
+
+window.installer.dialog {
+  box-shadow: inset 0 0 0 2px var(--fg);
+}
+
+window.installer.dialog > box > overlay {
+  margin: 16px -12px 0;
+}

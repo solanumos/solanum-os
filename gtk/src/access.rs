@@ -2,6 +2,7 @@ use std::cell::{Cell, RefCell};
 use std::io;
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
+use std::thread;
 
 use serde::{Deserialize, Serialize};
 use solanum_common::look::gtk;
@@ -13,8 +14,7 @@ const MOST: u64 = 1 << 12;
 const PRIVATE: u32 = 0o600;
 const READER: &str = "orca";
 const VOICE: &str = "spd-say";
-const LARGER: i32 = 3;
-const USUAL: i32 = 2;
+const LARGER: (i32, i32) = (3, 2);
 const DOTS: i32 = 96 * 1024;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize, Serialize)]
@@ -59,6 +59,12 @@ fn end(mut child: Child) {
     let _ = child.wait();
 }
 
+fn say(words: String) {
+    if let Err(error) = run::detach(VOICE, &[words]) {
+        log::warn(format_args!("nothing is said aloud: {error}"));
+    }
+}
+
 fn dots() -> i32 {
     let found = gtk::Settings::default().map_or(DOTS, |settings| settings.gtk_xft_dpi());
     if found > 0 { found } else { DOTS }
@@ -95,15 +101,11 @@ impl Access {
     }
 
     fn greet(&self) {
-        if self.place.is_none() {
-            return;
-        }
-        let words = t(
-            "SolanumOS installer. Press F2 for the screen reader, or F3 for larger text.",
-            &[],
-        );
-        if let Err(error) = run::detach(VOICE, &[words]) {
-            log::warn(format_args!("nothing is said aloud: {error}"));
+        if self.place.is_some() {
+            say(t(
+                "SolanumOS installer. Press F2 for the screen reader, or F3 for larger text.",
+                &[],
+            ));
         }
     }
 
@@ -120,14 +122,15 @@ impl Access {
         let wants = self.wants.get();
         let large = !wants.large;
         self.wants.set(Wants { large, ..wants });
-        if let Some(settings) = gtk::Settings::default() {
-            let dots = match large {
-                true => self.usual / USUAL * LARGER,
-                false => self.usual,
-            };
-            settings.set_gtk_xft_dpi(dots);
-        }
         self.keep();
+    }
+
+    pub fn fit(&self) {
+        let large = self.wants.get().large;
+        let (times, by) = if large { LARGER } else { (1, 1) };
+        if let Some(settings) = gtk::Settings::default() {
+            settings.set_gtk_xft_dpi(self.usual / by * times);
+        }
     }
 
     pub fn read_aloud(&self) -> Result<(), String> {
@@ -139,7 +142,7 @@ impl Access {
         let reader = running.is_none();
         match running {
             Some(child) => {
-                std::thread::spawn(move || end(child));
+                thread::spawn(move || end(child));
             }
             None => {
                 let words = "The screen reader, Orca, can't start: %s";

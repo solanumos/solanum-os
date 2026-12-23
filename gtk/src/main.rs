@@ -80,11 +80,16 @@ fn show(app: &gtk::Application) {
     }
     let place = kept::place();
     let mut desk = Desk::new(wishes_here(), Lists::default());
-    if let Some(kept) = place.as_deref().and_then(Kept::read) {
+    let kept = place.as_deref().and_then(Kept::read);
+    let again = kept.is_some();
+    if let Some(kept) = kept {
         desk.take_up(kept);
     }
     let access = Access::new(place.as_deref());
-    let face = Face::new(desk, place, Box::new(Worker::new(tell)));
+    let mut face = Face::new(desk, place, Box::new(Worker::new(tell)));
+    if again {
+        face.starts_again();
+    }
     let view = View::new(app, face, access);
     OPEN.with(|open| open.replace(Some(view.clone())));
     view.start();
