@@ -12,7 +12,7 @@ use crate::drivers::Driver;
 use crate::holds::Holds;
 use crate::keymap;
 use crate::layout::{Ids, MAPPER, VOLUMES, Volume, partition};
-use crate::live::{IMAGE, POOL};
+use crate::live::{IMAGE, POOL, SUM};
 use crate::luks::{self, Input};
 
 pub const TARGET: &str = "/target";
@@ -35,6 +35,7 @@ const FALLBACK_STAYS: &str =
 const ORDER_STAYS: &str =
     "The firmware's boot order couldn't go back to %s, so the next start may stop at GRUB";
 pub const DRIVER_STAYS: &str = "Parts of NVIDIA's driver couldn't be taken out again, so the screen may start in a simple mode";
+const DAMAGED: &str = "The copy of SolanumOS on this stick is damaged or can't be read. Write the ISO to a stick again, and install from that one";
 const STILL_USED: &str = "Something still uses the new system, so it closes once that ends";
 const STAYS_OPEN: &str = "The encrypted disk stays open until the restart";
 pub const NAME_STAYS: &str = "The new partition keeps the name solanum-unfinished, so the installer would take this for an install that stopped partway";
@@ -71,6 +72,7 @@ pub struct Command {
     pub shows_key: bool,
     pub counts: bool,
     pub may_fail: Option<String>,
+    pub fails_as: Option<String>,
     pub fine_once_gone: Option<Gone>,
     pub otherwise: Option<Box<Fallback>>,
 }
@@ -228,6 +230,12 @@ pub fn let_go(disk: &Device, holds: &Holds) -> Vec<(Gone, Command)> {
         }
     }
     all
+}
+
+pub fn check_image() -> Command {
+    let mut check = command("sha256sum", &["--check", "--quiet", SUM]);
+    check.fails_as = Some(t(DAMAGED, &[]));
+    check
 }
 
 pub fn settle() -> Command {

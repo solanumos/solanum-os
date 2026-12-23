@@ -447,7 +447,7 @@ impl Install<'_> {
                 self.told(Kind::Note, words);
                 Ok(())
             }
-            None => Err(Halt::Failed(why)),
+            None => Err(Halt::Failed(command.fails_as.clone().unwrap_or(why))),
         }
     }
 
