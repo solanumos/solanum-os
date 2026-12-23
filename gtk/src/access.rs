@@ -14,6 +14,9 @@ const MOST: u64 = 1 << 12;
 const PRIVATE: u32 = 0o600;
 const READER: &str = "orca";
 const VOICE: &str = "spd-say";
+const HABITS: &str = "orca-customizations.py";
+const HERE: &str = "/usr/share/solanum/installer";
+const OWN: &str = "orca";
 const LARGER: (i32, i32) = (3, 2);
 const DOTS: i32 = 96 * 1024;
 
@@ -42,9 +45,26 @@ impl Wants {
     }
 }
 
-fn start() -> io::Result<Child> {
-    Command::new(READER)
-        .arg("--replace")
+fn habits(place: &Path) -> io::Result<PathBuf> {
+    let folder = place.with_file_name(OWN);
+    std::fs::create_dir_all(&folder)?;
+    std::fs::copy(Path::new(HERE).join(HABITS), folder.join(HABITS))?;
+    Ok(folder)
+}
+
+fn start(place: Option<&Path>) -> io::Result<Child> {
+    let mut reader = Command::new(READER);
+    reader.arg("--replace");
+    match place.map(habits) {
+        Some(Ok(folder)) => {
+            reader.arg("--user-prefs").arg(folder);
+        }
+        Some(Err(error)) => {
+            log::warn(format_args!("Orca starts with its usual settings: {error}"));
+        }
+        None => {}
+    }
+    reader
         .stdin(Stdio::null())
         .stdout(Stdio::null())
         .stderr(Stdio::null())
@@ -59,7 +79,7 @@ fn end(mut child: Child) {
     let _ = child.wait();
 }
 
-fn say(words: String) {
+pub fn say(words: String) {
     if let Err(error) = run::detach(VOICE, &[words]) {
         log::warn(format_args!("nothing is said aloud: {error}"));
     }
@@ -86,7 +106,7 @@ impl Access {
                     access.enlarge();
                 }
                 let read = if kept.reader {
-                    access.read_aloud()
+                    access.read_aloud("")
                 } else {
                     Ok(())
                 };
@@ -133,7 +153,7 @@ impl Access {
         }
     }
 
-    pub fn read_aloud(&self) -> Result<(), String> {
+    pub fn read_aloud(&self, page: &str) -> Result<(), String> {
         let wants = self.wants.get();
         let running = self.reader.take().and_then(|mut child| {
             let there = matches!(child.try_wait(), Ok(None));
@@ -146,13 +166,33 @@ impl Access {
             }
             None => {
                 let words = "The screen reader, Orca, can't start: %s";
-                let child = start().map_err(|error| t(words, &[&error]))?;
+                let child = start(self.place.as_deref());
+                let child = child.map_err(|error| t(words, &[&error]))?;
                 self.reader.replace(Some(child));
+                if !page.is_empty() {
+                    say(t("The screen reader starts. %s", &[&page]));
+                }
             }
         }
         self.wants.set(Wants { reader, ..wants });
         self.keep();
         Ok(())
+    }
+
+    pub fn fell_silent(&self) -> bool {
+        let mut reader = self.reader.borrow_mut();
+        let ended = |child: &mut Child| !matches!(child.try_wait(), Ok(None));
+        if !reader.as_mut().is_some_and(ended) {
+            return false;
+        }
+        reader.take();
+        let wants = self.wants.get();
+        self.wants.set(Wants {
+            reader: false,
+            ..wants
+        });
+        self.keep();
+        true
     }
 
     pub fn end(&self) {

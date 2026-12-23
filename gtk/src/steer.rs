@@ -8,12 +8,14 @@ use solanum_common::look::gtk::{gdk, glib};
 use solanum_common::status::Status;
 use solanum_common::words::t;
 
+use crate::access;
 use crate::face::{Aim, Face};
 use crate::keys::Aid;
 use crate::line::{Line, Takes, letter, typing};
 use crate::sheet::Id;
 use crate::view::View;
 
+const SOON: Duration = Duration::from_secs(5);
 const FRAME: Duration = Duration::from_millis(20);
 const LOOKS: u32 = 5;
 const TRIES: u32 = 150;
@@ -256,8 +258,10 @@ impl View {
     pub fn ease(self: &Rc<View>, aid: Aid) {
         match aid {
             Aid::Reader => {
-                if let Err(why) = self.access.read_aloud() {
-                    self.touch(|face| face.desk.note = Some((Status::Warn, why)));
+                let page = self.face.borrow().sheet().opening();
+                match self.access.read_aloud(&page) {
+                    Ok(()) => self.hears(),
+                    Err(why) => self.touch(|face| face.desk.note = Some((Status::Warn, why))),
                 }
             }
             Aid::Large => self.enlarge(),
@@ -265,6 +269,20 @@ impl View {
         self.keys.mark(self.access.wants.get());
         self.touch(|_| {});
         self.follow(LOOKS);
+    }
+
+    pub fn hears(self: &Rc<View>) {
+        let weak = Rc::downgrade(self);
+        glib::timeout_add_local_once(SOON, move || {
+            let view = weak.upgrade();
+            let Some(view) = view.filter(|view| view.access.fell_silent()) else {
+                return;
+            };
+            let why = t("The screen reader, Orca, ended right after its start", &[]);
+            access::say(why.clone());
+            view.keys.mark(view.access.wants.get());
+            view.touch(|face| face.desk.note = Some((Status::Warn, why)));
+        });
     }
 
     fn entered(self: &Rc<View>) {

@@ -214,6 +214,9 @@ impl View {
         });
         self.window.present();
         self.refresh();
+        if self.access.wants.get().reader {
+            self.hears();
+        }
     }
 
     pub fn ends(&self) -> u8 {
