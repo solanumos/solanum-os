@@ -119,6 +119,17 @@ fn marked(row: &Row) -> Mark {
     mark
 }
 
+fn found(row: &Row) -> gtk::Label {
+    let word = label("", "word");
+    word.set_wrap(false);
+    word.update_state(&[State::Hidden(true)]);
+    beside(row, &word);
+    if let Some(control) = word.parent() {
+        control.set_valign(gtk::Align::Start);
+    }
+    word
+}
+
 fn spoken(status: Status) -> String {
     let word = match status {
         Status::Pass => "Done",
@@ -237,6 +248,7 @@ impl Line {
             Item::Group(group) => {
                 let row = Row::note(&group.title, "");
                 mark = Some(marked(&row));
+                own = Some(found(&row));
                 still(row, "group")
             }
             Item::Key(key) => {
@@ -317,8 +329,19 @@ impl Line {
         if let Some(mark) = &self.mark {
             mark.set(group.status);
         }
-        self.row
-            .update_property(&[Property::Description(&spoken(group.status))]);
+        if group.wrong.is_empty() {
+            let word = spoken(group.status);
+            self.row.update_property(&[Property::Description(&word)]);
+            return;
+        }
+        self.row.clone().help(&group.wrong.join("\n"));
+        if let Some(word) = &self.own {
+            let found = match group.status {
+                Status::Fail => Status::Fail,
+                _ => Status::Warn,
+            };
+            word.set_text(&found.caps());
+        }
     }
 
     fn refill(&self, entry: &Entry, desk: &Desk) {

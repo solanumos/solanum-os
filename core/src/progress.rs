@@ -12,6 +12,7 @@ const KEPT: usize = 2000;
 pub struct Mark {
     pub title: String,
     pub status: Status,
+    pub why: String,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -35,6 +36,7 @@ pub struct Progress {
     pub packed: bool,
     pub stopping: bool,
     pub end: Option<End>,
+    blamed: Option<usize>,
     key: String,
 }
 
@@ -43,6 +45,7 @@ impl Progress {
         let mark = |title: String| Mark {
             title,
             status: Status::NotRun,
+            why: String::new(),
         };
         Progress {
             marks: plan::titles().into_iter().map(mark).collect(),
@@ -70,6 +73,7 @@ impl Progress {
         mark.title.clone_from(&event.text);
         self.percent = None;
         self.begun = self.begun.max(at + 1);
+        self.blamed = matches!(status, Status::Warn | Status::Fail).then_some(at);
         true
     }
 
@@ -82,6 +86,10 @@ impl Progress {
     fn note(&mut self, status: Status, text: &str) {
         self.remember(text);
         self.notes.push((status, text.to_string()));
+        let blamed = self.blamed.take().and_then(|at| self.marks.get_mut(at));
+        if let Some(mark) = blamed {
+            mark.why = text.to_string();
+        }
     }
 
     fn result(&mut self, event: &Event) {

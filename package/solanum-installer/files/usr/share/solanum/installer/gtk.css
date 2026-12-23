@@ -189,8 +189,13 @@ window.installer box.paged list.rows > row.group box.text {
   margin: 0;
 }
 
-window.installer row.group box.mark {
+window.installer row.group box.mark,
+window.installer row.group box.control > label.word {
   min-height: 16.5pt;
+}
+
+window.installer box.paged list.rows > row.group:not(.waits) label.help {
+  color: var(--fg);
 }
 
 window.installer.large row.group box.mark > :first-child {

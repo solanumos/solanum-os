@@ -501,6 +501,13 @@ impl Sheet {
         sorter.sorted()
     }
 
+    pub fn groups(&self) -> impl Iterator<Item = &Group> {
+        self.body.iter().filter_map(|(_, item)| match item {
+            Item::Group(group) => Some(group),
+            _ => None,
+        })
+    }
+
     pub fn opening(&self) -> String {
         let mut said = vec![self.title.clone()];
         said.extend((!self.place.is_empty()).then(|| self.place.clone()));

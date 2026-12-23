@@ -14,6 +14,15 @@ const GROUPS: [(&str, usize); 5] = [
 pub struct Group {
     pub title: String,
     pub status: Status,
+    pub wrong: Vec<String>,
+}
+
+fn wrong(step: &Mark) -> Option<String> {
+    let words = match step.why.is_empty() {
+        true => step.title.clone(),
+        false => format!("{}: {}", step.title, step.why),
+    };
+    matches!(step.status, Status::Warn | Status::Fail).then_some(words)
 }
 
 fn status(steps: &[Mark], begun: usize) -> Status {
@@ -37,6 +46,7 @@ pub fn all(progress: &Progress) -> Vec<Group> {
         let group = Group {
             title: t(title, &[]),
             status: status(&own, begun.saturating_sub(from)),
+            wrong: own.iter().filter_map(wrong).collect(),
         };
         from += steps;
         group

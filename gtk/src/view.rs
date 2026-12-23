@@ -51,6 +51,7 @@ pub struct View {
     pane: Pane,
     shape: RefCell<Option<Shape>>,
     group: Cell<usize>,
+    wrong: Cell<usize>,
     pub along: Cell<bool>,
     quarter: Cell<f64>,
     noted: RefCell<Option<(Status, String)>>,
@@ -141,6 +142,7 @@ impl View {
             pane: Pane::new(),
             shape: RefCell::default(),
             group: Cell::new(0),
+            wrong: Cell::new(0),
             along: Cell::new(false),
             quarter: Cell::new(0.0),
             noted: RefCell::default(),
@@ -368,11 +370,15 @@ impl View {
         if note != before {
             said.extend(note.map(|(_, text)| text));
         }
+        let next = self.goes_on(group::at(&face.desk.progress), turned);
+        said.extend(self.went_wrong(sheet, next));
         let how = match said.is_empty() {
             true => gtk::AccessibleAnnouncementPriority::Medium,
             false => gtk::AccessibleAnnouncementPriority::High,
         };
-        said.extend(self.works_on(sheet, group::at(&face.desk.progress), turned));
+        let next = next.filter(|next| !self.reads(*next, Some(*next)));
+        let group = next.and_then(|next| sheet.groups().nth(next));
+        said.extend(group.map(|group| group.title.clone()));
         let quarter = (sheet.done.unwrap_or(0.0) * QUARTERS).floor();
         if self.quarter.replace(quarter) != quarter && quarter > 0.0 {
             said.push(format!("{:.0}%", quarter * 100.0 / QUARTERS));
@@ -382,18 +388,29 @@ impl View {
         }
     }
 
-    fn works_on(&self, sheet: &Sheet, group: usize, turned: bool) -> Option<String> {
-        let title = sheet.body.iter().find_map(|(id, item)| match item {
-            Item::Group(one) if *id == Id::Group(group) => Some(one.title.clone()),
-            _ => None,
-        })?;
-        let before = self.group.replace(group);
-        if turned || before == group {
-            return None;
+    fn goes_on(&self, now: usize, turned: bool) -> Option<usize> {
+        let before = self.group.replace(now);
+        let next = (!turned && before != now).then_some(now);
+        if next.is_some() {
+            self.along.set(self.on_group(before));
         }
-        let along = self.on_group(before);
-        self.along.set(along);
-        (!along).then_some(title)
+        next
+    }
+
+    fn reads(&self, group: usize, next: Option<usize>) -> bool {
+        match next.filter(|_| self.along.get()) {
+            Some(next) => group == next,
+            None => self.on_group(group),
+        }
+    }
+
+    fn went_wrong(&self, sheet: &Sheet, next: Option<usize>) -> Vec<String> {
+        let groups = sheet.groups().enumerate();
+        let wrong = groups.flat_map(|(at, group)| group.wrong.iter().map(move |words| (at, words)));
+        let wrong: Vec<(usize, &String)> = wrong.collect();
+        let new = wrong.iter().skip(self.wrong.replace(wrong.len()));
+        let new = new.filter(|(at, _)| !self.reads(*at, next));
+        new.map(|(_, words)| words.to_string()).collect()
     }
 
     pub fn enlarge(&self) {
