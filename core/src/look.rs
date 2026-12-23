@@ -8,7 +8,7 @@ use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 use solanum_common::words::t;
 
-use crate::bootimage;
+use crate::bootimage::{self, Problem};
 use crate::images;
 use crate::kernels;
 use crate::keymap;
@@ -16,6 +16,7 @@ use crate::luks::{self, Header};
 use crate::places::Places;
 use crate::root::{self, Absent, Root};
 use crate::runs::Runs;
+use crate::startup;
 use crate::unlock;
 
 const KEYS: &str = "disk.json";
@@ -38,6 +39,14 @@ pub struct Seen {
     pub pin: bool,
     #[serde(default)]
     pub keyboard: String,
+    #[serde(default)]
+    pub console: Option<String>,
+}
+
+struct Judged {
+    lacks: String,
+    console: String,
+    pin: bool,
 }
 
 pub type Images = BTreeMap<String, Seen>;
@@ -45,6 +54,7 @@ pub type Images = BTreeMap<String, Seen>;
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Fit {
     Starts { pin: bool },
+    Splash(String),
     Lacks(String),
     Older,
     Unseen,
@@ -89,11 +99,24 @@ pub fn fit(places: &Places, release: &str) -> Fit {
     let seen = images
         .get(release)
         .filter(|seen| (seen.size, seen.changed) == (size, changed));
-    match seen {
+    let Some(seen) = seen else {
+        return Fit::Unseen;
+    };
+    if seen.keyboard != keyboard(places) {
+        return Fit::Older;
+    }
+    let splash = images::splash_types(places);
+    let lacks = match splash {
+        true => Some(&seen.lacks),
+        false => seen.console.as_ref(),
+    };
+    match lacks {
         None => Fit::Unseen,
-        Some(seen) if seen.keyboard != keyboard(places) => Fit::Older,
-        Some(seen) if seen.lacks.is_empty() => Fit::Starts { pin: seen.pin },
-        Some(seen) => Fit::Lacks(seen.lacks.clone()),
+        Some(lacks) if lacks.is_empty() => Fit::Starts { pin: seen.pin },
+        Some(lacks) if !splash && seen.lacks.is_empty() && startup::could_splash(places) => {
+            Fit::Splash(lacks.clone())
+        }
+        Some(lacks) => Fit::Lacks(lacks.clone()),
     }
 }
 
@@ -104,12 +127,14 @@ pub fn kept(places: &Places, release: &str, why: &str) -> Result<(), String> {
     };
     let words =
         "The kernel %s was installed again, and its boot image is still the one from before: %s";
+    let words = t(words, &[&release, &why]);
     let seen = Seen {
         size,
         changed,
-        lacks: t(words, &[&release, &why]),
+        lacks: words.clone(),
         pin: false,
         keyboard: keyboard(places),
+        console: Some(words),
     };
     let mut images: Images = noted(places, IMAGES).unwrap_or_default();
     images.insert(release.to_string(), seen);
@@ -140,22 +165,32 @@ fn judged(
     runs: &mut dyn Runs,
     root: &Root,
     release: &str,
-) -> Result<(String, bool), String> {
+) -> Result<Judged, String> {
     let place = bootimage::path(&places.boot(), release);
     let image = images::read(runs, &place)?;
-    let keyboard = match images::keyboard(places, runs, &place, &image) {
-        Ok(found) if found.problems.is_empty() => String::new(),
-        Ok(found) => bootimage::lacks(release, &found.problems),
+    let keyboard = images::Keyboard::read(places, runs, &place, &image);
+    let words = |problems: &[Problem]| match problems.is_empty() {
+        true => String::new(),
+        false => bootimage::lacks(release, problems),
+    };
+    let opens = |tpm: bool| match unlock::needs(places, root, release, tpm) {
+        Ok(needs) => words(&image.problems(&needs)),
         Err(why) => why,
     };
-    let lacks = |tpm: bool| match unlock::needs(places, root, release, tpm) {
-        Ok(needs) => match image.problems(&needs) {
-            problems if !problems.is_empty() => bootimage::lacks(release, &problems),
-            _ => keyboard.clone(),
+    let lacks = opens(false);
+    let typed = |splash: bool| match &keyboard {
+        _ if !lacks.is_empty() => lacks.clone(),
+        Ok(found) => match found.typed(splash) {
+            Ok(typed) => words(&[typed.hard, typed.soft].concat()),
+            Err(why) => why,
         },
-        Err(why) => why,
+        Err(why) => why.clone(),
     };
-    Ok((lacks(false), lacks(true).is_empty()))
+    Ok(Judged {
+        lacks: typed(true),
+        console: typed(false),
+        pin: opens(true).is_empty(),
+    })
 }
 
 fn look_at_images(places: &Places, runs: &mut dyn Runs, root: &Root) -> Result<(), String> {
@@ -167,18 +202,20 @@ fn look_at_images(places: &Places, runs: &mut dyn Runs, root: &Root) -> Result<(
             continue;
         };
         let known = |seen: &&Seen| {
-            (seen.size, seen.changed) == (size, changed) && seen.keyboard == keyboard
+            let same = (seen.size, seen.changed) == (size, changed);
+            same && seen.keyboard == keyboard && seen.console.is_some()
         };
         let seen = match before.get(&release).filter(known) {
             Some(seen) => seen.clone(),
             None => {
-                let (lacks, pin) = judged(places, runs, root, &release)?;
+                let judged = judged(places, runs, root, &release)?;
                 Seen {
                     size,
                     changed,
-                    lacks,
-                    pin,
+                    lacks: judged.lacks,
+                    pin: judged.pin,
                     keyboard: keyboard.clone(),
+                    console: Some(judged.console),
                 }
             }
         };

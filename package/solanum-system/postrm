@@ -19,7 +19,7 @@ if [ "$1" = remove ]; then
     rm -f "$hook"
     dpkg-divert --package solanum-system --rename --quiet --divert "$hook.debian" --remove "$hook"
   fi
-  rm -rf /var/lib/solanum/system/splash
+  rm -rf /var/lib/solanum/system/splash /var/lib/solanum/system/refused
   rm -f /var/lib/solanum/system/kernel-hook
 fi
 if [ "$1" = purge ]; then

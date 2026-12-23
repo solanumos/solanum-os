@@ -24,7 +24,7 @@ fn starts(kernels: &Kernels) -> Option<String> {
     let (newest, first) = (kernels.newest()?, kernels.first.as_deref()?);
     Some(match &kernels.starts {
         Start::Newest if first != newest => t(
-            "The computer starts %s, since the newest kernel, %s, has no boot image.",
+            "The computer starts %s, since the newest kernel, %s, has no boot image made for it.",
             &[&first, &newest],
         ),
         Start::Newest => t("The computer starts the newest kernel, %s.", &[&newest]),

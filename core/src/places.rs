@@ -75,6 +75,10 @@ impl Places {
         self.0.join("var/lib/solanum/system/splash")
     }
 
+    pub fn refused(&self, release: &str) -> PathBuf {
+        self.0.join("var/lib/solanum/system/refused").join(release)
+    }
+
     pub fn boot_colours(&self) -> PathBuf {
         self.0.join("var/lib/solanum/system/colours")
     }

@@ -24,7 +24,7 @@ pub fn run(_call: &Call) -> Result<(), Box<dyn Error>> {
     let newest = found.newest().unwrap_or_default();
     let words = match found.first.as_deref().filter(|first| *first != newest) {
         Some(first) => t(
-            "The computer starts %s from the next start, since the newest kernel, %s, has no boot image",
+            "The computer starts %s from the next start, since the newest kernel, %s, has no boot image made for it",
             &[&first, &newest],
         ),
         None => t(

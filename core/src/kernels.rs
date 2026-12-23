@@ -19,7 +19,7 @@ const RUNNING: &str = "/proc/sys/kernel/osrelease";
 const PREFIX: &str = "vmlinuz-";
 const IMAGE: &str = "linux-image-";
 const SETTING: &str = "GRUB_DEFAULT=";
-const GARBAGE: [&str; 3] = [".rpmsave", ".rpmnew", ".sig"];
+const GARBAGE: [&str; 4] = [".rpmsave", ".rpmnew", ".sig", ".old"];
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Kernel {
@@ -42,6 +42,17 @@ pub struct Kernels {
     pub running: Option<String>,
     pub starts: Start,
     pub once: Option<Start>,
+}
+
+impl Kernel {
+    pub fn builder(&self) -> Option<String> {
+        let package = self.package.as_ref()?;
+        let whole = status(package).is_ok_and(|state| state.chars().nth(1) == Some('i'));
+        Some(match whole {
+            true => format!("sudo dpkg-reconfigure {package}"),
+            false => "sudo dpkg --configure -a".to_string(),
+        })
+    }
 }
 
 fn chunks(text: &str) -> Vec<(bool, &str)> {
@@ -379,15 +390,23 @@ fn unfinished(release: &str) -> bool {
     matches!(state.chars().nth(1), Some('U' | 'F' | 'H'))
 }
 
+fn refused(places: &Places, release: &str) -> bool {
+    let changed = |path: PathBuf| path.metadata().and_then(|info| info.modified()).ok();
+    let image = changed(bootimage::path(&places.boot(), release));
+    let refusal = changed(places.refused(release));
+    refusal.is_some_and(|refusal| image.is_none_or(|image| refusal > image))
+}
+
 fn first(places: &Places, kernels: &[Kernel]) -> Option<String> {
     let image = |release: &str| bootimage::path(&places.boot(), release).metadata();
+    let fits = |release: &str| image(release).is_ok_and(|info| info.len() > 0);
     let mut releases = kernels.iter().rev().map(|kernel| &kernel.release);
     let newest = kernels.last()?.release.clone();
-    let whole = releases.find(|release| image(release).is_ok_and(|info| info.len() > 0));
+    let whole = releases.find(|release| fits(release) && !refused(places, release));
     let other = whole.filter(|whole| **whole != newest);
-    let refused = || root::opens_a_disk(places) || unfinished(&newest);
+    let passed = || root::opens_a_disk(places) || unfinished(&newest) || refused(places, &newest);
     Some(match other {
-        Some(other) if refused() => other.clone(),
+        Some(other) if passed() => other.clone(),
         _ => newest,
     })
 }

@@ -12,9 +12,15 @@ const OTHER_LETTERS: [&str; 38] = [
     "ru", "sy", "th", "tj", "tz", "ua", "uz",
 ];
 
+pub fn other_letters(id: &str) -> bool {
+    id.split(',')
+        .next()
+        .is_some_and(|first| OTHER_LETTERS.contains(&first))
+}
+
 fn typable(id: &str) -> Vec<&str> {
     let mut layouts: Vec<&str> = id.split(',').collect();
-    if OTHER_LETTERS.contains(&layouts[0]) {
+    if other_letters(id) {
         layouts.retain(|layout| *layout != ENGLISH);
         layouts.insert(0, ENGLISH);
         layouts.truncate(MOST);
