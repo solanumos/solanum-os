@@ -390,15 +390,23 @@ fn unfinished(release: &str) -> bool {
     matches!(state.chars().nth(1), Some('U' | 'F' | 'H'))
 }
 
+fn refused(places: &Places, release: &str) -> bool {
+    let changed = |path: PathBuf| path.metadata().and_then(|info| info.modified()).ok();
+    let image = changed(bootimage::path(&places.boot(), release));
+    let refusal = changed(places.refused(release));
+    refusal.is_some_and(|refusal| image.is_none_or(|image| refusal > image))
+}
+
 fn first(places: &Places, kernels: &[Kernel]) -> Option<String> {
     let image = |release: &str| bootimage::path(&places.boot(), release).metadata();
+    let fits = |release: &str| image(release).is_ok_and(|info| info.len() > 0);
     let mut releases = kernels.iter().rev().map(|kernel| &kernel.release);
     let newest = kernels.last()?.release.clone();
-    let whole = releases.find(|release| image(release).is_ok_and(|info| info.len() > 0));
+    let whole = releases.find(|release| fits(release) && !refused(places, release));
     let other = whole.filter(|whole| **whole != newest);
-    let refused = || root::opens_a_disk(places) || unfinished(&newest);
+    let passed = || root::opens_a_disk(places) || unfinished(&newest) || refused(places, &newest);
     Some(match other {
-        Some(other) if refused() => other.clone(),
+        Some(other) if passed() => other.clone(),
         _ => newest,
     })
 }

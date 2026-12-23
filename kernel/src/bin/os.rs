@@ -55,7 +55,8 @@ fn refused(found: &Kernels) {
         return;
     };
     if newest != first {
-        let words = "The newest kernel, %s, has no boot image, so the computer starts %s";
+        let words =
+            "The newest kernel, %s, has no boot image made for it, so the computer starts %s";
         let fix = match found.kernels.last().and_then(Kernel::builder) {
             Some(command) => t("%s builds one, or says why it can't", &[&command]),
             None => t(
