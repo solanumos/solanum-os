@@ -96,12 +96,12 @@ impl Desk {
         rows.push(self.pick_one(
             Field::Keyboard,
             "Keyboard",
-            "It changes at once, and every start asks for the disk password on it",
+            "Also used for the disk password at every start",
         ));
         rows.push(self.pick_one(
             Field::Locale,
             "Language",
-            "The installed system's. This installer speaks English",
+            "For the installed system. The installer speaks English",
         ));
         rows.push(Row::Gap);
         rows.push(next());
