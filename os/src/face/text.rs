@@ -10,6 +10,7 @@ use super::sheet::Sheet;
 const BAR: usize = 24;
 const TAG: usize = 6;
 const PERCENT: usize = 6;
+const TIE: &str = "\u{a0}";
 
 pub fn console() -> bool {
     static CONSOLE: OnceLock<bool> = OnceLock::new();
@@ -78,7 +79,14 @@ pub fn wrap(text: &str, room: usize) -> Vec<String> {
     for line in text.split('\n') {
         wrap_line(line, room.max(2), &mut lines);
     }
-    lines
+    lines.iter().map(|line| line.replace(TIE, " ")).collect()
+}
+
+pub fn tied(text: &str, name: &str) -> String {
+    match name {
+        "" => text.to_string(),
+        name => text.replace(name, &name.replace(' ', TIE)),
+    }
 }
 
 pub fn dim(text: impl Into<String>) -> Span<'static> {

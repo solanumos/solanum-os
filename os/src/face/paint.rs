@@ -7,7 +7,7 @@ use solanum_common::words::t;
 
 use super::screen::Drawn;
 use super::sheet::{Body, Sheet};
-use super::text::{bold, cut, dim, flip, marked, pad, step, tail, wide, wrap};
+use super::text::{bold, cut, dim, flip, marked, pad, step, tail, tied, wide, wrap};
 
 const GAP: usize = 3;
 const BOX: usize = 26;
@@ -27,6 +27,7 @@ pub struct Place {
 
 struct Painter<'a> {
     sheet: &'a Sheet,
+    disk: &'a str,
     labels: usize,
     body: Body,
 }
@@ -133,7 +134,7 @@ impl Painter<'_> {
     fn erased(&mut self, text: &str) {
         let blank = self.sheet.slab("");
         self.body.lines.push(blank.clone());
-        for line in wrap(text, self.sheet.width) {
+        for line in wrap(&tied(text, self.disk), self.sheet.width) {
             self.body.lines.push(self.sheet.slab(&line));
         }
         self.body.lines.push(blank);
@@ -148,7 +149,7 @@ impl Painter<'_> {
             Row::Fact(label, value) => self.fact(label, value),
             Row::Mark(Status::Warn, text) if page == Page::Review => self.erased(text),
             Row::Mark(status, text) => {
-                let lines = marked(self.sheet, *status, text);
+                let lines = marked(self.sheet, *status, &tied(text, self.disk));
                 self.body.lines.extend(lines);
             }
             Row::Bar(_) => {}
@@ -181,6 +182,7 @@ fn percent(row: Option<&Row>) -> Option<u64> {
 fn body(sheet: &Sheet, desk: &Desk, rows: &[Row], at: usize) -> Body {
     let mut painter = Painter {
         sheet,
+        disk: desk.picked().map_or("", |disk| disk.words.as_str()),
         labels: labels(rows),
         body: Body::default(),
     };
@@ -223,6 +225,7 @@ fn steps(sheet: &Sheet, rows: &[Row], at: usize, room: usize) -> Body {
     }
     let mut painter = Painter {
         sheet,
+        disk: "",
         labels: GAP,
         body: Body {
             lines,
