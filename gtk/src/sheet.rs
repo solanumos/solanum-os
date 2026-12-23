@@ -328,20 +328,10 @@ impl Sorter<'_> {
     }
 }
 
-fn passed(progress: &Progress) -> usize {
-    let passed = |mark: &&Mark| !matches!(mark.status, Status::NotRun | Status::Running);
-    progress.marks.iter().filter(passed).count()
-}
-
 fn step(progress: &Progress) -> String {
-    let running = progress.running().map(|at| at + 1);
-    let (at, all) = (
-        running.unwrap_or_else(|| passed(progress)),
-        progress.marks.len(),
-    );
-    match at {
+    match progress.begun {
         0 => String::new(),
-        at => t("Step %d of %d", &[&at, &all]),
+        at => t("Step %d of %d", &[&at, &progress.marks.len()]),
     }
 }
 
@@ -441,10 +431,11 @@ impl Press {
 }
 
 fn whole(progress: &Progress) -> f64 {
-    let passed = passed(progress) as f64;
-    let part = progress.percent.filter(|_| progress.running().is_some());
+    let running = progress.running();
+    let over = running.unwrap_or(progress.begun) as f64;
+    let part = progress.percent.filter(|_| running.is_some());
     let part = part.unwrap_or(0).min(100) as f64 / 100.0;
-    (passed + part) / progress.marks.len().max(1) as f64
+    (over + part) / progress.marks.len().max(1) as f64
 }
 
 impl Sorter<'_> {

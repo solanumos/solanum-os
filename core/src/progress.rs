@@ -26,6 +26,7 @@ pub enum End {
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Progress {
     pub marks: Vec<Mark>,
+    pub begun: usize,
     pub percent: Option<u64>,
     pub log: Vec<String>,
     pub notes: Vec<(Status, String)>,
@@ -61,12 +62,14 @@ impl Progress {
     fn mark(&mut self, event: &Event, status: Status) -> bool {
         let number = event.items.first().and_then(|item| item.parse().ok());
         let at = number.and_then(|number: usize| number.checked_sub(1));
-        let Some(mark) = at.and_then(|at| self.marks.get_mut(at)) else {
+        let found = at.and_then(|at| Some((at, self.marks.get_mut(at)?)));
+        let Some((at, mark)) = found else {
             return false;
         };
         mark.status = status;
         mark.title.clone_from(&event.text);
         self.percent = None;
+        self.begun = self.begun.max(at + 1);
         true
     }
 
