@@ -255,7 +255,7 @@ window.installer box.list > image {
 
 window.installer box.paged:not(.tight) box.control > box.list,
 window.installer box.paged:not(.tight) box.control > entry {
-  min-width: 198pt;
+  min-width: 189pt;
 }
 
 window.installer box.foot {

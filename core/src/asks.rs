@@ -232,7 +232,7 @@ impl Desk {
         rows.push(self.text(
             Field::Host,
             "Computer's name",
-            "How it shows on the network: small letters, digits and -",
+            "How the network shows it: small letters, digits and -",
         ));
         rows.extend([Row::Gap, next()]);
         rows

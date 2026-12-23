@@ -91,7 +91,7 @@ impl Desk {
             Kind::Text,
             "Its last eight letters",
             &self.back,
-            "Type them back from your own copy, to be sure it's right",
+            "Type them back from your copy, to be sure it's right",
         ));
         let mark = match (self.typed_back(), self.back.is_empty()) {
             (true, _) => Some((Status::Pass, "They match")),
