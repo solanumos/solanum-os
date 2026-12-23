@@ -3,6 +3,7 @@ use std::os::unix::fs::DirBuilderExt;
 use std::path::PathBuf;
 
 use solanum_common::events::Kind;
+use solanum_common::log;
 use solanum_common::run::Output;
 use solanum_common::words::t;
 
@@ -13,6 +14,7 @@ use crate::recovery;
 use crate::root::Root;
 use crate::runs::{PINS, Runs, Talks};
 use crate::tpm::CREDENTIAL;
+use crate::unconfirmed;
 
 const TRIES: usize = 3;
 const SLOTS: usize = 32;
@@ -393,7 +395,16 @@ impl Disk<'_> {
             false => "The new recovery key opens the disk, and the old one no longer does",
         };
         self.talks.say(Kind::Ok, &t(done, &[]));
+        self.confirmed();
         Ok(())
+    }
+
+    fn confirmed(&self) {
+        if let Err(why) = unconfirmed::clear(&self.places) {
+            log::warn(format_args!(
+                "the mark of an unconfirmed recovery key stays: {why}"
+            ));
+        }
     }
 
     pub fn remove_key(&mut self) -> Done<()> {
@@ -402,6 +413,7 @@ impl Disk<'_> {
         if gone.is_empty() {
             let none = t("This disk has no recovery key", &[]);
             self.talks.say(Kind::Skip, &none);
+            self.confirmed();
             return Ok(());
         }
         let old = self.opened(&t("The disk password", &[]))?;
@@ -415,6 +427,7 @@ impl Disk<'_> {
         })?;
         let done = t("The recovery key no longer opens the disk", &[]);
         self.talks.say(Kind::Ok, &done);
+        self.confirmed();
         Ok(())
     }
 
@@ -437,6 +450,7 @@ impl Disk<'_> {
             Ok(_) => {
                 let good = t("This recovery key opens the disk", &[]);
                 self.talks.say(Kind::Ok, &good);
+                self.confirmed();
                 Ok(())
             }
             Err(Unproven::Wrong) => Err(Stop::Failed(t(

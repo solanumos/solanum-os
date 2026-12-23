@@ -1,0 +1,227 @@
+.stage {
+  background-color: var(--bg);
+  color: var(--accent);
+}
+
+.page {
+  padding: 40px 40px 8px;
+}
+
+.foot {
+  padding: 16px 40px 28px;
+}
+
+.tight .page {
+  padding: 24px 24px 8px;
+}
+
+.tight .foot {
+  padding: 16px 24px 20px;
+}
+
+.low .page {
+  padding: 16px 24px 8px;
+}
+
+.low .foot {
+  padding: 12px 24px 8px;
+}
+
+.page > label.title {
+  font-size: calc({{ display-size_pt }}pt * 3);
+  line-height: 30pt;
+}
+
+.hello > label.title {
+  font-size: calc({{ display-size_pt }}pt * 4);
+  line-height: 36pt;
+}
+
+.page > label.lead {
+  margin-top: 12px;
+  font-size: calc({{ body-size_pt }}pt + 1.5pt);
+  line-height: 18pt;
+  color: var(--fg-2);
+}
+
+.low .page > label.title {
+  font-size: calc({{ display-size_pt }}pt * 2);
+  line-height: 21pt;
+}
+
+.low .hello > label.title {
+  font-size: calc({{ display-size_pt }}pt * 3);
+  line-height: 27pt;
+}
+
+.low .page > label.lead {
+  margin-top: 4px;
+  font-size: {{ body-size_pt }}pt;
+  line-height: 15pt;
+}
+
+.page > box.said {
+  margin-top: 16px;
+}
+
+.said > box.mark {
+  margin-top: 3pt;
+}
+
+.said label.word {
+  min-width: 0;
+}
+
+.page > button {
+  margin-top: 24px;
+}
+
+.page > button.quiet {
+  margin: 12px 0 0;
+  padding: 6px 8px;
+  border: none;
+  background-color: transparent;
+  color: var(--fg);
+  box-shadow: inset 0 0 0 1px var(--fg-2);
+  transform: none;
+}
+
+.page > button.quiet:hover {
+  background-color: var(--dim);
+  box-shadow: inset 0 0 0 1px var(--fg);
+}
+
+.page > button.quiet:active {
+  background-color: var(--fg);
+  color: var(--bg);
+}
+
+.page > label.end {
+  margin-top: 12px;
+  color: var(--fg-2);
+}
+
+.tick {
+  min-width: 7.5pt;
+  min-height: 7.5pt;
+  box-shadow: inset 0 0 0 1px var(--fg-2);
+}
+
+.done .tick {
+  background-color: var(--fg);
+  box-shadow: none;
+}
+
+.step {
+  min-width: 6pt;
+  min-height: 6pt;
+  box-shadow: inset 0 0 0 1px var(--fg-2);
+}
+
+.step.on {
+  background-color: var(--fg);
+  box-shadow: none;
+}
+
+.themes {
+  margin: 16px -8px 0;
+}
+
+.low .themes,
+.low .chords {
+  margin-top: 8px;
+}
+
+.themes > flowboxchild {
+  padding: 4px 8px;
+}
+
+.themes > flowboxchild:hover {
+  background-color: var(--dim);
+}
+
+.themes > flowboxchild:focus {
+  background-color: var(--accent);
+  color: var(--bg);
+}
+
+.themes label.word {
+  color: var(--fg-2);
+}
+
+.themes > flowboxchild:focus label.word {
+  color: inherit;
+}
+
+.chords {
+  margin: 12px -8px 0;
+}
+
+.chords > row {
+  min-height: 25.5pt;
+  padding: 0 8px;
+}
+
+.chords > row + row {
+  box-shadow: inset 0 1px 0 0 var(--line);
+}
+
+.chords > row:hover {
+  background-color: var(--dim);
+}
+
+.chords > row:focus {
+  background-color: var(--accent);
+  color: var(--bg);
+  box-shadow: none;
+}
+
+.chords > row:focus + row {
+  box-shadow: none;
+}
+
+.chords > row:focus .tick {
+  box-shadow: inset 0 0 0 1px var(--bg);
+}
+
+.chords > row.done:focus .tick {
+  background-color: var(--bg);
+}
+
+.chords label.key {
+  min-height: 20px;
+}
+
+.chords label.key.held {
+  color: var(--fg-2);
+  box-shadow: inset 0 0 0 1px var(--line);
+}
+
+.chords > row:focus label.key {
+  color: var(--bg);
+  box-shadow: inset 0 0 0 1px var(--bg);
+}
+
+.board label.cap {
+  font-family: "{{ display }}", monospace;
+  font-size: calc({{ display-size_pt }}pt * 2);
+  text-transform: uppercase;
+  letter-spacing: 1px;
+  color: var(--fg-2);
+  box-shadow: inset 0 0 0 1px var(--line);
+}
+
+.board label.cap.lit {
+  background-color: var(--accent);
+  color: var(--bg);
+  box-shadow: none;
+}
+
+box.hints {
+  padding: 8px 40px 8px 24px;
+}
+
+.tight box.hints,
+.low box.hints {
+  padding: 8px 24px;
+}

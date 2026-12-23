@@ -55,4 +55,5 @@ pub mod texts;
 pub mod tool;
 pub mod tpm;
 pub mod turn;
+pub mod unconfirmed;
 pub mod unlock;

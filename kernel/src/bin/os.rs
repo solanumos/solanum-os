@@ -4,7 +4,7 @@ use std::process::ExitCode;
 use os_core::kernels::{self, Kernel, Kernels, Start};
 use os_core::look::{self, Fit};
 use os_core::places::Places;
-use os_core::state;
+use os_core::{state, unconfirmed};
 use solanum_common::events::Kind;
 use solanum_common::privilege::{self, DISMISSED, NOT_ALLOWED};
 use solanum_common::words::{self, t};
@@ -12,13 +12,30 @@ use solanum_common::words::{self, t};
 const LONGEST: usize = 300;
 const IMAGE: &str = "boot-image";
 
-fn finding(id: &str, status: &str, text: &str, fix: &str, offer: &str) {
+fn told(id: &str, group: &str, status: &str, [text, fix, offer]: [&str; 3]) {
     let short: String = text.chars().take(LONGEST).collect();
-    let mut fields = vec![id, "packages", status, &short, fix, offer];
+    let mut fields = vec![id, group, status, &short, fix, offer];
     while fields.last() == Some(&"") {
         fields.pop();
     }
     println!("{}", fields.join("\t"));
+}
+
+fn finding(id: &str, status: &str, text: &str, fix: &str, offer: &str) {
+    told(id, "packages", status, [text, fix, offer]);
+}
+
+fn recovery() {
+    if !unconfirmed::left(&Places::default()) {
+        return;
+    }
+    let text = t(
+        "Nobody has typed back the recovery key that opens the disk",
+        &[],
+    );
+    let fix =
+        "solanum-disk key check checks the one you kept, and solanum-disk key make makes a new one";
+    told("recovery-key", "storage", "warn", [&text, &t(fix, &[]), ""]);
 }
 
 fn kept(found: &Kernels) {
@@ -174,6 +191,7 @@ fn main() -> ExitCode {
     let args: Vec<&str> = args.iter().map(String::as_str).collect();
     let done = match args.as_slice() {
         [] => {
+            recovery();
             match kernels::read(&Places::default()) {
                 Ok(found) => {
                     kept(&found);

@@ -26,3 +26,7 @@ Description: The tools that look after Solanum once it's installed
  solanum-reset puts one tool, or all of them, back to the defaults. Your own
  files for it move aside for 30 days, and one command puts them back. Your
  documents, pictures, passwords and keys never move.
+ .
+ solanum-welcome opens once, at the first login, and again whenever you ask for
+ it. It reminds you of a recovery key nobody typed back, offers Wi-Fi when
+ nothing else connects you, sets a theme, and shows the keys that matter most.
