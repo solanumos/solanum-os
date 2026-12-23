@@ -2,7 +2,7 @@ use os_core::answers::Field;
 use os_core::desk::{Desk, Page, Wrong};
 use os_core::disks::size;
 use os_core::progress::{Mark, Progress};
-use os_core::report::{Erased, Graphics, Shown};
+use os_core::report::{Erased, Shown};
 use os_core::rows::{Act, Button, Entry, Row};
 use solanum_common::status::Status;
 use solanum_common::words::t;
@@ -83,7 +83,6 @@ fn own(page: Page) -> Option<&'static str> {
         Page::You => Some(
             "You log in with this account, and it looks after the computer: sudo asks for its password.",
         ),
-        Page::Time => Some("The clock follows it. You can change it later, in Settings."),
         Page::Review => Some("Choose a line to change it. Nothing has been erased yet."),
         Page::Installing => {
             Some("It takes a few minutes. Leave the stick in, and the computer on.")
@@ -122,17 +121,6 @@ fn refused(disk: &Shown) -> (Id, Item) {
 fn fact(label: &str, value: String) -> (Id, Item) {
     let label = t(label, &[]);
     (Id::Fact(label.clone()), Item::Fact(label, value))
-}
-
-fn graphics(graphics: &Graphics) -> [(Id, Item); 2] {
-    let cards = match graphics.cards.is_empty() {
-        true => t("None found", &[]),
-        false => graphics.cards.join(", "),
-    };
-    [
-        fact("Graphics", cards),
-        fact("Driver", graphics.words.clone()),
-    ]
 }
 
 fn ended(text: String) -> String {
@@ -193,7 +181,7 @@ impl Sorter<'_> {
             Row::Gap | Row::Bar(_) => {}
             Row::Heading(text) => self.heading(text, None),
             Row::Words(text) => self.words(text),
-            Row::Fact(..) => self.graphics(),
+            Row::Fact(label, value) => self.fact(label, value),
             Row::Key(_) => self.key(),
             Row::Mark(status, text) => self.mark(status, text),
             Row::Entry(entry) => self.entry(entry),
@@ -213,7 +201,7 @@ impl Sorter<'_> {
 
     fn words(&mut self, text: String) {
         match self.desk.page {
-            Page::Review => self.graphics(),
+            Page::Review => {}
             _ if !self.begun() => self.sheet.lead.push(ended(text)),
             Page::Disk => {}
             _ => {
@@ -223,12 +211,9 @@ impl Sorter<'_> {
         }
     }
 
-    fn graphics(&mut self) {
-        let body = &self.sheet.body;
-        let there = body.iter().any(|(id, _)| matches!(id, Id::Fact(_)));
-        let report = self.desk.report.as_ref();
-        if let Some(report) = report.filter(|_| !there && self.leaf == Leaf::First) {
-            self.sheet.body.extend(graphics(&report.graphics));
+    fn fact(&mut self, label: String, value: String) {
+        if self.leaf == Leaf::First {
+            self.add(Id::Fact(label.clone()), Item::Fact(label, value));
         }
     }
 
