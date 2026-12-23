@@ -19,6 +19,7 @@ const HABITS: &str = "orca-customizations.py";
 const HERE: &str = "/usr/share/solanum/installer";
 const OWN: &str = "orca";
 const LARGER: (i32, i32) = (3, 2);
+const ROOMY: (i32, i32) = (5, 4);
 const DOTS: i32 = 96 * 1024;
 const PATIENCE: Duration = Duration::from_millis(1500);
 const NAP: Duration = Duration::from_millis(50);
@@ -157,11 +158,16 @@ impl Access {
         self.keep();
     }
 
-    pub fn fit(&self) {
+    pub fn fit(&self, roomy: bool) {
         let large = self.wants.get().large;
-        let (times, by) = if large { LARGER } else { (1, 1) };
+        let mut dots = self.usual;
+        for (wanted, (times, by)) in [(large, LARGER), (roomy, ROOMY)] {
+            if wanted {
+                dots = dots / by * times;
+            }
+        }
         if let Some(settings) = gtk::Settings::default() {
-            settings.set_gtk_xft_dpi(self.usual / by * times);
+            settings.set_gtk_xft_dpi(dots);
         }
     }
 

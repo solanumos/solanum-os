@@ -24,6 +24,7 @@ use crate::sheet::{Id, Item, Leaf, Sheet};
 use crate::work::Told;
 
 const TICK: Duration = Duration::from_millis(40);
+const ROOMY: (i32, i32) = (1600, 900);
 const TALL: i32 = 700;
 const TAIL: i32 = 760;
 const QUARTER: u64 = 25;
@@ -166,14 +167,16 @@ impl View {
     }
 
     pub fn sized(&self, window: &gtk::Window) {
+        let size = self.size.get();
         window.add_css_class("installer");
+        classed(window, "roomy", size.0 >= ROOMY.0 && size.1 >= ROOMY.1);
         classed(window, "large", self.access.wants.get().large);
     }
 
     fn stand(&self, size: (i32, i32)) {
         self.size.set(size);
         self.sized(&self.window);
-        self.access.fit();
+        self.access.fit(size.0 >= ROOMY.0 && size.1 >= ROOMY.1);
         let beside = pane::beside(size.0);
         self.body.set_orientation(match beside {
             true => gtk::Orientation::Horizontal,

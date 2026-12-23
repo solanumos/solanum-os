@@ -27,6 +27,7 @@ window.installer box.paged list.rows > row.heading label.label {
 }
 
 window.installer.large label.place,
+window.installer.roomy row.tile label.title,
 window.installer.large row.tile label.title,
 window.installer.large box.ends > button > label,
 window.installer.large box.buttons:not(.answers) > button > label,
@@ -41,9 +42,16 @@ window.installer box.pane label.title {
   line-height: 40px;
 }
 
-window.installer.large box.pane label.title {
+window.installer.roomy box.pane label.title,
+window.installer.large box.pane label.title,
+window.installer.roomy.large row.tile label.title {
   font-size: 44px;
   line-height: 48px;
+}
+
+window.installer.roomy.large box.pane label.title {
+  font-size: 66px;
+  line-height: 72px;
 }
 
 window.installer label.place {
@@ -62,8 +70,16 @@ window.installer box.pane {
   box-shadow: inset -1px 0 0 0 var(--line);
 }
 
+window.installer.roomy box.pane {
+  padding: 96px 48px 48px;
+}
+
 window.installer box.lead {
   margin-top: 16px;
+}
+
+window.installer.roomy box.lead {
+  margin-top: 24px;
 }
 
 window.installer box.lead > label.about {
@@ -95,6 +111,10 @@ window.installer box.stacked box.lead {
 window.installer box.column > box.sections {
   margin-top: 56px;
   margin-bottom: 0;
+}
+
+window.installer.roomy box.column > box.sections {
+  margin-top: 96px;
 }
 
 window.installer box.stacked box.column > box.sections {
@@ -223,6 +243,10 @@ window.installer box.foot {
   padding: 16px 32px 24px;
 }
 
+window.installer.roomy box.foot {
+  padding-bottom: 40px;
+}
+
 window.installer box.notice {
   margin-bottom: 16px;
 }
@@ -235,8 +259,16 @@ window.installer box.ends > button {
   padding: 10px 24px;
 }
 
+window.installer.roomy box.ends > button {
+  padding: 14px 32px;
+}
+
 window.installer box.hints {
   font-size: 10.5pt;
+}
+
+window.installer.roomy box.hints {
+  padding: 8px 48px;
 }
 
 window.installer box.hints > box.hints {
