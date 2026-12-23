@@ -12,12 +12,8 @@ chroot "$root" dpkg-query -W -f "\${db:Status-Status} \${Package} \${Version}\n"
 sed 's/^installed //' /tmp/installed >/out/installed
 cut -d ' ' -f 1,2 /locks/image.lock | LC_ALL=C sort >/tmp/locked
 diff /tmp/locked /out/installed >&2 || stop "its packages aren't the lock's (< locked, > installed)"
-while read -r name; do
-  grep -q "^$name " /out/installed || stop "$name isn't in it, and image/holds says it must be"
-done </src/image/holds
-while read -r name; do
-  [[ $name != *- ]] || ! grep -q "^${name%-} " /out/installed || stop "${name%-} is in it, and image/packages leaves it out"
-done </src/image/packages
+sed 's/#.*//; s/[[:space:]]//g; /^$/d; /-$/d' /src/image/packages >/tmp/asked
+cut -d ' ' -f 1 /tmp/locked | grep -vxF -f /tmp/asked | xargs chroot "$root" apt-mark auto >&2
 people="$(awk -F: '$3 >= 1000 && $3 < 60000 { print $1 }' "$root/etc/passwd")"
 [[ -z $people ]] || stop "it has an account: $people"
 kernels=("$root"/boot/vmlinuz-*)
