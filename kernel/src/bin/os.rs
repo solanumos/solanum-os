@@ -11,6 +11,7 @@ use solanum_common::words::{self, t};
 
 const LONGEST: usize = 300;
 const IMAGE: &str = "boot-image";
+const AGAIN: &str = "Install it again, which builds one or says why it can't";
 
 fn finding(id: &str, status: &str, text: &str, fix: &str, offer: &str) {
     let short: String = text.chars().take(LONGEST).collect();
@@ -67,10 +68,7 @@ fn refused(found: &Kernels) {
         };
         let fix = match found.kernels.last().and_then(Kernel::builder) {
             Some(command) => t("%s builds one, or says why it can't", &[&command]),
-            None => t(
-                "Install it again, which builds one or says why it can't",
-                &[],
-            ),
+            None => t(AGAIN, &[]),
         };
         finding("newest-kernel", "warn", &words, &fix, "");
     }
@@ -82,12 +80,23 @@ fn image(found: &Kernels) {
     let Some(release) = found.starting() else {
         return;
     };
-    if state.root.is_err() || !places.dracut() {
+    let looks = state.root.is_ok() && places.dracut();
+    let fit = looks.then(|| look::fit(&places, &release));
+    let mut kernels = found.kernels.iter();
+    let kernel = kernels.find(|kernel| kernel.release == release);
+    let older = kernel.is_some_and(|kernel| kernel.newer_than_its_image(&places));
+    if older && !matches!(fit, Some(Fit::Lacks(_) | Fit::Splash(_))) {
+        let words =
+            "The boot image for %s is from before that kernel, which may not take its drivers";
+        finding(IMAGE, "fail", &t(words, &[&release]), &t(AGAIN, &[]), "");
         return;
     }
+    let Some(fit) = fit else {
+        return;
+    };
     let build = t("Build it again", &[]);
     let first = t("Build it again before you restart", &[]);
-    match look::fit(&places, &release) {
+    match fit {
         Fit::Starts { pin: false } if state.tpm => finding(
             IMAGE,
             "warn",

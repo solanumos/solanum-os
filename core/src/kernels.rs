@@ -3,6 +3,7 @@ use std::collections::HashMap;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
+use std::time::SystemTime;
 
 use regex::Regex;
 use solanum_common::run::Limit;
@@ -52,6 +53,12 @@ impl Kernel {
             true => format!("sudo dpkg-reconfigure {package}"),
             false => "sudo dpkg --configure -a".to_string(),
         })
+    }
+
+    pub fn newer_than_its_image(&self, places: &Places) -> bool {
+        let itself = changed(&image(&places.boot(), &self.release));
+        let made = changed(&bootimage::path(&places.boot(), &self.release));
+        self.package.is_none() && itself.zip(made).is_some_and(|(itself, made)| itself > made)
     }
 }
 
@@ -396,10 +403,13 @@ fn unfinished(release: &str) -> bool {
     matches!(state.chars().nth(1), Some('U' | 'F' | 'H'))
 }
 
+fn changed(path: &Path) -> Option<SystemTime> {
+    path.metadata().and_then(|info| info.modified()).ok()
+}
+
 fn refused(places: &Places, release: &str) -> bool {
-    let changed = |path: PathBuf| path.metadata().and_then(|info| info.modified()).ok();
-    let image = changed(bootimage::path(&places.boot(), release));
-    let refusal = changed(places.refused(release));
+    let image = changed(&bootimage::path(&places.boot(), release));
+    let refusal = changed(&places.refused(release));
     refusal.is_some_and(|refusal| image.is_none_or(|image| refusal > image))
 }
 
