@@ -2,12 +2,12 @@ use os_core::progress::{Mark, Progress};
 use solanum_common::status::Status;
 use solanum_common::words::t;
 
-const GROUPS: [(&str, usize); 5] = [
-    ("Prepare the disk", 4),
-    ("Copy the system", 3),
-    ("Make your account", 2),
-    ("Make it start", 3),
-    ("Take the first restore point", 3),
+const GROUPS: [(&str, &[u32]); 5] = [
+    ("Prepare the disk", &[1, 1, 1, 1]),
+    ("Copy the system", &[14, 1, 1]),
+    ("Make your account", &[1, 1]),
+    ("Make it start", &[1, 1, 1]),
+    ("Take the first restore point", &[1, 1, 1]),
 ];
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -40,15 +40,15 @@ fn status(steps: &[Mark], begun: usize) -> Status {
 pub fn all(progress: &Progress) -> Vec<Group> {
     let begun = progress.begun.max(1);
     let mut from = 0;
-    let group = |(title, steps): &(&str, usize)| {
-        let own = progress.marks.iter().skip(from).take(*steps);
+    let group = |(title, shares): &(&str, &[u32])| {
+        let own = progress.marks.iter().skip(from).take(shares.len());
         let own: Vec<Mark> = own.cloned().collect();
         let group = Group {
             title: t(title, &[]),
             status: status(&own, begun.saturating_sub(from)),
             wrong: own.iter().filter_map(wrong).collect(),
         };
-        from += steps;
+        from += shares.len();
         group
     };
     GROUPS.iter().map(group).collect()
@@ -56,9 +56,23 @@ pub fn all(progress: &Progress) -> Vec<Group> {
 
 pub fn at(progress: &Progress) -> usize {
     let mut end = 0;
-    let ends = GROUPS.iter().map(|(_, steps)| {
-        end += steps;
+    let ends = GROUPS.iter().map(|(_, shares)| {
+        end += shares.len();
         end
     });
     ends.take_while(|end| *end < progress.begun).count()
+}
+
+pub fn done(progress: &Progress) -> f64 {
+    let shares: Vec<u32> = GROUPS
+        .iter()
+        .flat_map(|(_, shares)| *shares)
+        .copied()
+        .collect();
+    let running = progress.running();
+    let over: u32 = shares.iter().take(running.unwrap_or(progress.begun)).sum();
+    let share = running.and_then(|at| shares.get(at)).copied().unwrap_or(0);
+    let percent = progress.percent.unwrap_or(0).min(100) as f64;
+    let whole: u32 = shares.iter().sum();
+    (f64::from(over) + f64::from(share) * percent / 100.0) / f64::from(whole)
 }

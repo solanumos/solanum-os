@@ -430,21 +430,13 @@ impl Press {
     }
 }
 
-fn whole(progress: &Progress) -> f64 {
-    let running = progress.running();
-    let over = running.unwrap_or(progress.begun) as f64;
-    let part = progress.percent.filter(|_| running.is_some());
-    let part = part.unwrap_or(0).min(100) as f64 / 100.0;
-    (over + part) / progress.marks.len().max(1) as f64
-}
-
 impl Sorter<'_> {
     fn installing(&mut self) {
         let progress = &self.desk.progress;
         for (at, group) in group::all(progress).into_iter().enumerate() {
             self.add(Id::Group(at), Item::Group(group));
         }
-        self.sheet.done = Some(whole(progress));
+        self.sheet.done = Some(group::done(progress));
         let rows = self.desk.rows();
         let steps = rows.len().saturating_sub(AFTER);
         rows.into_iter().skip(steps).for_each(|row| self.row(row));
