@@ -132,10 +132,9 @@ fn found(row: &Row) -> gtk::Label {
 
 fn spoken(status: Status) -> String {
     let word = match status {
-        Status::Pass => "Done",
+        Status::Pass | Status::Warn => "Done",
         Status::Running => "Running",
         Status::NotRun => "Not yet",
-        Status::Warn => "Warning",
         Status::Fail => "Failed",
     };
     t(word, &[])

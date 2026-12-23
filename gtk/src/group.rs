@@ -17,10 +17,11 @@ pub struct Group {
     pub wrong: Vec<String>,
 }
 
-fn wrong(step: &Mark) -> Option<String> {
-    let words = match step.why.is_empty() {
-        true => step.title.clone(),
-        false => format!("{}: {}", step.title, step.why),
+fn wrong(step: &Mark, group: &str) -> Option<String> {
+    let words = match step.why.as_str() {
+        "" => step.title.clone(),
+        why if step.title == group => why.to_string(),
+        why => format!("{}: {why}", step.title),
     };
     matches!(step.status, Status::Warn | Status::Fail).then_some(words)
 }
@@ -31,9 +32,8 @@ fn status(steps: &[Mark], begun: usize) -> Status {
     match begun {
         _ if is(Status::Fail) => Status::Fail,
         0 => Status::NotRun,
-        _ if !over => Status::Running,
-        _ if is(Status::Warn) => Status::Warn,
-        _ => Status::Pass,
+        _ if over => Status::Pass,
+        _ => Status::Running,
     }
 }
 
@@ -43,10 +43,12 @@ pub fn all(progress: &Progress) -> Vec<Group> {
     let group = |(title, shares): &(&str, &[u32])| {
         let own = progress.marks.iter().skip(from).take(shares.len());
         let own: Vec<Mark> = own.cloned().collect();
+        let title = t(title, &[]);
+        let wrong = own.iter().filter_map(|step| wrong(step, &title));
         let group = Group {
-            title: t(title, &[]),
+            wrong: wrong.collect(),
             status: status(&own, begun.saturating_sub(from)),
-            wrong: own.iter().filter_map(wrong).collect(),
+            title,
         };
         from += shares.len();
         group
