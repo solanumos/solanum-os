@@ -4,6 +4,8 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use crossterm::event::{self, Event, KeyEvent, KeyEventKind};
+use crossterm::terminal;
+use os_core::console as letters;
 use ratatui::backend::CrosstermBackend;
 use ratatui::layout::{Position, Rect};
 use ratatui::style::Modifier;
@@ -82,8 +84,15 @@ fn cleaned(frame: &mut Frame) {
     }
 }
 
+fn fits() -> bool {
+    terminal::size().is_ok_and(|(columns, rows)| columns >= LEAST.0 && rows >= LEAST.1)
+}
+
 impl Screen {
     pub fn start(bell: Bell) -> io::Result<Screen> {
+        if console() {
+            letters::enlarge(&letters::screen(), fits);
+        }
         let kit = tui::Screen::start()?;
         Ok(Screen {
             terminal: Terminal::new(CrosstermBackend::new(io::stdout()))?,

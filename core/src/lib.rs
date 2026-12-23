@@ -6,6 +6,7 @@ pub mod bootimage;
 pub mod burst;
 pub mod choices;
 pub mod commands;
+pub mod console;
 pub mod desk;
 pub mod disk;
 pub mod disks;
