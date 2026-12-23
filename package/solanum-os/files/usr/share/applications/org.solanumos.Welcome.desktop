@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Welcome
+Comment=Your colours, and the keys to know first
+Exec=solanum-welcome --show
+Icon=help-about
+Terminal=false
+StartupNotify=true
+Categories=Settings;DesktopSettings;
+Keywords=first start;tour;guide;help;keys;colours;colors;theme;
