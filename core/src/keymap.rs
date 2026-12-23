@@ -34,9 +34,9 @@ const OTHERS: usize = 0b11_0000;
 const LETTER: char = 'e';
 const USUAL: &str = "us";
 const SWITCH: &str = "grp:";
-const MUTE: &str = "Your keyboard's layout, %s, can't type English letters, so nobody could type the disk password at the start. Put us before it in /etc/default/keyboard, as in XKBLAYOUT=\"us,%s\"";
-const SWITCHED: &str = "Your keyboard starts on the layout %s, which can't type English letters: at the start, switch to another before you type the disk password. Or put us first in /etc/default/keyboard, as in XKBLAYOUT=\"us,%s\"";
-const STUCK: &str = "Your keyboard starts on the layout %s, which can't type English letters, and where the console asks for the disk password no key switches to another, so nobody could type it. Put us first in /etc/default/keyboard, as in XKBLAYOUT=\"us,%s\"";
+const MUTE: &str = "Your keyboard's layout, %s, can't type English letters, so nobody could type the disk password at the start. Put us before it in /etc/default/keyboard, as in %s";
+const SWITCHED: &str = "Your keyboard starts on the layout %s, which can't type English letters: at the start, switch to another before you type the disk password. Or put us first in /etc/default/keyboard, as in %s";
+const STUCK: &str = "Your keyboard starts on the layout %s, which can't type English letters, and where the console asks for the disk password no key switches to another, so nobody could type it. Put us first in /etc/default/keyboard, as in %s";
 const SAVES: &str = "setupcon";
 const READS: &str = r#"
 unset XKBMODEL XKBLAYOUT XKBVARIANT XKBOPTIONS XKBRULES BACKSPACE KMAP CHARMAP
@@ -291,6 +291,35 @@ fn named([layout, variant]: [&str; 2]) -> String {
     format!("{layout} {variant}").trim_end().to_string()
 }
 
+fn each([layouts, variants]: [&str; 2]) -> Vec<[&str; 2]> {
+    let mut variants = variants.split(',');
+    let with = |layout| [layout, variants.next().unwrap_or_default()];
+    layouts.split(',').map(with).collect()
+}
+
+fn settings_of(all: &[[&str; 2]]) -> String {
+    let [layouts, variants] = [0, 1].map(|at| {
+        let one: Vec<&str> = all.iter().map(|pair| pair[at]).collect();
+        one.join(",")
+    });
+    let layouts = format!("{LAYOUT}=\"{layouts}\"");
+    match all.iter().all(|[_, variant]| variant.is_empty()) {
+        true => layouts,
+        false => t(
+            "%s and %s",
+            &[&layouts, &format!("{VARIANT}=\"{variants}\"")],
+        ),
+    }
+}
+
+fn us_first(chosen: [&str; 2]) -> String {
+    let mut all = each(chosen);
+    let other = all.iter().skip(1).position(|[layout, _]| *layout == USUAL);
+    let first = other.map_or([USUAL, ""], |at| all.remove(at + 1));
+    all.insert(0, first);
+    settings_of(&all)
+}
+
 pub fn on_splash(yours: &Yours) -> Result<bool, String> {
     let read = texts::splash(&yours.written);
     let wanted = meant([LAYOUT, VARIANT].map(|key| texts::value(&yours.settings, key)));
@@ -298,9 +327,12 @@ pub fn on_splash(yours: &Yours) -> Result<bool, String> {
         .into_iter()
         .partition(|pair| pair.iter().all(|value| plain(value)));
     if let Some(other) = taken.iter().find(|pair| **pair != wanted) {
-        let words = "The boot splash would ask for the disk password on the keyboard layout %s, and everything else here uses %s. In /etc/default/keyboard, write XKBLAYOUT and XKBVARIANT once each, as in XKBLAYOUT=\"%s\", with no space at the = and nothing before or after";
-        let layout = if yours.chosen() { wanted[0] } else { other[0] };
-        let example = texts::typable(layout).join(",");
+        let words = "The boot splash would ask for the disk password on the keyboard layout %s, and everything else here uses %s. In /etc/default/keyboard, write XKBLAYOUT and XKBVARIANT once each, as in %s, with no space at the = and nothing before or after";
+        let chosen = if yours.chosen() { wanted } else { *other };
+        let example = match texts::other_letters(chosen[0]) {
+            true => us_first(chosen),
+            false => settings_of(&each(chosen)),
+        };
         return Err(t(words, &[&named(*other), &named(wanted), &example]));
     }
     Ok(strange.is_empty() && !taken.is_empty())
@@ -343,18 +375,16 @@ pub fn typed(keymap: &Keymap, yours: &Yours, on_splash: bool) -> Result<Option<S
         return Ok(None);
     }
     let layouts = texts::layouts(&yours.settings);
-    let others: Vec<&str> = layouts.iter().copied().filter(|id| *id != USUAL).collect();
-    let others = match others.is_empty() {
-        true => USUAL.to_string(),
-        false => others.join(","),
-    };
+    let all = [LAYOUT, VARIANT].map(|key| texts::value(&yours.settings, key));
+    let first = us_first(all);
     let own = !texts::value(&yours.settings, "KMAP").is_empty();
     match keymap.behind && chooses(yours, on_splash) {
         true if on_splash || own || keymap.switches => {
-            Ok(Some(t(SWITCHED, &[&layouts[0], &others])))
+            Ok(Some(t(SWITCHED, &[&layouts[0], &first])))
         }
-        true => Err(t(STUCK, &[&layouts[0], &others])),
-        false => Err(t(MUTE, &[&layouts.join(","), &others])),
+        true => Err(t(STUCK, &[&layouts[0], &first])),
+        false if all[1].contains(',') => Err(t(MUTE, &[&all[0], &first])),
+        false => Err(t(MUTE, &[&named(all), &first])),
     }
 }
 
