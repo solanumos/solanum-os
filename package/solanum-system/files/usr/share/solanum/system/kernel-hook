@@ -1,9 +1,15 @@
 #!/bin/sh
 debian=/etc/kernel/postinst.d/dracut.debian
 checked=/usr/lib/solanum/boot-image
+[ -x "$debian" ] || exit 0
+case "$#$1" in
+1*.old)
+  [ "$(linux-version list | linux-version sort | tail -n 1)" = "$1" ] || exit 0
+  set -- "$(linux-version list | grep -v '\.old$' | linux-version sort | tail -n 1)"
+  ;;
+esac
 image="/boot/initrd.img-$1"
 refused="/var/lib/solanum/system/refused/$1"
-[ -x "$debian" ] || exit 0
 if [ "$INITRD" = No ]; then
   [ -z "$1" ] || rm -f "$refused"
   exit 0
