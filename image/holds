@@ -5,6 +5,7 @@ solanum-auth
 solanum-backup
 solanum-bar
 solanum-clipboard
+solanum-common
 solanum-desktop
 solanum-doctor
 solanum-grub-btrfs

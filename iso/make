@@ -146,7 +146,6 @@ build_ours() {
     done
     [[ $repo != solanum-common || -z $commit ]] || tag_common "$into" "$commit" "$branch"
     git -C "$into" cat-file -e "$commit:package" 2>/dev/null || continue
-    [[ $repo != solanum-common ]] || continue
     git -C "$into" update-ref refs/heads/iso "$commit"
     echo "$repo from $branch"
     clones="$clones $repo"
