@@ -6,11 +6,11 @@ use crate::choices::label;
 use crate::desk::{Desk, Page};
 use crate::disks::{SMALLEST, size};
 use crate::report::{Report, Shown};
-use crate::rows::{Act, Button, Entry, Kind, Row, heading, words};
+use crate::rows::{Act, Button, Entry, Kind, Row, fact, heading, words};
 
 const FIRMWARE: &str = "secure-boot";
 const LEGACY: &str = "legacy";
-const HIDDEN: &str = "********";
+const HIDDEN: &str = "■ ■ ■ ■ ■ ■ ■ ■";
 
 fn stars(text: &str) -> &str {
     if text.is_empty() { "" } else { HIDDEN }
@@ -18,6 +18,10 @@ fn stars(text: &str) -> &str {
 
 fn next() -> Row {
     Button::row(Act::Next, "Next", "Go on to the next page")
+}
+
+fn looking(text: &str) -> [Row; 2] {
+    [Row::Gap, Row::Mark(Status::Running, t(text, &[]))]
 }
 
 fn look_again() -> Row {
@@ -54,12 +58,9 @@ impl Desk {
 
     fn blocked(&self) -> Vec<Row> {
         let Some(report) = &self.report else {
-            let mark = match self.unread.is_empty() {
-                true => Row::Mark(Status::Running, t("Looking at this computer's disks", &[])),
-                false => Row::Mark(Status::Fail, self.unread.clone()),
-            };
+            let mark = Row::Mark(Status::Fail, self.unread.clone());
             return match self.unread.is_empty() {
-                true => vec![mark, Row::Gap],
+                true => Vec::new(),
                 false => vec![mark, look_again(), Row::Gap],
             };
         };
@@ -95,7 +96,7 @@ impl Desk {
         rows.push(self.pick_one(
             Field::Keyboard,
             "Keyboard",
-            "It changes at once, and the disk password is asked for on it at every start",
+            "It changes at once, and every start asks for the disk password on it",
         ));
         rows.push(self.pick_one(
             Field::Locale,
@@ -106,6 +107,9 @@ impl Desk {
         rows.push(next());
         let help = "Leave this computer as it is. Take the stick out once the screen goes dark";
         rows.push(Button::row(Act::Restart, "Leave and restart", help));
+        if self.report.is_none() && self.unread.is_empty() {
+            rows.extend(looking("Looking at this computer's disks"));
+        }
         rows
     }
 
@@ -114,7 +118,7 @@ impl Desk {
             true => t(", encrypted", &[]),
             false => String::new(),
         };
-        let help = "Pick this disk. Everything on it is erased at the end";
+        let help = "Pick this disk";
         Row::Button(Button {
             label: format!("{} · {}{encrypted}", disk.words, disk.holds),
             chosen: Some(self.picked() == Some(disk)),
@@ -145,7 +149,9 @@ impl Desk {
 
     fn disk(&self) -> Vec<Row> {
         let mut rows = vec![
-            words("SolanumOS takes the whole disk and encrypts it."),
+            words(
+                "SolanumOS takes the whole disk: what's on it is erased, and the new system is encrypted. Nothing is erased before the last page.",
+            ),
             Row::Gap,
         ];
         let (fit, refused): (Vec<&Shown>, Vec<&Shown>) = self
@@ -168,14 +174,14 @@ impl Desk {
             }
             rows.push(Row::Gap);
         }
-        rows.push(look_again());
         rows.push(next());
+        rows.push(look_again());
         rows
     }
 
     fn lock(&self) -> Vec<Row> {
         let layout = label(&self.lists.layouts, &self.wishes().keyboard);
-        let typing = "You're typing on %s, and the password is asked for on it at every start.";
+        let typing = "The keyboard is %s, here and at every start.";
         vec![
             words(
                 "Every start asks for the disk password first. Without it nothing on the disk can be read, so keep it somewhere safe.",
@@ -234,6 +240,8 @@ impl Desk {
 
     fn time(&self) -> Vec<Row> {
         vec![
+            words("The clock follows it. You can change it later, in Settings."),
+            Row::Gap,
             self.pick_one(
                 Field::Zone,
                 "Time zone",
@@ -281,13 +289,10 @@ impl Desk {
     fn graphics(&self, report: &Report) -> Vec<Row> {
         let graphics = &report.graphics;
         let cards = match graphics.cards.is_empty() {
-            true => t("none found", &[]),
+            true => t("None found", &[]),
             false => graphics.cards.join(", "),
         };
-        let mut rows = vec![Row::Words(t(
-            "Graphics: %s. Driver: %s",
-            &[&cards, &graphics.words],
-        ))];
+        let mut rows = vec![fact("Graphics", &cards), fact("Driver", &graphics.words)];
         if graphics.free_offered {
             rows.push(Entry::switch(
                 Field::Free,
@@ -314,16 +319,24 @@ impl Desk {
                 rows.extend(parts.map(|part| Row::Words(format!("  {}", part.words))));
             }
         }
-        if self.looking {
-            let looking = t("Looking at the disk once more", &[]);
-            rows.push(Row::Mark(Status::Running, looking));
-        }
+        let looks = self
+            .looking
+            .then(|| looking("Looking at the disk once more"));
+        let looks = looks.into_iter().flatten();
         if name.is_empty() {
+            rows.extend(looks);
             return rows;
         }
-        let ask = t("Type %s to erase it", &[&name]);
+        let ask = t("Type %s to go on", &[&name]);
         let off = self.wrong(Page::Review).map(|wrong| wrong.words);
-        let install = Button::new(Act::Install, "Install", "Erase the disk and install");
+        let install = Button {
+            label: t("Erase %s and install", &[&name]),
+            ..Button::new(
+                Act::Install,
+                "",
+                "It starts at once, and takes a few minutes",
+            )
+        };
         rows.extend([
             Row::Gap,
             Entry::row(
@@ -335,6 +348,7 @@ impl Desk {
             ),
             Row::Button(install.off(off)),
         ]);
+        rows.extend(looks);
         rows
     }
 }

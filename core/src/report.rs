@@ -243,9 +243,9 @@ fn part(part: &Device) -> Part {
 
 fn erased(disk: &Device) -> Erased {
     let words = match disk.contents() {
-        Contents::Windows => "Windows and everything else on %s is erased",
-        Contents::Linux => "Linux and everything else on %s is erased",
-        _ => "Everything on %s is erased",
+        Contents::Windows => "Installing erases Windows and everything else on %s",
+        Contents::Linux => "Installing erases Linux and everything else on %s",
+        _ => "Installing erases everything on %s",
     };
     Erased {
         path: disk.path.clone(),
@@ -253,13 +253,6 @@ fn erased(disk: &Device) -> Erased {
         size: disk.size,
         words: t(words, &[&disk.name()]),
         partitions: disk.partitions().into_iter().map(part).collect(),
-    }
-}
-
-fn card(card: &Card) -> String {
-    match card.name.as_str() {
-        "" => format!("{:04x}:{:04x}", card.vendor, card.device),
-        name => name.to_string(),
     }
 }
 
@@ -280,7 +273,7 @@ fn graphics(wishes: &Wishes, machine: &Machine) -> Graphics {
         Driver::InImage => "The one in the system already",
     };
     Graphics {
-        cards: machine.cards.iter().map(card).collect(),
+        cards: machine.cards.iter().map(Card::called).collect(),
         driver: driver.word().to_string(),
         words: t(words, &[]),
         packages: driver

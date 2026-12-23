@@ -66,7 +66,7 @@ impl Desk {
             ),
             false => Button::row(Act::Stop, "Stop", "It asks before it stops"),
         };
-        rows.extend([stop, show_log()]);
+        rows.extend([show_log(), stop]);
         rows
     }
 
@@ -74,7 +74,7 @@ impl Desk {
         let mut rows = vec![Row::Gap, heading("Your recovery key")];
         rows.extend(recovery::lines(key).into_iter().map(Row::Key));
         rows.push(words(
-            "It opens the disk when the disk password is forgotten. This is the only time it's shown: keep it on paper or on your phone, not on this computer.",
+            "It opens the disk when the disk password is forgotten. This is the only time it's shown: keep it on paper or your phone, not on this computer.",
         ));
         rows.push(Button::row(
             Act::ShowCode,

@@ -74,6 +74,13 @@ impl Face {
         self.hold(found.unwrap_or(0));
     }
 
+    pub fn reach(&mut self, act: &Act) {
+        let found = |id: Id| matches!(id, Id::Act(each, _) if each == *act);
+        if let Some(at) = self.ids().into_iter().position(found) {
+            self.hold(at);
+        }
+    }
+
     fn walk(&mut self, by: isize) {
         let last = self.ids().len().saturating_sub(1);
         self.hold(self.place.at.saturating_add_signed(by).min(last));
@@ -156,10 +163,10 @@ impl Face {
         let mut text = self.desk.typed_in(field).to_string();
         match key.code {
             KeyCode::Enter if field == Field::Typed => {
-                let words = "Go down to Install, and choose it there";
+                let words = "That's the disk. The line below erases it and installs";
                 let wrong = self.desk.wrong(Page::Review);
                 self.desk.note = Some(match wrong {
-                    Some(wrong) => (Status::Fail, wrong.words),
+                    Some(wrong) => (Status::Warn, wrong.words),
                     None => (Status::Pass, t(words, &[])),
                 });
                 return;
@@ -195,7 +202,10 @@ impl Face {
                     return;
                 };
                 match picker.what {
-                    What::Field(field) => self.set(field, &id),
+                    What::Field(field) => {
+                        self.set(field, &id);
+                        self.walk(1);
+                    }
                     What::Stick(verb, sticks) => self.save(verb, &id, &sticks),
                 }
             }

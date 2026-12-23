@@ -8,9 +8,11 @@ use solanum_common::words::t;
 
 use super::press::{clears, rubs, typed};
 use super::screen::Drawn;
+use super::sheet::{Body, Sheet};
 use super::text::{bold, cut, dim, flip, wide, wrap};
 
 const FAR: isize = 10;
+const FIND: usize = 2;
 
 pub enum What {
     Field(Field),
@@ -51,19 +53,23 @@ pub enum Picked {
     Item(usize),
 }
 
-fn item(text: &str, on: bool, width: usize) -> Line<'static> {
-    let text = cut(text, width.saturating_sub(3));
+fn item(sheet: &Sheet, text: &str, on: bool) -> Line<'static> {
+    let text = cut(text, sheet.width);
     match on {
-        true => Line::from(vec![Span::raw(">"), flip(format!(" {text} "))]),
-        false => Line::from(format!("  {text}")),
+        true => sheet.line(">", vec![flip(text)]),
+        false => sheet.line("", vec![Span::raw(text)]),
     }
 }
 
-fn ended(mut lines: Vec<Line<'static>>, height: usize, keys: &str) -> Vec<Line<'static>> {
-    lines.truncate(height.saturating_sub(1));
-    lines.resize(height.saturating_sub(1), Line::default());
-    lines.push(Line::from(dim(keys.to_string())));
-    lines
+fn head(sheet: &Sheet, title: &str, beside: &str) -> Line<'static> {
+    let title = cut(title, sheet.width.saturating_sub(wide(beside) + 1));
+    let gap = sheet.width.saturating_sub(wide(&title) + wide(beside));
+    let gap = Span::raw(" ".repeat(gap));
+    sheet.line("", vec![bold(title), gap, dim(beside.to_string())])
+}
+
+fn foot(sheet: &Sheet, keys: &str) -> Vec<Line<'static>> {
+    vec![sheet.line("", vec![dim(t(keys, &[]))])]
 }
 
 fn walked(at: usize, by: isize, count: usize) -> usize {
@@ -135,34 +141,36 @@ impl Picker {
         Picked::Nothing
     }
 
-    fn draw(&mut self, width: usize, height: usize) -> Drawn {
-        let room = height.saturating_sub(5).max(1);
-        self.top = self
-            .top
-            .min(self.at)
-            .max((self.at + 1).saturating_sub(room));
+    fn draw(&mut self, size: (usize, usize)) -> Drawn {
+        let sheet = Sheet::on(size);
+        let foot = foot(&sheet, "Up Down move · Enter choose · Esc go back");
+        let room = sheet.room(foot.len()).saturating_sub(FIND).max(1);
+        let least = (self.at + 1).saturating_sub(room);
+        self.top = self.top.min(self.at).max(least);
         let (at, top) = (self.at, self.top);
         let shown = self.shown();
-        let find = t("Type to find it: %s", &[&self.typed]);
-        let mut lines = vec![
-            Line::from(bold(self.title.clone())),
-            Line::from(find.clone()),
-        ];
-        lines.push(Line::default());
+        let find = t("Type to find it: %s", &[&""]);
+        let end = wide(&find) + wide(&self.typed);
+        let typed = vec![dim(find), Span::raw(self.typed.clone())];
+        let mut body = Body {
+            lines: vec![sheet.line("", typed), Line::default()],
+            cursor: end,
+            ..Body::default()
+        };
         if shown.is_empty() {
-            lines.push(Line::from(t("Nothing has that in its name", &[])));
+            let none = t("Nothing matches %s", &[&self.typed]);
+            body.lines.push(sheet.line("", vec![Span::raw(none)]));
+        } else {
+            (body.first, body.cursor) = (FIND + at - top, 0);
         }
         let items = shown.iter().enumerate().skip(top).take(room);
-        lines.extend(items.map(|(place, one)| item(&one.label, place == at, width)));
-        let cursor = match shown.is_empty() {
-            true => (wide(&find), 1),
-            false => (2, 3 + at - top),
+        let items = items.map(|(place, one)| item(&sheet, &one.label, place == at));
+        body.lines.extend(items);
+        let beside = match shown.len() {
+            0 | 1 => String::new(),
+            count => t("%d of %d", &[&(at + 1), &count]),
         };
-        let keys = t("Up Down move · Enter picks · Esc goes back", &[]);
-        Drawn {
-            lines: ended(lines, height, &keys),
-            cursor,
-        }
+        sheet.drawn(head(&sheet, &self.title, &beside), body, foot, 0)
     }
 }
 
@@ -181,19 +189,20 @@ impl Ask {
         Picked::Nothing
     }
 
-    fn draw(&self, width: usize, height: usize) -> Drawn {
-        let mut lines = vec![Line::from(bold(self.question.title())), Line::default()];
-        let words = wrap(&self.question.words(), width).into_iter();
-        lines.extend(words.map(Line::from));
-        lines.push(Line::default());
-        let first = lines.len();
-        let answers = self.question.answers().into_iter().enumerate();
-        lines.extend(answers.map(|(at, answer)| item(&answer, at == self.at, width)));
-        let keys = t("Up Down move · Enter chooses · Esc goes back", &[]);
-        Drawn {
-            lines: ended(lines, height, &keys),
-            cursor: (2, first + self.at),
+    fn draw(&self, size: (usize, usize)) -> Drawn {
+        let sheet = Sheet::on(size);
+        let words = wrap(&self.question.words(), sheet.width).into_iter();
+        let mut body = Body::default();
+        let words = words.map(|line| sheet.line("", vec![Span::raw(line)]));
+        body.lines.extend(words);
+        body.lines.push(Line::default());
+        body.first = body.lines.len() + self.at;
+        for (at, answer) in self.question.answers().into_iter().enumerate() {
+            let answer = format!("[ {answer} ]");
+            body.lines.push(item(&sheet, &answer, at == self.at));
         }
+        let foot = foot(&sheet, "Up Down move · Enter choose · Esc go back");
+        sheet.drawn(head(&sheet, &self.question.title(), ""), body, foot, 0)
     }
 }
 
@@ -230,34 +239,48 @@ impl View {
         Picked::Nothing
     }
 
-    fn draw(&mut self, log: &[String], width: usize, height: usize) -> Drawn {
-        let head = match self.title.is_empty() {
-            true => Vec::new(),
-            false => vec![Line::from(bold(self.title.clone())), Line::default()],
-        };
-        let start = head.len();
-        let room = height.saturating_sub(start + 1).max(1);
-        let all: Vec<String> = match &self.lines {
-            Some(lines) => lines.clone(),
-            None => log.iter().flat_map(|line| wrap(line, width)).collect(),
-        };
+    fn picture(lines: &[String], (columns, rows): (usize, usize)) -> Drawn {
+        let wide = lines.first().map_or(0, |line| wide(line));
+        let left = " ".repeat(columns.saturating_sub(wide) / 2);
+        let above = rows.saturating_sub(lines.len() + 1) / 2;
+        let mut shown = vec![Line::default(); above];
+        shown.extend(lines.iter().map(|line| Line::from(format!("{left}{line}"))));
+        shown.truncate(rows.saturating_sub(1));
+        shown.resize(rows.saturating_sub(1), Line::default());
+        let keys = format!("{left}{}", t("Esc go back", &[]));
+        shown.push(Line::from(dim(keys)));
+        Drawn {
+            lines: shown,
+            cursor: (left.len(), rows.saturating_sub(1)),
+        }
+    }
+
+    fn draw(&mut self, log: &[String], size: (usize, usize)) -> Drawn {
+        if let Some(lines) = &self.lines {
+            return View::picture(lines, size);
+        }
+        let sheet = Sheet::whole(size);
+        let foot = foot(&sheet, "Up Down scroll · Esc go back");
+        let room = sheet.room(foot.len());
+        let all: Vec<String> = log
+            .iter()
+            .flat_map(|line| wrap(line, sheet.width))
+            .collect();
         self.last = all.len().saturating_sub(room);
         if self.follows {
             self.top = self.last;
         }
         self.top = self.top.min(self.last);
-        let shown = all.into_iter().skip(self.top).take(room).map(Line::from);
-        let mut lines = head;
-        lines.extend(shown);
-        let cursor = match self.follows {
-            true => (0, lines.len().saturating_sub(1)),
-            false => (0, start),
+        let line = |line: String| sheet.line("", vec![Span::raw(line)]);
+        let mut body = Body {
+            first: self.top,
+            ..Body::default()
         };
-        let keys = t("Up Down scroll · Esc goes back", &[]);
-        Drawn {
-            lines: ended(lines, height, &keys),
-            cursor,
+        if self.follows {
+            body.first = all.len().saturating_sub(1);
         }
+        body.lines = all.into_iter().map(line).collect();
+        sheet.drawn(head(&sheet, &self.title, ""), body, foot, self.top)
     }
 }
 
@@ -270,11 +293,11 @@ impl Over {
         }
     }
 
-    pub fn draw(&mut self, log: &[String], width: usize, height: usize) -> Drawn {
+    pub fn draw(&mut self, log: &[String], size: (usize, usize)) -> Drawn {
         match self {
-            Over::Picker(picker) => picker.draw(width, height),
-            Over::Ask(ask) => ask.draw(width, height),
-            Over::View(view) => view.draw(log, width, height),
+            Over::Picker(picker) => picker.draw(size),
+            Over::Ask(ask) => ask.draw(size),
+            Over::View(view) => view.draw(log, size),
         }
     }
 }

@@ -4,10 +4,13 @@ use std::sync::OnceLock;
 use ratatui::style::{Modifier, Style};
 use ratatui::text::{Line, Span};
 use solanum_common::status::Status;
-use solanum_common::words::t;
 
-const BAR: u64 = 24;
+use super::sheet::Sheet;
+
+const BAR: usize = 24;
 const TAG: usize = 6;
+const PERCENT: usize = 6;
+const TIE: &str = "\u{a0}";
 
 pub fn console() -> bool {
     static CONSOLE: OnceLock<bool> = OnceLock::new();
@@ -76,7 +79,14 @@ pub fn wrap(text: &str, room: usize) -> Vec<String> {
     for line in text.split('\n') {
         wrap_line(line, room.max(2), &mut lines);
     }
-    lines
+    lines.iter().map(|line| line.replace(TIE, " ")).collect()
+}
+
+pub fn tied(text: &str, name: &str) -> String {
+    match name {
+        "" => text.to_string(),
+        name => text.replace(name, &name.replace(' ', TIE)),
+    }
 }
 
 pub fn dim(text: impl Into<String>) -> Span<'static> {
@@ -91,53 +101,47 @@ pub fn flip(text: impl Into<String>) -> Span<'static> {
     Span::styled(text.into(), Style::new().add_modifier(Modifier::REVERSED))
 }
 
-fn square(status: Status) -> &'static str {
-    match (status, console()) {
-        (Status::Pass, _) => "■",
-        (Status::Fail, false) => "▨",
-        (Status::Warn, false) => "▧",
-        (Status::Running, false) => "▩",
-        (Status::NotRun, false) => "□",
-        (Status::Fail | Status::Warn, true) => "▒",
-        (Status::Running | Status::NotRun, true) => "░",
-    }
-}
-
-fn word(status: Status) -> String {
-    match status {
-        Status::Running => t("RUNS", &[]),
-        Status::NotRun => t("--", &[]),
-        status => status.caps(),
-    }
-}
-
-pub fn tag(status: Status) -> String {
-    pad(&format!("{} {}", square(status), word(status)), TAG)
-}
-
-pub fn marked(status: Status, text: &str, width: usize) -> Vec<Line<'static>> {
-    let gap = TAG + 2;
-    let lines = wrap(text, width.saturating_sub(gap)).into_iter();
-    let line = |(at, line): (usize, String)| {
-        let start = if at == 0 { tag(status) } else { String::new() };
-        let line = format!("{}{line}", pad(&start, gap));
-        match status {
-            Status::Fail => Line::from(flip(pad(&line, width))),
-            Status::NotRun => Line::from(dim(line)),
-            _ => Line::from(line),
-        }
+fn tagged(status: Status, text: &str, width: usize) -> Vec<(&'static str, String)> {
+    let lines = wrap(text, width.saturating_sub(TAG)).into_iter();
+    let line = |(at, line): (usize, String)| match at {
+        0 => (status.square(), pad(&status.caps(), TAG) + &line),
+        _ => ("", " ".repeat(TAG) + &line),
     };
     lines.enumerate().map(line).collect()
 }
 
-pub fn bar(percent: u64) -> Line<'static> {
-    let (full, empty) = if console() {
-        ("█", "░")
-    } else {
-        ("■", "□")
+pub fn marked(sheet: &Sheet, status: Status, text: &str) -> Vec<Line<'static>> {
+    let lines = tagged(status, text, sheet.width).into_iter();
+    let line = |(sign, words): (&str, String)| match status {
+        Status::Fail => sheet.slab(&words),
+        _ => sheet.line(sign, vec![Span::raw(words)]),
     };
-    let filled = percent.min(100) * BAR / 100;
-    let start = " ".repeat(TAG + 2);
-    let bar = full.repeat(filled as usize) + &empty.repeat((BAR - filled) as usize);
-    Line::from(format!("{start}{bar} {percent} %"))
+    lines.map(line).collect()
+}
+
+fn bar(percent: usize, room: usize) -> String {
+    let (full, empty) = match console() {
+        true => ("█", "░"),
+        false => ("■", "□"),
+    };
+    let long = BAR.min(room.saturating_sub(PERCENT));
+    let filled = percent.min(100) * long / 100;
+    let bar = full.repeat(filled) + &empty.repeat(long - filled);
+    format!("{bar} {percent:>4}%")
+}
+
+pub fn step(sheet: &Sheet, status: Status, text: &str, percent: Option<u64>) -> Vec<Line<'static>> {
+    let bar = percent.map(|percent| bar(percent as usize, sheet.width / 2));
+    let bar = bar.unwrap_or_default();
+    let room = sheet.width.saturating_sub(wide(&bar));
+    let mut lines = tagged(status, text, room);
+    if let Some((_, first)) = lines.first_mut() {
+        *first = pad(first, room) + &bar;
+    }
+    let line = |(sign, words): (&str, String)| match status {
+        Status::Fail => sheet.slab(&words),
+        Status::Running | Status::Warn => sheet.line(sign, vec![Span::raw(words)]),
+        _ => sheet.line(sign, vec![dim(words)]),
+    };
+    lines.into_iter().map(line).collect()
 }

@@ -53,6 +53,7 @@ pub enum Row {
     Gap,
     Heading(String),
     Words(String),
+    Fact(String, String),
     Key(String),
     Mark(Status, String),
     Bar(u64),
@@ -62,6 +63,10 @@ pub enum Row {
 
 pub fn words(text: &str) -> Row {
     Row::Words(t(text, &[]))
+}
+
+pub fn fact(label: &str, value: &str) -> Row {
+    Row::Fact(t(label, &[]), value.to_string())
 }
 
 pub fn heading(text: &str) -> Row {
