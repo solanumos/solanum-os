@@ -226,6 +226,17 @@ sign_pool() {
   box solanum-suite 120 -- /src/pool/sign check || stop "The signature of NVIDIA's packages doesn't fit the key in the image"
 }
 
+lacking() {
+  local open="" closed=""
+  grep -qx nvidia-open "$work/out/drivers" || open=" open"
+  grep -qx nvidia "$work/out/drivers" || closed=" closed"
+  if [[ -n $open && -n $closed ]]; then
+    echo "NVIDIA's drivers don't build for this kernel, so the stick has none. On NVIDIA's cards the installer uses nouveau"
+  elif [[ -n $open$closed ]]; then
+    echo "NVIDIA's$open$closed driver doesn't build for this kernel, so the stick lacks it. On the cards that need it the installer uses nouveau"
+  fi
+}
+
 wants() {
   [[ " $only " == *" $1 "* ]]
 }
@@ -259,21 +270,24 @@ if wants pool; then
 fi
 if wants try; then
   tried="$(cat "$work/out/image.squashfs" "$work/out/pool/dists/pool/Release" | shasum -a 256 | cut -d ' ' -f 1)"
-  if [[ $(cat "$work/out/tried" 2>/dev/null) == "$tried" ]]; then
-    say "NVIDIA's modules built for this image before"
+  if [[ -f $work/out/drivers && $(cat "$work/out/tried" 2>/dev/null) == "$tried" ]]; then
+    say "NVIDIA's modules were tried for this image before"
   else
     say "NVIDIA's modules, built once each for the image's kernel. 10 to 60 minutes"
-    strong_box 14400 -- /src/pool/try
+    rm -f "$work"/out/{tried,drivers}
+    strong_box 14400 -e "RELEASE=$release" -- /src/pool/try
     echo "$tried" >"$work/out/tried"
   fi
+  lacking
 fi
 if wants iso; then
-  [[ $(cat "$work/out/tried" 2>/dev/null) == "$(cat "$work/out/image.squashfs" "$work/out/pool/dists/pool/Release" | shasum -a 256 | cut -d ' ' -f 1)" ]] ||
-    stop "NVIDIA's modules weren't built for this image yet, so try comes first"
+  [[ -f $work/out/drivers && $(cat "$work/out/tried" 2>/dev/null) == "$(cat "$work/out/image.squashfs" "$work/out/pool/dists/pool/Release" | shasum -a 256 | cut -d ' ' -f 1)" ]] ||
+    stop "NVIDIA's modules weren't tried for this image yet, so try comes first"
   [[ $(cat "$work/locks/window") == "${window:-no}" ]] || stop "The packages here were fetched for the other installer, not $face, so --download comes first"
   say "The ISO: the installer's layer, the boot image, the menu. 10 to 40 minutes"
   find "${work:?}/out" -maxdepth 1 -name 'solanumos-*.iso*' -delete
-  strong_box 7200 -e "NAME=$name" -e "WINDOW=$window" -e "PACKAGES=$(sed '/-$/d' "$here/iso/packages" | tr '\n' ' ')${window:+cage}" -- /src/iso/inside
+  strong_box 7200 -e "NAME=$name" -e "WINDOW=$window" -e "WITHOUT=$(lacking)" -e "PACKAGES=$(sed '/-$/d' "$here/iso/packages" | tr '\n' ' ')${window:+cage}" -- /src/iso/inside
   echo "The ISO: $(du -h "$work/out/$name.iso" | cut -f 1)"
   echo "$work/out/$name.iso"
+  lacking
 fi

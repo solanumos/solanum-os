@@ -5,6 +5,8 @@ use std::sync::OnceLock;
 use regex::Regex;
 use solanum_common::run::Limit;
 
+use crate::live::DRIVERS;
+
 const NVIDIA: u16 = 0x10de;
 const FIRST_SUPPORTED: u16 = 0x1340;
 const FIRST_OPEN: u16 = 0x1e00;
@@ -143,6 +145,16 @@ pub fn cards() -> Vec<Card> {
         Ok(output) if output.ok() => listed(&output.text()),
         _ => bus(),
     }
+}
+
+pub fn left_out(built: &str) -> Vec<Driver> {
+    let there = |driver: &Driver| built.lines().any(|line| line.trim() == driver.word());
+    let both = [Driver::Open, Driver::Closed].into_iter();
+    both.filter(|driver| !there(driver)).collect()
+}
+
+pub fn lacking() -> Vec<Driver> {
+    fs::read_to_string(DRIVERS).map_or_else(|_| Vec::new(), |built| left_out(&built))
 }
 
 pub fn driver(cards: &[Card]) -> Driver {

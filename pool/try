@@ -3,13 +3,17 @@ set -euo pipefail
 shopt -s nullglob
 source /src/image/room
 
+declare -A words=([open]=nvidia-open [closed]=nvidia)
 root=/work/try
+built=/work/drivers
+mkdir -p /work
+: >"$built"
 trap 'leave "$root"' EXIT
 for driver in open closed; do
-  echo "Trying NVIDIA's $driver driver in the image, as the installer does"
   leave "$root"
   find "$root" -xdev -delete 2>/dev/null || true
-  unsquashfs -quiet -no-progress -dest "$root" /out/image.squashfs
+  echo "# Unpacking the image, to try NVIDIA's $driver driver in it as the installer does" >&2
+  unsquashfs -quiet -no-progress -dest "$root" /out/image.squashfs >&2
   room "$root"
   mkdir "$root/run/solanum-pool"
   mount --bind /out/pool "$root/run/solanum-pool"
@@ -20,12 +24,26 @@ for driver in open closed; do
   release="${kernels[0]##*/vmlinuz-}"
   mapfile -t packages < <(awk -v list="const ${driver^^}:" 'index($0, list) { on = 1; next } on && /\];/ { exit } on { gsub(/[ ",]/, ""); print }' /src/core/src/drivers.rs)
   module="$(sed -nE "s/^ *Driver::${driver^} => Some\\(\"(nvidia[a-z-]*)\"\\),$/\\1/p" /src/core/src/drivers.rs)"
-  chroot "$root" "${apt[@]}" --error-on=any update
-  chroot "$root" "${apt[@]}" --yes install "${packages[@]}"
-  chroot "$root" modinfo "--set-version=$release" "$module" >/dev/null || {
-    find "$root/var/lib/dkms" -name make.log -exec tail -n 40 {} + >&2
-    echo "NVIDIA's $driver module didn't build for $release" >&2
+  [[ -n $module && ${#packages[@]} -gt 0 ]] || {
+    echo "core/src/drivers.rs names no packages or no module for the $driver driver" >&2
     exit 1
   }
-  echo "NVIDIA's $driver module built for $release"
+  chroot "$root" "${apt[@]}" --error-on=any update >&2
+  echo "# Installing NVIDIA's $driver driver, which builds its module for Linux $release" >&2
+  if chroot "$root" "${apt[@]}" --yes install "${packages[@]}" 2>&1 | tee /tmp/said >&2 &&
+    chroot "$root" modinfo "--set-version=$release" "$module" >&2; then
+    echo "NVIDIA's $driver module builds for Linux $release"
+    echo "${words[$driver]}" >>"$built"
+    continue
+  fi
+  logs=("$root"/var/lib/dkms/*/*/build/make.log)
+  if ((${#logs[@]})); then
+    echo "NVIDIA's $driver module doesn't build for Linux $release. The end of its make.log:"
+  else
+    echo "NVIDIA's $driver driver can't be installed in the image. What apt said last:"
+    logs=(/tmp/said)
+  fi
+  tail -q -n 25 "${logs[@]}" | cut -c 1-160 | sed 's/^/    /'
+  [[ -z ${RELEASE:-} ]] || exit 1
 done
+cp "$built" /out/drivers

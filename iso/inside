@@ -102,12 +102,16 @@ menu() {
 }
 
 fill_iso() {
-  local iso=/work/iso
-  mkdir -p "$iso"/{LiveOS,.disk,boot/grub/themes,EFI/BOOT}
+  local iso=/work/iso locks=(/locks/image.lock /locks/iso.lock)
+  mkdir -p "$iso"/{LiveOS,.disk,boot/grub/themes,EFI/BOOT,pool}
   cp /out/image.squashfs "$iso/LiveOS/squashfs.img"
-  cp -r /out/pool "$iso/pool"
-  LC_ALL=C sort -u /locks/image.lock /locks/iso.lock /locks/pool.lock >"$iso/solanum/packages.lock"
-  printf 'SolanumOS %s\n' "$NAME" >"$iso/.disk/info"
+  if [[ -s /out/drivers ]]; then
+    cp -r /out/pool/. "$iso/pool"
+    locks+=(/locks/pool.lock)
+  fi
+  cp /out/drivers "$iso/pool/drivers"
+  LC_ALL=C sort -u "${locks[@]}" >"$iso/solanum/packages.lock"
+  printf 'SolanumOS %s\n%s' "$NAME" "${WITHOUT:+$WITHOUT$'\n'}" >"$iso/.disk/info"
   cp -r --no-preserve=mode "$lower/boot/grub/themes/solanum" "$iso/boot/grub/themes/"
   menu >"$iso/boot/grub/grub.cfg"
   grub-script-check "$iso/boot/grub/grub.cfg"
