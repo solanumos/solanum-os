@@ -1,0 +1,11 @@
+Package: *
+Pin: origin developer.download.nvidia.com
+Pin-Priority: -1
+
+Package: src:nvidia-graphics-drivers src:nvidia-kmod-open src:nvidia-open src:nvidia-modprobe src:nvidia-persistenced src:nvidia-settings src:nvidia-xconfig
+Pin: version 620.*
+Pin-Priority: 1001
+
+Package: src:nvidia-egl-gbm src:egl-wayland src:egl-wayland2 src:egl-x11
+Pin: origin developer.download.nvidia.com
+Pin-Priority: 901
