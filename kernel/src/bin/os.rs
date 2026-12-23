@@ -9,7 +9,7 @@ use solanum_common::events::Kind;
 use solanum_common::privilege::{self, DISMISSED, NOT_ALLOWED};
 use solanum_common::words::{self, t};
 
-const LONGEST: usize = 300;
+const LONGEST: usize = 800;
 const IMAGE: &str = "boot-image";
 const AGAIN: &str = "Install it again, which builds one or says why it can't";
 
