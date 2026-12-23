@@ -11,6 +11,7 @@ mod keys;
 mod network;
 mod pictures;
 mod recovery;
+mod seen;
 mod sheet;
 mod spread;
 mod stage;
@@ -32,7 +33,8 @@ use solanum_common::{log, look, words};
 use window::Window;
 
 const ID: &str = "org.solanumos.Welcome";
-const USAGE: &str = "usage: solanum-welcome [--show]";
+const USAGE: &str = "usage: solanum-welcome [--show | --first]
+--first opens it only if it was never seen";
 const REFUSED: i32 = 2;
 const READERS: &str = "GTK_A11Y";
 const BUS_WAIT: i32 = 3000;
@@ -99,6 +101,8 @@ fn main() -> glib::ExitCode {
     let args: Vec<&str> = args.iter().map(AsRef::as_ref).collect();
     match args.as_slice() {
         [] | ["--show"] => {}
+        ["--first"] if seen::already() => return glib::ExitCode::SUCCESS,
+        ["--first"] => {}
         ["-h" | "--help"] => {
             println!("{}", words::t(USAGE, &[]));
             return glib::ExitCode::SUCCESS;

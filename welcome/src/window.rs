@@ -14,7 +14,7 @@ use crate::sheet::{Hint, Page};
 use crate::spread::{BESIDE, LOW, Spread, grown};
 use crate::stage::Stage;
 use crate::wifi::Wifi;
-use crate::{chords, network};
+use crate::{chords, network, seen};
 
 const WIDE: i32 = 880;
 const HIGH: i32 = 560;
@@ -157,6 +157,7 @@ impl Window {
         };
         let told = heard(|window| window.tell());
         self.window.connect_map(move |_| {
+            seen::now();
             told();
         });
         let look = heard(|window| window.look_again());
