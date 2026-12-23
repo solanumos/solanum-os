@@ -34,7 +34,7 @@ fn answers(question: Question) -> Vec<String> {
     let [first, second] = question.answers();
     match question {
         Question::NoKey => vec![first, second],
-        Question::Stop | Question::Unkept => vec![second],
+        Question::Leave | Question::Stop | Question::Unkept => vec![second],
     }
 }
 

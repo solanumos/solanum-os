@@ -105,8 +105,8 @@ impl Desk {
         ));
         rows.push(Row::Gap);
         rows.push(next());
-        let help = "Leave this computer as it is. Take the stick out once the screen goes dark";
-        rows.push(Button::row(Act::Restart, "Leave and restart", help));
+        let help = "It leaves this computer as it is, and asks before it restarts";
+        rows.push(Button::row(Act::Leave, "Leave", help));
         if self.report.is_none() && self.unread.is_empty() {
             rows.extend(looking("Looking at this computer's disks"));
         }

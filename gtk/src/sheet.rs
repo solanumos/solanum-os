@@ -364,7 +364,8 @@ fn weight(page: Page, act: &Act) -> usize {
 
 fn leaves(page: Page, act: &Act) -> bool {
     match page {
-        Page::Welcome | Page::Stopped => *act == Act::Restart,
+        Page::Welcome => *act == Act::Leave,
+        Page::Stopped => *act == Act::Restart,
         Page::Installing => *act == Act::Stop,
         _ => false,
     }

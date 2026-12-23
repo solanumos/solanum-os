@@ -37,6 +37,7 @@ pub enum Page {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Question {
+    Leave,
     NoKey,
     Stop,
     Unkept,
@@ -621,6 +622,7 @@ impl Desk {
             Act::Open(page) => self.open(*page),
             Act::Install => self.install(),
             Act::Firmware => Then::Firmware,
+            Act::Leave => Then::Ask(Question::Leave),
             Act::Restart => self.restart(),
             Act::Stop => Then::Ask(Question::Stop),
             Act::ShowLog => Then::ShowLog,
@@ -636,6 +638,7 @@ impl Desk {
 
     pub fn agreed(&mut self, question: Question) -> Then {
         match question {
+            Question::Leave => Then::Restart,
             Question::NoKey => self.unready().unwrap_or_else(|| self.begin()),
             Question::Stop => {
                 self.progress.stopping = true;
@@ -753,6 +756,7 @@ impl Desk {
 impl Question {
     pub fn title(self) -> String {
         let title = match self {
+            Question::Leave => "Leave the installer?",
             Question::NoKey => "Install without a recovery key?",
             Question::Stop => "Stop the install?",
             Question::Unkept => "Restart before you've typed the key back?",
@@ -762,6 +766,9 @@ impl Question {
 
     pub fn words(self) -> String {
         let words = match self {
+            Question::Leave => {
+                "The computer restarts as it is now. Take the stick out once the screen goes dark."
+            }
             Question::NoKey => {
                 "Without one, a forgotten disk password means nothing on the disk can be read again."
             }
@@ -775,6 +782,7 @@ impl Question {
 
     pub fn answers(self) -> [String; 2] {
         let answers = match self {
+            Question::Leave => ["Go back", "Restart"],
             Question::NoKey => ["Make a recovery key", "Install without one"],
             Question::Stop => ["Go on installing", "Stop"],
             Question::Unkept => ["Go back", "Restart"],

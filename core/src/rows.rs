@@ -29,6 +29,7 @@ pub enum Act {
     Open(Page),
     Install,
     Firmware,
+    Leave,
     Restart,
     Stop,
     ShowLog,
