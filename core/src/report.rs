@@ -77,7 +77,6 @@ pub struct Graphics {
     pub cards: Vec<String>,
     pub driver: String,
     pub words: String,
-    pub note: Option<String>,
     pub packages: Vec<String>,
     pub free_offered: bool,
 }
@@ -269,6 +268,10 @@ fn driver_words(driver: Driver, offered: bool, machine: &Machine) -> String {
     match (driver, older) {
         (Driver::InImage, _) => t("The one in the system already", &[]),
         (Driver::Nvidia, _) if version.is_empty() => t("NVIDIA's own", &[]),
+        (Driver::Nvidia, _) if drivers::two_makers(&machine.cards) => t(
+            "NVIDIA's own, %s. The desktop runs on the card the screen is on, and NVIDIA's sleeps while nothing uses it",
+            &[&version],
+        ),
         (Driver::Nvidia, _) => t("NVIDIA's own, %s", &[&version]),
         (Driver::Nouveau, _) if offered => t("nouveau, the free driver", &[]),
         (Driver::Nouveau, Some(card)) => t(
@@ -286,14 +289,10 @@ fn graphics(wishes: &Wishes, machine: &Machine) -> Graphics {
     let driver = machine.driver(wishes);
     let fits = drivers::driver(&machine.cards) == Driver::Nvidia;
     let offered = fits && machine.nvidia.is_some();
-    let both = driver == Driver::Nvidia && drivers::two_makers(&machine.cards);
-    let note =
-        "The desktop runs on the card the screen is on, and NVIDIA's sleeps while nothing uses it";
     Graphics {
         cards: machine.cards.iter().map(Card::called).collect(),
         driver: driver.word().to_string(),
         words: driver_words(driver, offered, machine),
-        note: both.then(|| t(note, &[])),
         packages: driver
             .packages()
             .iter()
