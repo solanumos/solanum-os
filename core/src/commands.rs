@@ -8,7 +8,7 @@ use solanum_common::words::t;
 use crate::answers::Answers;
 use crate::bootimage::Rebuild;
 use crate::disks::{Device, ROOT_NAME, Stick, UNFINISHED};
-use crate::drivers::Driver;
+use crate::drivers::MODULE;
 use crate::holds::Holds;
 use crate::keymap;
 use crate::layout::{Ids, MAPPER, VOLUMES, Volume, partition};
@@ -23,11 +23,6 @@ const LOCKS: &str = "/run/lock";
 const POOL_PLACE: &str = "/mnt";
 const BOUND: [&str; 4] = ["/dev", "/dev/pts", "/proc", "/sys"];
 const EFIVARS: &str = "/sys/firmware/efi/efivars";
-const SLEEP: [&str; 3] = [
-    "nvidia-suspend.service",
-    "nvidia-resume.service",
-    "nvidia-hibernate.service",
-];
 const NO_VARIABLES: &str = "The new system can't reach the firmware's boot menu, so the computer starts from the disk's fallback path";
 const NO_ENTRY: &str = "The firmware's boot menu didn't take a new entry, so the computer starts from the disk's fallback path";
 const FALLBACK_STAYS: &str =
@@ -453,23 +448,17 @@ pub fn pool_source(key: &str) -> String {
     format!("deb [signed-by={key}] file:{POOL_PLACE} pool main\n")
 }
 
-pub fn install_driver(driver: Driver, release: &str) -> Vec<Command> {
-    let mut packages = vec!["--yes", "install"];
-    packages.extend(driver.packages());
+pub fn install_driver(packages: &[&str], release: &str) -> Vec<Command> {
+    let install = [&["--yes", "--no-remove", "install"], packages].concat();
     let release = format!("--set-version={release}");
-    let mut all = vec![bind(POOL, POOL_PLACE), apt(&["update"]), apt(&packages)];
-    all.extend(
-        driver
-            .module()
-            .map(|name| inside("modinfo", &[&release, name])),
-    );
-    all.push(inside(
-        "systemctl",
-        &["enable", SLEEP[0], SLEEP[1], SLEEP[2]],
-    ));
-    all.push(unmount(&at(POOL_PLACE)));
-    all.push(delete_archives());
-    all
+    vec![
+        bind(POOL, POOL_PLACE),
+        apt(&["update"]),
+        apt(&install),
+        inside("modinfo", &[&release, MODULE]),
+        unmount(&at(POOL_PLACE)),
+        delete_archives(),
+    ]
 }
 
 fn delete_archives() -> Command {

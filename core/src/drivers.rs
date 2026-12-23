@@ -14,31 +14,24 @@ const MAKERS: [(u16, &str, &str); 3] = [
     (NVIDIA, "NVIDIA", "NVIDIA Corporation "),
     (0x1002, "AMD", "Advanced Micro Devices, Inc. [AMD/ATI] "),
 ];
-const FIRST_SUPPORTED: u16 = 0x1340;
-const FIRST_OPEN: u16 = 0x1e00;
+const GTX_16: u16 = 0x1e00;
 const NAMELESS: &str = "Device";
 const DISPLAYS: [&str; 3] = ["0300", "0302", "0380"];
 const LINE: &str = r"^\S+ [^\[]*\[([0-9a-f]{4})\]: (.*)\[([0-9a-f]{4}):([0-9a-f]{4})\]";
 const DEVICES: &str = "/sys/bus/pci/devices";
 const SECONDS: u64 = 10;
 
-const OPEN: [&str; 6] = [
-    "linux-headers-amd64",
-    "nvidia-open-kernel-dkms",
-    "nvidia-driver",
-    "firmware-nvidia-gsp",
-    "nvidia-suspend-common",
-    "nvidia-vaapi-driver",
-];
-
-const CLOSED: [&str; 6] = [
-    "linux-headers-amd64",
-    "nvidia-kernel-dkms",
-    "nvidia-driver",
-    "firmware-nvidia-gsp",
-    "nvidia-suspend-common",
-    "nvidia-vaapi-driver",
-];
+const PACKAGES: &str = include_str!("../../pool/nvidia/packages");
+const PINS: &str =
+    include_str!("../../package/solanum-system/files/etc/apt/preferences.d/solanum-nvidia");
+const MAKER: &str = "@nvidia.com>";
+pub const MODULE: &str = "nvidia";
+pub const SOURCES: &str = "/etc/apt/sources.list.d";
+pub const SOURCE: &str = "nvidia.sources";
+pub const OURS: &str = "/usr/share/solanum/system/nvidia.sources";
+pub const MODPROBE: &str = "/etc/modprobe.d";
+pub const POWER_FILE: &str = "solanum-nvidia-power.conf";
+pub const POWER: &str = "options nvidia NVreg_DynamicPowerManagement=0x02\n";
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Card {
@@ -51,8 +44,7 @@ pub struct Card {
 pub enum Driver {
     InImage,
     Nouveau,
-    Open,
-    Closed,
+    Nvidia,
 }
 
 impl Card {
@@ -91,36 +83,22 @@ impl Card {
         self.vendor == NVIDIA
     }
 
-    pub fn supported(&self) -> bool {
-        self.nvidia() && self.device >= FIRST_SUPPORTED
-    }
-
-    pub fn open(&self) -> bool {
-        self.nvidia() && self.device >= FIRST_OPEN
+    pub fn older(&self) -> bool {
+        self.nvidia() && self.device < GTX_16
     }
 }
 
 impl Driver {
-    pub fn packages(self) -> &'static [&'static str] {
+    pub fn packages(self) -> Vec<&'static str> {
         match self {
-            Driver::Open => &OPEN,
-            Driver::Closed => &CLOSED,
-            Driver::InImage | Driver::Nouveau => &[],
-        }
-    }
-
-    pub fn module(self) -> Option<&'static str> {
-        match self {
-            Driver::Open => Some("nvidia-current-open"),
-            Driver::Closed => Some("nvidia-current"),
-            Driver::InImage | Driver::Nouveau => None,
+            Driver::Nvidia => PACKAGES.split_whitespace().collect(),
+            Driver::InImage | Driver::Nouveau => Vec::new(),
         }
     }
 
     pub fn word(self) -> &'static str {
         match self {
-            Driver::Open => "nvidia-open",
-            Driver::Closed => "nvidia",
+            Driver::Nvidia => "nvidia",
             Driver::Nouveau => "nouveau",
             Driver::InImage => "in-image",
         }
@@ -174,29 +152,37 @@ pub fn cards() -> Vec<Card> {
     }
 }
 
-pub fn left_out(built: &str) -> Vec<Driver> {
-    let there = |driver: &Driver| built.lines().any(|line| line.trim() == driver.word());
-    let both = [Driver::Open, Driver::Closed].into_iter();
-    both.filter(|driver| !there(driver)).collect()
+pub fn in_the_way(installed: &str) -> Vec<String> {
+    let sources: Vec<&str> = PINS
+        .split_whitespace()
+        .filter_map(|word| word.strip_prefix("src:"))
+        .collect();
+    let wanted = Driver::Nvidia.packages();
+    let own = |name: &str| name.starts_with(MODULE) && wanted.contains(&name);
+    let found = installed.lines().filter_map(|line| {
+        let mut fields = line.split('\t');
+        let (name, bare, source) = (fields.next()?, fields.next()?, fields.next()?);
+        let maker = fields.next()?.ends_with(MAKER);
+        (maker && sources.contains(&source) || own(bare)).then(|| name.to_string())
+    });
+    found.collect()
 }
 
-pub fn lacking() -> Vec<Driver> {
-    fs::read_to_string(DRIVERS).map_or_else(|_| Vec::new(), |built| left_out(&built))
+pub fn version(built: &str) -> Option<String> {
+    let mut words = built.split_whitespace();
+    let ours = words.next() == Some(Driver::Nvidia.word());
+    ours.then(|| words.next().unwrap_or_default().to_string())
+}
+
+pub fn on_stick() -> Option<String> {
+    fs::read_to_string(DRIVERS).map_or_else(|_| Some(String::new()), |built| version(&built))
 }
 
 pub fn driver(cards: &[Card]) -> Driver {
-    let supported: Vec<&Card> = cards.iter().filter(|card| card.supported()).collect();
-    if !supported.is_empty() {
-        return if supported.iter().all(|card| card.open()) {
-            Driver::Open
-        } else {
-            Driver::Closed
-        };
-    }
-    if cards.iter().any(Card::nvidia) {
-        Driver::Nouveau
-    } else {
-        Driver::InImage
+    match cards.iter().any(Card::nvidia) {
+        false => Driver::InImage,
+        true if cards.iter().any(Card::older) => Driver::Nouveau,
+        true => Driver::Nvidia,
     }
 }
 

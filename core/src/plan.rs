@@ -50,9 +50,6 @@ const NO_DRIVER: &str = "NVIDIA's driver didn't install, so the computer uses no
 const NO_POINT: &str = "The first restore point wasn't taken. After the restart, solanum-restore setup takes it, or says why it can't";
 const NO_LOG: &str =
     "The install's log couldn't go into the new system, so it's gone after the restart";
-const MODPROBE: &str = "/etc/modprobe.d";
-const POWER_FILE: &str = "solanum-nvidia-power.conf";
-const POWER: &str = "options nvidia NVreg_DynamicPowerManagement=0x02\n";
 const ADMIN: &str = "sudo";
 const GROUPS: [&str; 9] = [
     "adm",
@@ -72,7 +69,7 @@ pub struct Machine {
     pub groups: Vec<String>,
     pub languages: Vec<String>,
     pub cards: Vec<Card>,
-    pub lacking: Vec<Driver>,
+    pub nvidia: Option<String>,
     pub ssh: bool,
     pub certificate: bool,
 }
@@ -241,7 +238,7 @@ impl Machine {
             groups: groups(&text("/etc/group")),
             languages: texts::languages(&text("/etc/locale.gen")),
             cards: drivers::cards(),
-            lacking: drivers::lacking(),
+            nvidia: drivers::on_stick(),
             ssh: Path::new("/usr/sbin/sshd").exists(),
             certificate: Path::new("/usr/sbin/make-ssl-cert").exists(),
         })
@@ -253,8 +250,7 @@ impl Machine {
 
     pub fn driver(&self, wishes: &Wishes) -> Driver {
         match drivers::driver(&self.cards) {
-            Driver::Open | Driver::Closed if wishes.free_driver => Driver::Nouveau,
-            driver if self.lacking.contains(&driver) => Driver::Nouveau,
+            Driver::Nvidia if wishes.free_driver || self.nvidia.is_none() => Driver::Nouveau,
             driver => driver,
         }
     }
@@ -399,14 +395,23 @@ fn graphics(wishes: &Wishes, machine: &Machine) -> Step {
         text: STARTS_NOTHING.to_string(),
     });
     if drivers::two_makers(&machine.cards) {
-        let power = format!("{MODPROBE}/{POWER_FILE}");
-        graphics.work.push(write(&power, POWER.to_string()));
-        graphics.instead.push(remove(MODPROBE, POWER_FILE));
+        let power = format!("{}/{}", drivers::MODPROBE, drivers::POWER_FILE);
+        graphics
+            .work
+            .push(write(&power, drivers::POWER.to_string()));
+        graphics
+            .instead
+            .push(remove(drivers::MODPROBE, drivers::POWER_FILE));
     }
-    let install = commands::install_driver(driver, &machine.release);
+    let install = commands::install_driver(&driver.packages(), &machine.release);
     let starts_again = remove("/usr/sbin", "policy-rc.d");
+    let source = format!("{}/{}", drivers::SOURCES, drivers::SOURCE);
     graphics.work.extend(run(install));
     graphics.work.push(starts_again.clone());
+    graphics.work.push(link(&source, drivers::OURS));
+    graphics
+        .instead
+        .push(remove(drivers::SOURCES, drivers::SOURCE));
     graphics.instead.push(Work::TakePackagesOut);
     graphics.instead.extend(run(commands::close_pool()));
     graphics.instead.push(starts_again);

@@ -53,6 +53,10 @@ pub fn secure_boot(variable: &[u8]) -> bool {
     variable.get(ATTRIBUTES) == Some(&1)
 }
 
+pub fn secure_boot_on() -> bool {
+    fs::read(SECURE_BOOT).is_ok_and(|data| secure_boot(&data))
+}
+
 pub fn blocks() -> Vec<Block> {
     let mut found = Vec::new();
     if !Path::new(IMAGE).is_file() {
@@ -60,7 +64,7 @@ pub fn blocks() -> Vec<Block> {
     }
     if !Path::new(UEFI).is_dir() {
         found.push(Block::Legacy);
-    } else if fs::read(SECURE_BOOT).is_ok_and(|data| secure_boot(&data)) {
+    } else if secure_boot_on() {
         found.push(Block::SecureBoot);
     }
     found

@@ -77,6 +77,7 @@ pub struct Graphics {
     pub cards: Vec<String>,
     pub driver: String,
     pub words: String,
+    pub note: Option<String>,
     pub packages: Vec<String>,
     pub free_offered: bool,
 }
@@ -262,26 +263,37 @@ fn erased(disk: &Device) -> Erased {
     }
 }
 
+fn driver_words(driver: Driver, offered: bool, machine: &Machine) -> String {
+    let older = machine.cards.iter().find(|card| card.older());
+    let version = machine.nvidia.as_deref().unwrap_or_default();
+    match (driver, older) {
+        (Driver::InImage, _) => t("The one in the system already", &[]),
+        (Driver::Nvidia, _) if version.is_empty() => t("NVIDIA's own", &[]),
+        (Driver::Nvidia, _) => t("NVIDIA's own, %s", &[&version]),
+        (Driver::Nouveau, _) if offered => t("nouveau, the free driver", &[]),
+        (Driver::Nouveau, Some(card)) => t(
+            "nouveau, the free driver: NVIDIA's own is for the GTX 16 series and newer, and %s is older",
+            &[&card.called()],
+        ),
+        (Driver::Nouveau, None) => t(
+            "nouveau, the free driver: this stick has none of NVIDIA's for its kernel",
+            &[],
+        ),
+    }
+}
+
 fn graphics(wishes: &Wishes, machine: &Machine) -> Graphics {
-    let (fit, driver) = (drivers::driver(&machine.cards), machine.driver(wishes));
-    let lacking = machine.lacking.contains(&fit);
-    let offered = matches!(fit, Driver::Open | Driver::Closed) && !lacking;
-    let words = match driver {
-        Driver::Open => "NVIDIA's driver, with its open kernel module",
-        Driver::Closed => "NVIDIA's driver",
-        Driver::Nouveau if offered => "nouveau, the free driver",
-        Driver::Nouveau if lacking => {
-            "nouveau, the free driver: this stick has none of NVIDIA's for its kernel"
-        }
-        Driver::Nouveau => {
-            "nouveau, the free driver: the card is too old for the one NVIDIA makes now"
-        }
-        Driver::InImage => "The one in the system already",
-    };
+    let driver = machine.driver(wishes);
+    let fits = drivers::driver(&machine.cards) == Driver::Nvidia;
+    let offered = fits && machine.nvidia.is_some();
+    let both = driver == Driver::Nvidia && drivers::two_makers(&machine.cards);
+    let note =
+        "The desktop runs on the card the screen is on, and NVIDIA's sleeps while nothing uses it";
     Graphics {
         cards: machine.cards.iter().map(Card::called).collect(),
         driver: driver.word().to_string(),
-        words: t(words, &[]),
+        words: driver_words(driver, offered, machine),
+        note: both.then(|| t(note, &[])),
         packages: driver
             .packages()
             .iter()

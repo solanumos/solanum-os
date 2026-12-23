@@ -293,6 +293,7 @@ impl Desk {
             false => graphics.cards.join(", "),
         };
         let mut rows = vec![fact("Graphics", &cards), fact("Driver", &graphics.words)];
+        rows.extend(graphics.note.clone().map(Row::Words));
         if graphics.free_offered {
             rows.push(Entry::switch(
                 Field::Free,
