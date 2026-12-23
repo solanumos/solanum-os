@@ -6,7 +6,7 @@ const WAVES: [f64; 3] = [7.0, 14.0, 21.0];
 fn drawn(lit: impl Fn(f64, f64) -> bool) -> Rows {
     std::array::from_fn(|y| {
         let on = (0..SIDE).filter(|x| lit(*x as f64, y as f64));
-        on.fold(0, |row, x| row | 1 << (SIDE - 1 - x))
+        on.fold(0, |row, x| row | (1 << (SIDE - 1 - x)))
     })
 }
 
