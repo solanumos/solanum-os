@@ -93,7 +93,7 @@ pack_layer() {
 }
 
 menu() {
-  local second=""
+  local second="" fonts=("$lower"/boot/grub/themes/solanum/*.pf2)
   if [[ -n $WINDOW ]]; then
     second='menuentry "Install on the text console" {
   linux /solanum/vmlinuz root=live:CDLABEL=SOLANUM rd.live.image rd.live.overlay.overlayfs solanum.text quiet
@@ -102,8 +102,8 @@ menu() {
 
 '
   fi
-  awk -v first="${WINDOW:+ }" -v second="$second" '
-    { sub(/@FIRST@/, first == " " ? "" : "solanum.text ") }
+  awk -v first="${WINDOW:+ }" -v second="$second" -v fonts="${fonts[*]#"$lower"}" '
+    { sub(/@FIRST@/, first == " " ? "" : "solanum.text "); sub(/@FONTS@/, fonts) }
     index($0, "@SECOND@") { printf "%s", second; sub(/@SECOND@/, "") }
     { print }
   ' /src/iso/grub.cfg
