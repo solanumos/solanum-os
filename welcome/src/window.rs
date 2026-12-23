@@ -7,10 +7,12 @@ use solanum_common::look::{Hints, Slide, Span, Stops};
 use solanum_common::words::t;
 
 use crate::hello::Hello;
+use crate::network;
 use crate::recovery::Recovery;
 use crate::sheet::{Hint, Page};
 use crate::spread::{BESIDE, LOW, Spread, grown};
 use crate::stage::Stage;
+use crate::wifi::Wifi;
 
 const WIDE: i32 = 880;
 const HIGH: i32 = 560;
@@ -31,6 +33,15 @@ pub struct Window {
     been: RefCell<Vec<bool>>,
     at: Cell<usize>,
     settled: Cell<bool>,
+    pub wifi: Option<Rc<Wifi>>,
+}
+
+fn pages(wifi: &Option<Rc<Wifi>>) -> Vec<Rc<dyn Page>> {
+    let hello: Rc<dyn Page> = Hello::new();
+    let recovery: Rc<dyn Page> = Recovery::new();
+    let mut pages = vec![hello, recovery];
+    pages.extend(wifi.iter().map(|page| page.clone() as Rc<dyn Page>));
+    pages
 }
 
 fn size(window: &gtk::ApplicationWindow) -> [i32; 2] {
@@ -52,7 +63,8 @@ impl Window {
         window.set_title(Some(&t("Welcome", &[])));
         let [wide, high] = size(&window);
         window.set_default_size(wide, high);
-        let pages: Vec<Rc<dyn Page>> = vec![Hello::new(), Recovery::new()];
+        let wifi = Wifi::new();
+        let pages = pages(&wifi);
         let room = gtk::Stack::new();
         room.set_vhomogeneous(false);
         let window = Rc::new(Window {
@@ -72,6 +84,7 @@ impl Window {
             pages,
             at: Cell::new(0),
             settled: Cell::new(true),
+            wifi,
         });
         window.lay_out();
         window.listen();
@@ -153,6 +166,7 @@ impl Window {
         });
         self.listen_to_keys();
         self.listen_to_the_size();
+        self.follow();
     }
 
     fn listen_to_keys(self: &Rc<Self>) {
@@ -214,6 +228,17 @@ impl Window {
             } else {
                 self.window.remove_css_class(class);
             }
+        }
+    }
+
+    fn follow(&self) {
+        if self.wifi.is_some() {
+            network::follow(|net| {
+                later(move |window| {
+                    window.wifi.iter().for_each(|wifi| wifi.heard(net.clone()));
+                    window.refresh();
+                });
+            });
         }
     }
 
@@ -368,4 +393,12 @@ fn same(stop: &gtk::Widget, focus: &gtk::Widget) -> bool {
 fn pairs(told: &[Hint]) -> Vec<(&str, &str)> {
     let pairs = told.iter().map(|(keys, word)| (*keys, word.as_str()));
     pairs.collect()
+}
+
+fn later(act: impl FnOnce(&Rc<Window>) + Send + 'static) {
+    glib::idle_add_once(move || {
+        if let Some(window) = crate::open() {
+            act(&window);
+        }
+    });
 }

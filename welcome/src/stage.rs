@@ -11,6 +11,7 @@ use crate::pictures;
 pub enum Scene {
     Hello,
     Key,
+    Waves,
 }
 
 pub struct Stage {
@@ -38,6 +39,7 @@ impl Stage {
         let rows = match scene {
             Scene::Hello => pictures::logo(),
             Scene::Key => pictures::key(),
+            Scene::Waves => pictures::waves(),
         };
         self.art.show(rows);
         if scene == Scene::Hello {

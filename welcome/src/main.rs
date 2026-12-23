@@ -3,12 +3,14 @@ mod canvas;
 mod front;
 mod hello;
 mod ink;
+mod network;
 mod pictures;
 mod recovery;
 mod sheet;
 mod spread;
 mod stage;
 mod tools;
+mod wifi;
 mod window;
 
 use std::cell::RefCell;

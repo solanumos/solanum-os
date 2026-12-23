@@ -10,6 +10,10 @@ pub const SETTINGS: &str = "solanum-settings";
 pub type Command = &'static [&'static str];
 
 pub const RECOVERY: &[Command] = &[&[SETTINGS, "open", "privacy", "privacy.recovery-check"]];
+pub const NETWORK: &[Command] = &[
+    &["solanum-popup", "network"],
+    &[SETTINGS, "open", "network"],
+];
 
 pub fn here(program: &str) -> bool {
     Path::new(PROGRAMS).join(program).is_file()
