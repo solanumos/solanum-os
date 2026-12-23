@@ -3,6 +3,7 @@ use std::io;
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
 use std::thread;
+use std::time::{Duration, Instant};
 
 use serde::{Deserialize, Serialize};
 use solanum_common::look::gtk;
@@ -19,6 +20,8 @@ const HERE: &str = "/usr/share/solanum/installer";
 const OWN: &str = "orca";
 const LARGER: (i32, i32) = (3, 2);
 const DOTS: i32 = 96 * 1024;
+const PATIENCE: Duration = Duration::from_millis(1500);
+const NAP: Duration = Duration::from_millis(50);
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize, Serialize)]
 #[serde(default)]
@@ -76,6 +79,11 @@ fn end(mut child: Child) {
     if id > 0 && matches!(child.try_wait(), Ok(None)) {
         unsafe { libc::kill(id, libc::SIGTERM) };
     }
+    let until = Instant::now() + PATIENCE;
+    while matches!(child.try_wait(), Ok(None)) && Instant::now() < until {
+        thread::sleep(NAP);
+    }
+    let _ = child.kill();
     let _ = child.wait();
 }
 
