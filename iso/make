@@ -26,6 +26,7 @@ usage: iso/make [OPTION…]: builds SolanumOS's image, NVIDIA's packages and the
   --release NAME    take them from the signed suite chert, and sign the ISO's own packages with its key
   --today           take Debian's packages from deb.debian.org, not from the dated snapshot
   --steps LIST      only these, of: ours fetch image pool try iso
+It uses 8 GB of Docker's memory and 6 processors: SOLANUM_MEMORY=4g SOLANUM_CPUS=2 gives it less
 WORDS
   exit 1
 }
@@ -66,6 +67,9 @@ source="$(awk '$1 == "from" { print $2 }' "$here/pool/driver")"
 branch="$(awk '$1 == "branch" { print $2 }' "$here/pool/driver")"
 [[ $source =~ ^[a-z]+$ && -f $here/pool/$source/open ]] || stop "pool/driver takes NVIDIA's packages from ${source:-nowhere}, and there's no pool/$source/open"
 command -v docker >/dev/null || stop "The ISO is built in Docker, and there's no docker on this computer"
+processors="$(docker info -f '{{.NCPU}}')" || stop "Docker doesn't answer"
+((processors < 6)) || processors=6
+export SOLANUM_MEMORY="${SOLANUM_MEMORY:-8g}" SOLANUM_CPUS="${SOLANUM_CPUS:-$processors}"
 for image in solanum-suite "$builder"; do
   docker image inspect "$image" >/dev/null 2>&1 || stop "There's no image $image here. solanum-test-suites' image/make --with-iso builds it, or docker load takes it from a saved one"
 done
@@ -101,10 +105,10 @@ box() {
     shift
   done
   shift
-  docker run --rm --init --network none --pull never --platform linux/amd64 \
-    ${SOLANUM_MEMORY:+--memory "$SOLANUM_MEMORY"} ${SOLANUM_CPUS:+--cpus "$SOLANUM_CPUS"} \
+  docker run --rm --init --network none --pull never --platform linux/amd64 --ulimit nofile=1024:1024 \
+    --memory "$SOLANUM_MEMORY" --cpus "$SOLANUM_CPUS" \
     -v "$here:/src:ro" -v "$work/mirror:/mirror" -v "$work/locks:/locks" -v "$work/out:/out" -v "$work/key:/key" \
-    -e "SOURCE_DATE_EPOCH=$epoch" -e "JOBS=${SOLANUM_CPUS:-$(docker info -f '{{.NCPU}}')}" -e "OWNER=$(id -u):$(id -g)" \
+    -e "SOURCE_DATE_EPOCH=$epoch" -e "JOBS=${SOLANUM_CPUS%.*}" -e "OWNER=$(id -u):$(id -g)" \
     ${options[@]+"${options[@]}"} "$image" timeout --kill-after=30 "$limit" bash -c \
     'status=0; "$@" || status=$?; chown -R "$OWNER" /mirror /locks /out /key 2>/dev/null || true; exit "$status"' box "$@"
 }
