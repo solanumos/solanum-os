@@ -278,6 +278,25 @@ window.installer.roomy box.ends > button {
   padding: 14px 32px;
 }
 
+window.installer box.ends > button:not(.main),
+window.installer box.buttons:not(.answers) > button:not(.main) {
+  border: 1px solid var(--soft);
+  box-shadow: none;
+  transform: none;
+}
+
+window.installer box.buttons:not(.answers) > button:not(.main) {
+  padding: 9px 17px;
+}
+
+window.installer box.ends > button:not(.main) {
+  padding: 11px 25px;
+}
+
+window.installer.roomy box.ends > button:not(.main) {
+  padding: 15px 33px;
+}
+
 window.installer box.hints {
   font-size: 10.5pt;
 }
