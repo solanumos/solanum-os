@@ -45,5 +45,5 @@ rm -f "$root"/boot/initrd.img-* "$root"/{,boot/}initrd.img{,.old} "$root"/etc/ss
   "$root/etc/ssl/private/ssl-cert-snakeoil.key" "$root/etc/ssl/certs/ssl-cert-snakeoil.pem"
 find "$root/etc/ssl/certs" -lname '*ssl-cert-snakeoil.pem' -delete 2>/dev/null || true
 find "$root/var/log" -type f -delete
-find "$root/root/.cache" -mindepth 1 -delete 2>/dev/null || true
+find "$root/root/.cache" "$root/var/cache/swcatalog" -mindepth 1 -delete 2>/dev/null || true
 echo "# Packing the image" >&2
