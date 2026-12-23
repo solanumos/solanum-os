@@ -413,14 +413,22 @@ fn refused(places: &Places, release: &str) -> bool {
     refusal.is_some_and(|refusal| image.is_none_or(|image| refusal > image))
 }
 
+fn passed_over(places: &Places, release: &str) -> bool {
+    let image = changed(&bootimage::path(&places.boot(), release));
+    let menu = changed(&places.grub_menu());
+    let since = image.zip(menu).is_some_and(|(image, menu)| image > menu);
+    refused(places, release) || since && places.refused(release).exists()
+}
+
 fn first(places: &Places, kernels: &[Kernel]) -> Option<String> {
     let image = |release: &str| bootimage::path(&places.boot(), release).metadata();
     let fits = |release: &str| image(release).is_ok_and(|info| info.len() > 0);
     let mut releases = kernels.iter().rev().map(|kernel| &kernel.release);
     let newest = kernels.last()?.release.clone();
-    let whole = releases.find(|release| fits(release) && !refused(places, release));
+    let whole = releases.find(|release| fits(release) && !passed_over(places, release));
     let other = whole.filter(|whole| **whole != newest);
-    let passed = || root::opens_a_disk(places) || unfinished(&newest) || refused(places, &newest);
+    let passed =
+        || root::opens_a_disk(places) || unfinished(&newest) || passed_over(places, &newest);
     Some(match other {
         Some(other) if passed() => other.clone(),
         _ => newest,
