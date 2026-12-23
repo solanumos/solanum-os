@@ -9,9 +9,17 @@ if [[ $1 == index ]]; then
     echo "there's no package of ours to put in the image" >&2
     exit 1
   }
-  twice="$(for deb in "${debs[@]}"; do dpkg-deb -f "$deb" Package; done | sort | uniq -d | tr '\n' ' ')"
+  for deb in "${debs[@]}"; do
+    dpkg-deb -f "$deb" Package
+  done | sort >/tmp/names
+  twice="$(uniq -d /tmp/names | tr '\n' ' ')"
   [[ -z $twice ]] || {
     echo "there's more than one version of $twice, so which one goes into the image isn't clear" >&2
+    exit 1
+  }
+  gone="$(sort /src/image/holds | comm -23 - /tmp/names | tr '\n' ' ')"
+  [[ -z $gone ]] || {
+    echo "these weren't built, and image/holds says the image must have them: $gone" >&2
     exit 1
   }
   apt-ftparchive packages . >/tmp/Packages
@@ -42,7 +50,17 @@ while read -r name; do
     echo "there's no package $name, and image/holds says the image must have it" >&2
     exit 1
   }
+  grep -q "^$name " /locks/image.lock || {
+    echo "apt wouldn't install $name with the rest, and image/holds says the image must have it" >&2
+    exit 1
+  }
 done </src/image/holds
+while read -r name; do
+  [[ $name != *- ]] || ! grep -q "^${name%-} " /locks/image.lock || {
+    echo "apt would install ${name%-}, and image/packages leaves it out" >&2
+    exit 1
+  }
+done </src/image/packages
 for lock in /locks/{image,iso,open,closed}.lock; do
   awk 'NR == FNR { ours[$1] = $1 " " $2 " " $3; next } $1 in ours { print ours[$1]; next } { print }' /tmp/ours "$lock" >/tmp/lock
   cp /tmp/lock "$lock"
