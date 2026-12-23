@@ -52,33 +52,35 @@ impl Keyboard {
         image: &Image,
     ) -> Result<Keyboard, String> {
         let yours = keymap::yours(places)?;
-        let mut found = Keyboard {
-            splashes: bootimage::splashes(&image.listing),
-            problems: Vec::new(),
-            keymap: None,
-            yours,
+        let listing = &image.listing;
+        let (keymap, mut problems) = match yours.chosen() {
+            true => {
+                let keymap = keymap::chosen(runs, &yours)?;
+                let mut file = |name: &str| runs.run(&bootimage::file(place, name), &[]);
+                let found = keymap::judged(listing, &yours.written, &keymap, &mut file)?;
+                (Some(keymap), found)
+            }
+            false => keymap::left(runs, place, listing, &yours)?,
         };
-        if found.yours.chosen() {
-            let keymap = keymap::chosen(runs, &found.yours)?;
-            let mut file = |name: &str| runs.run(&bootimage::file(place, name), &[]);
-            let written = &found.yours.written;
-            found.problems = keymap::judged(&image.listing, written, &keymap, &mut file)?;
-            found
-                .problems
-                .retain(|problem| found.yours.console || *problem != Problem::Console);
-            found.keymap = Some(keymap);
-        }
-        Ok(found)
+        problems.retain(|problem| yours.console || *problem != Problem::Console);
+        Ok(Keyboard {
+            splashes: bootimage::splashes(listing),
+            problems,
+            keymap,
+            yours,
+        })
     }
 
     pub fn typed(&self, splash: bool) -> Result<Asked, String> {
         let on_splash = splash && self.splashes && keymap::on_splash(&self.yours)?;
-        let Some(keymap) = &self.keymap else {
-            return Ok(Asked::default());
-        };
         let trifle = |problem: &Problem| on_splash == bootimage::only_console(problem);
         let (soft, hard) = self.problems.iter().cloned().partition(trifle);
-        let note = keymap::typed(keymap, &self.yours, on_splash)?;
+        let note = match &self.keymap {
+            Some(keymap) if self.yours.chosen() || !on_splash => {
+                keymap::typed(keymap, &self.yours, on_splash)?
+            }
+            _ => None,
+        };
         Ok(Asked { hard, soft, note })
     }
 }
@@ -97,15 +99,17 @@ pub fn lacking(
         return Ok(None);
     }
     let image = read(runs, &place)?;
-    let typed = Keyboard::read(places, runs, &place, &image).and_then(|found| found.typed(splash));
+    let read = Keyboard::read(places, runs, &place, &image);
     let stays = match splash {
         true => "The splash stays off. %s",
         false => {
             "The splash stays, since the console would ask for the disk password without it. %s"
         }
     };
-    let hard = typed.map_err(|why| t(stays, &[&why]))?.hard;
-    Ok((!hard.is_empty()).then_some(release))
+    let typed = read.and_then(|found| Ok((found.yours.console, found.typed(splash)?)));
+    let (known, typed) = typed.map_err(|why| t(stays, &[&why]))?;
+    let older = !known && typed.soft.contains(&Problem::Splash);
+    Ok((older || !typed.hard.is_empty()).then_some(release))
 }
 
 fn renamed(fresh: &Path, image: &Path) -> Result<(), String> {
@@ -161,10 +165,7 @@ fn made(
     wants: Wants,
 ) -> Result<Option<String>, String> {
     if root::encrypted(places) {
-        let yours = keymap::yours(places)?;
-        if yours.chosen() {
-            keymap::saved(places, runs, &yours);
-        }
+        keymap::saved(places, runs, &keymap::yours(places)?);
     }
     let build = bootimage::rebuild(&places.boot(), &needs.release);
     ran(runs, &build.make, &[])?;
