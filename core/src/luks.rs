@@ -17,6 +17,7 @@ const SLOT: &str = "luks2";
 const RECOVERY: &str = "systemd-recovery";
 const TPM: &str = "systemd-tpm2";
 const NOISE: [&str; 2] = ["Command failed with code", "No usable token is available"];
+const OUTCOME: [&str; 2] = ["dracut[F]: Creation of", "dracut[I]: "];
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Input {
@@ -193,9 +194,12 @@ pub fn put_header_back(device: &str, file: &str) -> Command {
 
 pub fn reason(messages: &str) -> String {
     let hidden = recovery::hidden(messages);
-    let said = |line: &&str| !line.is_empty() && !NOISE.iter().any(|words| line.starts_with(words));
-    let last = hidden.lines().rev().map(str::trim).find(said);
-    last.unwrap_or_default().to_string()
+    let among = |starts: &[&str], line: &str| starts.iter().any(|words| line.starts_with(words));
+    let said = |line: &&str| !line.is_empty() && !among(&NOISE, line);
+    let mut lines = hidden.lines().rev().map(str::trim).filter(said).peekable();
+    let last = lines.peek().copied().unwrap_or_default();
+    let why = lines.find(|line| !among(&OUTCOME, line));
+    why.unwrap_or(last).to_string()
 }
 
 pub fn proven(device: &str, output: &Output) -> Result<Proof, Unproven> {

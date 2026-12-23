@@ -7,6 +7,7 @@ use solanum_common::run::Limit;
 use solanum_common::words::t;
 
 use crate::grub::{self, Grub};
+use crate::images;
 use crate::kernels;
 use crate::modules;
 use crate::options::{self, NO_SPLASH, SPLASH};
@@ -92,15 +93,19 @@ fn usual(shown: bool) -> u32 {
 }
 
 impl Choices {
+    fn words(&self) -> Vec<&str> {
+        let splash = self.splash.map(|on| if on { SPLASH } else { NO_SPLASH });
+        let options = self.options.iter().map(String::as_str);
+        splash.into_iter().chain(options).collect()
+    }
+
     pub fn text(&self) -> Option<String> {
         let mut text = String::new();
         if let Some(menu) = &self.menu {
             let style = style(menu.shown);
             text += &format!("{STYLE}{style}\n{SECONDS}{}\n", menu.seconds);
         }
-        let splash = self.splash.map(|on| if on { SPLASH } else { NO_SPLASH });
-        let options = self.options.iter().map(String::as_str);
-        let words: Vec<&str> = splash.into_iter().chain(options).collect();
+        let words = self.words();
         if !words.is_empty() {
             text += &format!("{WORDS}{}\"\n", words.join(" "));
         }
@@ -175,6 +180,17 @@ impl Choices {
 }
 
 impl Now {
+    fn with(&self, old: &Choices, new: &Choices) -> Vec<String> {
+        let mut words = self.words.clone();
+        for word in old.words() {
+            if let Some(at) = words.iter().position(|each| each == word) {
+                words.remove(at);
+            }
+        }
+        words.extend(new.words().into_iter().map(str::to_string));
+        words
+    }
+
     fn sourced(places: &Places) -> Result<String, String> {
         let (settings, more) = (places.grub_settings(), places.more_grub_settings());
         let path = |path: &Path| path.to_string_lossy().into_owned();
@@ -207,6 +223,16 @@ impl Now {
             words: words.split_whitespace().map(str::to_string).collect(),
         })
     }
+}
+
+pub fn could_splash(places: &Places) -> bool {
+    let with_it = || {
+        let choices = Choices::read(places)?;
+        let mut on = choices.clone();
+        on.splash = Some(true);
+        Ok::<_, String>(Now::read(places)?.with(&choices, &on))
+    };
+    places.plymouth().exists() && with_it().is_ok_and(|words| options::splash_types(&words))
 }
 
 fn newer(places: &Places) -> bool {
@@ -346,11 +372,31 @@ impl Boot<'_> {
         }
     }
 
+    fn typable(&mut self, choices: &Choices) -> Result<(), String> {
+        let now = Now::read(self.places)?;
+        let then = now.with(&Choices::read(self.places)?, choices);
+        let splash = options::splash_types(&then);
+        if splash == options::splash_types(&now.words) {
+            return Ok(());
+        }
+        let Some(release) = images::lacking(self.places, self.runs, splash)? else {
+            return Ok(());
+        };
+        let words = t("Building the boot image for %s", &[&release]);
+        self.say(Kind::Busy, &words);
+        let needs = images::needs(self.places, &release)?;
+        if let Some(note) = images::build(self.places, self.runs, &needs)? {
+            self.say(Kind::Warn, &note);
+        }
+        Ok(())
+    }
+
     fn written(
         &mut self,
         choices: &Choices,
         right: impl Fn(&str) -> Result<(), String>,
     ) -> Result<String, String> {
+        self.typable(choices)?;
         let mut grub = Grub {
             places: self.places,
             runs: self.runs,

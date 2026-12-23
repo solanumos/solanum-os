@@ -2,6 +2,7 @@
 debian=/etc/kernel/postinst.d/dracut.debian
 checked=/usr/lib/solanum/boot-image
 image="/boot/initrd.img-$1"
+refused="/var/lib/solanum/system/refused/$1"
 [ -x "$debian" ] || exit 0
 [ "$INITRD" != No ] || exit 0
 case "$DEB_MAINT_PARAMS" in
@@ -11,9 +12,20 @@ esac
 if [ -z "$1" ] || [ ! -x "$checked" ] || [ "$(dirname "${2:-$image}")" != /boot ]; then
   exec "$debian" "$@"
 fi
+again() {
+  [ ! -f /boot/grub/grub.cfg ] || ! command -v update-grub >/dev/null || update-grub
+}
 echo "dracut: Generating $image" >&2
 if "$checked" "$@"; then
+  [ ! -e "$refused" ] || { rm -f "$refused" && again; }
   exit 0
+fi
+if [ -e "$image" ] && [ "$2" -nt "$image" ]; then
+  mkdir -p "${refused%/*}" && : >"$refused" && again
+fi
+if [ -n "$DEBCONF_RECONFIGURE" ]; then
+  echo "Once that's put right, sudo dpkg-reconfigure ${DPKG_MAINTSCRIPT_PACKAGE:-linux-image-$1} builds the boot image" >&2
+  exit 1
 fi
 if [ -n "$DEB_MAINT_PARAMS" ]; then
   echo "Once that's put right, sudo dpkg --configure -a finishes the installation of $1" >&2
