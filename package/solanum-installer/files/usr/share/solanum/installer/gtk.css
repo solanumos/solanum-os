@@ -227,6 +227,10 @@ window.installer box.parts {
   margin-top: 16px;
 }
 
+window.installer label.goes {
+  font-weight: 600;
+}
+
 window.installer box.handed {
   padding: 24px;
 }

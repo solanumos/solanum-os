@@ -256,7 +256,7 @@ impl Line {
                 still(row, "tile")
             }
             Item::Erased(erased, name, about) => {
-                let row = Row::note(&erased.words, "");
+                let row = Row::note(&erased.words, "").help(&tile::gone(erased));
                 instead(&row, &tile::erased(erased, name, about));
                 still(row, "tile")
             }

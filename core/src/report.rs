@@ -236,8 +236,8 @@ fn part(part: &Device) -> Part {
     let title = match (part.part_name.as_str(), part.system.as_str()) {
         ("", "") => t("Nothing the installer knows", &[]),
         ("", system) => system.to_string(),
-        (name, "") => name.to_string(),
-        (name, system) => format!("{name}, {system}"),
+        (name, "") => t("named \"%s\"", &[&name]),
+        (name, system) => t("%s, named \"%s\"", &[&system, &name]),
     };
     Part {
         path: part.path.clone(),

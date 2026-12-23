@@ -10,6 +10,7 @@ use solanum_common::words::t;
 use crate::code;
 use crate::pane::label;
 
+const DEVICES: &str = "/dev/";
 const GAP: i32 = 8;
 const WIDER: i32 = 32;
 const BAND: i32 = 16;
@@ -18,9 +19,27 @@ const QUIET: usize = 2;
 const UNIT: i32 = 5;
 const LINE: usize = 2;
 
+fn go_too(parts: &[Part]) -> String {
+    let words = match parts.len() {
+        1 => "This partition is erased too:",
+        _ => "These partitions are erased too:",
+    };
+    t(words, &[])
+}
+
+pub fn gone(erased: &Erased) -> String {
+    let parts = erased.partitions.iter();
+    let parts: Vec<String> = parts.map(|part| part.words.replace(" · ", ", ")).collect();
+    match parts.is_empty() {
+        true => String::new(),
+        false => format!("{} {}", go_too(&erased.partitions), parts.join(". ")),
+    }
+}
+
 fn part(part: &Part) -> gtk::Box {
     let line = gtk::Box::new(gtk::Orientation::Horizontal, WIDER);
-    let name = label(&part.title, "part");
+    let short = part.path.strip_prefix(DEVICES).unwrap_or(&part.path);
+    let name = label(&format!("{short} · {}", part.title), "part");
     name.set_hexpand(true);
     let much = label(&size(part.size), "detail");
     much.set_wrap(false);
@@ -36,6 +55,7 @@ pub fn erased(erased: &Erased, name: &str, about: &str) -> gtk::Box {
     words.append(&label(about, "about"));
     let parts = gtk::Box::new(gtk::Orientation::Vertical, GAP / 2);
     parts.add_css_class("parts");
+    parts.append(&label(&go_too(&erased.partitions), "goes"));
     for each in erased.partitions.iter().take(MOST) {
         parts.append(&part(each));
     }
