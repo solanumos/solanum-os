@@ -1,4 +1,4 @@
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
 use std::io::ErrorKind;
 use std::path::PathBuf;
@@ -21,12 +21,22 @@ const LOADS: &str = "loadkeys ";
 const PLACE: &str = "/etc/console-setup/";
 const ALTGR: &str = "AltGr";
 const LONGEST: u64 = 20;
+const PLAIN: &str = "plain";
+const MODIFIERS: [&str; 8] = [
+    "shift", "altgr", "control", "alt", "shiftl", "shiftr", "ctrll", "ctrlr",
+];
+const LOCK: &str = "_Lock";
+const SHIFT: usize = 1;
+const SPACE: u16 = 57;
+const TABLES: usize = 1 << MODIFIERS.len();
 const LEVELS: usize = 4;
+const OTHERS: usize = 0b11_0000;
 const LETTER: char = 'e';
 const USUAL: &str = "us";
 const SWITCH: &str = "grp:";
 const MUTE: &str = "Your keyboard's layout, %s, can't type English letters, so nobody could type the disk password at the start. Put us before it in /etc/default/keyboard, as in XKBLAYOUT=\"us,%s\"";
 const SWITCHED: &str = "Your keyboard starts on the layout %s, which can't type English letters: at the start, switch to another before you type the disk password. Or put us first in /etc/default/keyboard, as in XKBLAYOUT=\"us,%s\"";
+const STUCK: &str = "Your keyboard starts on the layout %s, which can't type English letters, and where the console asks for the disk password no key switches to another, so nobody could type it. Put us first in /etc/default/keyboard, as in XKBLAYOUT=\"us,%s\"";
 const SAVES: &str = "setupcon";
 const READS: &str = r#"
 unset XKBMODEL XKBLAYOUT XKBVARIANT XKBOPTIONS XKBRULES BACKSPACE KMAP CHARMAP
@@ -56,20 +66,47 @@ impl Yours {
     }
 }
 
+type Tables<'a> = BTreeMap<(usize, u16), &'a str>;
+
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Keymap {
-    keys: BTreeMap<(u16, usize), String>,
+    keys: BTreeMap<(usize, u16), String>,
+    behind: bool,
+    switches: bool,
 }
 
-fn level(names: &str) -> Option<usize> {
-    names.split_whitespace().try_fold(0, |level, name| {
-        Some(
-            level
-                | ["plain", "shift", "altgr"]
-                    .iter()
-                    .position(|one| *one == name)?,
-        )
-    })
+fn modifier(name: &str) -> Option<usize> {
+    let at = MODIFIERS.iter().position(|one| *one == name)?;
+    Some(1 << at)
+}
+
+fn table(names: &str) -> Option<usize> {
+    let mut names = names.split_whitespace().filter(|name| *name != PLAIN);
+    names.try_fold(0, |table, name| Some(table | modifier(name)?))
+}
+
+fn turned(symbol: &str) -> Option<usize> {
+    let name = symbol.strip_suffix(LOCK).unwrap_or(symbol);
+    modifier(&name.to_ascii_lowercase())
+}
+
+fn switches(all: &Tables) -> bool {
+    let (mut seen, mut left) = (BTreeSet::from([0]), vec![0]);
+    while let Some(table) = left.pop() {
+        let other = table & OTHERS != 0 && table & !OTHERS < LEVELS;
+        for ((_, code), symbol) in all.range((table, 0)..(table + 1, 0)) {
+            if other && letter(symbol) == Some(LETTER) {
+                return true;
+            }
+            let moved = *code == SPACE && table & SHIFT != 0;
+            if let Some(modifier) = turned(symbol).filter(|_| !moved) {
+                if seen.insert(table ^ modifier) {
+                    left.push(table ^ modifier);
+                }
+            }
+        }
+    }
+    false
 }
 
 fn letter(symbol: &str) -> Option<char> {
@@ -79,7 +116,7 @@ fn letter(symbol: &str) -> Option<char> {
 
 impl Keymap {
     pub fn parse(text: &str) -> Keymap {
-        let mut keys = BTreeMap::new();
+        let mut all = Tables::new();
         for line in text.lines() {
             let Some((key, symbols)) = line.split_once('=') else {
                 continue;
@@ -87,23 +124,32 @@ impl Keymap {
             let Some((names, code)) = key.split_once("keycode ") else {
                 continue;
             };
-            let (Ok(code), Some(first)) = (code.trim().parse(), level(names)) else {
+            let (Ok(code), Some(first)) = (code.trim().parse(), table(names)) else {
                 continue;
             };
             let count = match names.trim().is_empty() {
-                true => LEVELS,
+                true => TABLES,
                 false => 1,
             };
             for (at, symbol) in symbols.split_whitespace().take(count).enumerate() {
-                keys.insert((code, first + at), symbol.to_string());
+                all.insert((first + at, code), symbol);
             }
         }
-        Keymap { keys }
+        let behind = all.values().any(|symbol| letter(symbol) == Some(LETTER));
+        let switches = switches(&all);
+        let first = all.range(..(LEVELS, 0));
+        Keymap {
+            keys: first
+                .map(|(at, symbol)| (*at, symbol.to_string()))
+                .collect(),
+            behind,
+            switches,
+        }
     }
 
     pub fn types(&self, wanted: char) -> bool {
         let altgr = self.keys.values().any(|symbol| symbol == ALTGR);
-        self.keys.iter().any(|((_, level), symbol)| {
+        self.keys.iter().any(|((level, _), symbol)| {
             (altgr || *level < WITHOUT_ALTGR) && letter(symbol) == Some(wanted)
         })
     }
@@ -273,7 +319,7 @@ pub fn saved(places: &Places, runs: &mut dyn Runs, yours: &Yours) {
     }
 }
 
-fn switches(yours: &Yours, on_splash: bool) -> bool {
+fn chooses(yours: &Yours, on_splash: bool) -> bool {
     let read = texts::splash(&yours.written);
     let options = match on_splash {
         true => lines(&read, OPTIONS),
@@ -286,28 +332,28 @@ fn switches(yours: &Yours, on_splash: bool) -> bool {
     !options.is_empty() && options.iter().all(one)
 }
 
-pub fn typed(
-    runs: &mut dyn Runs,
-    yours: &Yours,
-    on_splash: bool,
-) -> Result<(Keymap, Option<String>), String> {
-    let layouts = texts::layouts(&yours.settings);
+pub fn chosen(runs: &mut dyn Runs, yours: &Yours) -> Result<Keymap, String> {
     let made = runs.run(&make(&yours.settings), &[])?;
-    let text = whole(&made, &layouts.join(","))?;
-    let keymap = Keymap::parse(&text);
+    let text = whole(&made, &texts::layouts(&yours.settings).join(","))?;
+    Ok(Keymap::parse(&text))
+}
+
+pub fn typed(keymap: &Keymap, yours: &Yours, on_splash: bool) -> Result<Option<String>, String> {
     if keymap.types(LETTER) {
-        return Ok((keymap, None));
+        return Ok(None);
     }
+    let layouts = texts::layouts(&yours.settings);
     let others: Vec<&str> = layouts.iter().copied().filter(|id| *id != USUAL).collect();
     let others = match others.is_empty() {
         true => USUAL.to_string(),
         false => others.join(","),
     };
-    let behind = text
-        .split_whitespace()
-        .any(|symbol| letter(symbol) == Some(LETTER));
-    match behind && switches(yours, on_splash) {
-        true => Ok((keymap, Some(t(SWITCHED, &[&layouts[0], &others])))),
+    let own = !texts::value(&yours.settings, "KMAP").is_empty();
+    match keymap.behind && chooses(yours, on_splash) {
+        true if on_splash || own || keymap.switches => {
+            Ok(Some(t(SWITCHED, &[&layouts[0], &others])))
+        }
+        true => Err(t(STUCK, &[&layouts[0], &others])),
         false => Err(t(MUTE, &[&layouts.join(","), &others])),
     }
 }

@@ -53,7 +53,8 @@ pub fn keyboard(
     if !yours.chosen() {
         return Ok(Keyboard::default());
     }
-    let (wanted, note) = keymap::typed(runs, &yours, on_splash)?;
+    let wanted = keymap::chosen(runs, &yours)?;
+    let note = keymap::typed(&wanted, &yours, on_splash)?;
     let mut file = |name: &str| runs.run(&bootimage::file(place, name), &[]);
     let mut problems = keymap::judged(&image.listing, &yours.written, &wanted, &mut file)?;
     problems.retain(|problem| yours.console || *problem != Problem::Console);
