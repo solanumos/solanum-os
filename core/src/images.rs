@@ -10,7 +10,7 @@ use crate::keymap::{self, Keymap, Yours};
 use crate::places::Places;
 use crate::root::{self, Absent};
 use crate::runs::Runs;
-use crate::startup::Now;
+use crate::startup::{self, Now};
 use crate::{options, paint, tpm, unlock};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -136,7 +136,14 @@ fn asked(
     if root::encrypted(places) {
         found.hard.extend(image.shut(&root::locks(places)));
         found.hard.extend(image.without(&bootimage::LOCK));
-        let typed = Keyboard::read(places, runs, place, &image)?.typed(splash_types(places))?;
+        let keyboard = Keyboard::read(places, runs, place, &image)?;
+        let typed = keyboard.typed(splash_types(places)).map_err(|why| {
+            let words = "%s. Or turn the splash on, where it can be typed: solanum-boot splash on";
+            match keyboard.typed(true).is_ok() && startup::could_splash(places) {
+                true => t(words, &[&why]),
+                false => why,
+            }
+        })?;
         found.hard.extend(typed.hard);
         found.soft.extend(typed.soft);
         found.note = typed.note;

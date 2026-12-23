@@ -180,6 +180,17 @@ impl Choices {
 }
 
 impl Now {
+    fn with(&self, old: &Choices, new: &Choices) -> Vec<String> {
+        let mut words = self.words.clone();
+        for word in old.words() {
+            if let Some(at) = words.iter().position(|each| each == word) {
+                words.remove(at);
+            }
+        }
+        words.extend(new.words().into_iter().map(str::to_string));
+        words
+    }
+
     fn sourced(places: &Places) -> Result<String, String> {
         let (settings, more) = (places.grub_settings(), places.more_grub_settings());
         let path = |path: &Path| path.to_string_lossy().into_owned();
@@ -212,6 +223,16 @@ impl Now {
             words: words.split_whitespace().map(str::to_string).collect(),
         })
     }
+}
+
+pub fn could_splash(places: &Places) -> bool {
+    let with_it = || {
+        let choices = Choices::read(places)?;
+        let mut on = choices.clone();
+        on.splash = Some(true);
+        Ok::<_, String>(Now::read(places)?.with(&choices, &on))
+    };
+    places.plymouth().exists() && with_it().is_ok_and(|words| options::splash_types(&words))
 }
 
 fn newer(places: &Places) -> bool {
@@ -352,16 +373,10 @@ impl Boot<'_> {
     }
 
     fn typable(&mut self, choices: &Choices) -> Result<(), String> {
-        let now = Now::read(self.places)?.words;
-        let mut then = now.clone();
-        for word in Choices::read(self.places)?.words() {
-            if let Some(at) = then.iter().position(|each| each == word) {
-                then.remove(at);
-            }
-        }
-        then.extend(choices.words().into_iter().map(str::to_string));
+        let now = Now::read(self.places)?;
+        let then = now.with(&Choices::read(self.places)?, choices);
         let splash = options::splash_types(&then);
-        if splash == options::splash_types(&now) {
+        if splash == options::splash_types(&now.words) {
             return Ok(());
         }
         let Some(release) = images::lacking(self.places, self.runs, splash)? else {

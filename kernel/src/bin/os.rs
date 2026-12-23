@@ -100,6 +100,16 @@ fn image(found: &Kernels) {
             "",
             "",
         ),
+        Fit::Splash(why) => finding(
+            IMAGE,
+            "fail",
+            &why,
+            &t(
+                "Turn the splash on before you restart: the disk password can be typed there",
+                &[],
+            ),
+            &t("Turn the splash on", &[]),
+        ),
         Fit::Lacks(why) => finding(IMAGE, "fail", &why, &first, &build),
         Fit::Missing => finding(
             IMAGE,
@@ -131,9 +141,15 @@ fn image(found: &Kernels) {
     }
 }
 
-fn build() -> Result<(), String> {
-    let mut events = privilege::root("os")
-        .verb("boot-image", &[])
+fn mend() -> Result<(), String> {
+    let places = Places::default();
+    let release = kernels::read(&places)?.starting().unwrap_or_default();
+    let root = privilege::root("os");
+    let root = match look::fit(&places, &release) {
+        Fit::Splash(_) => root.verb("boot-splash", &["on"]),
+        _ => root.verb("boot-image", &[]),
+    };
+    let mut events = root
         .run()
         .map_err(|error| t("Can't start os-helper: %s", &[&error]))?;
     let failed = events
@@ -167,7 +183,7 @@ fn main() -> ExitCode {
             }
             Ok(())
         }
-        ["fix", IMAGE] => build(),
+        ["fix", IMAGE] => mend(),
         _ => Err(t("os offers no fix: %s", &[&args.join(" ")])),
     };
     match done {
