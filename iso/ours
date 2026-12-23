@@ -61,6 +61,13 @@ while read -r name; do
     exit 1
   }
 done </src/image/packages
+cat /locks/{image,iso}.lock <(sed -n 's/-$//p' /src/image/packages) | cut -d ' ' -f 1 | sort -u >/tmp/known
+loose="$(cut -d ' ' -f 1 /tmp/ours | sort -u | comm -23 - /tmp/known | tr '\n' ' ')"
+[[ -z $loose ]] || {
+  echo "neither the image nor the ISO has these of ours: $loose" >&2
+  echo "image/holds names what the image must have, and image/packages, with a - after the name, what it leaves out" >&2
+  exit 1
+}
 for lock in /locks/{image,iso,open,closed}.lock; do
   awk 'NR == FNR { ours[$1] = $1 " " $2 " " $3; next } $1 in ours { print ours[$1]; next } { print }' /tmp/ours "$lock" >/tmp/lock
   cp /tmp/lock "$lock"
