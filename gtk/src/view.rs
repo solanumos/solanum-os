@@ -392,6 +392,7 @@ impl View {
 
     fn reads(&self, group: usize, next: Option<usize>) -> bool {
         match next.filter(|_| self.along.get()) {
+            _ if self.open.borrow().is_some() => false,
             Some(next) => group == next,
             None => self.on_group(group),
         }
