@@ -90,8 +90,16 @@ window.installer box.lead.grave > label.about {
   color: var(--fg);
 }
 
-window.installer box.pane progressbar {
-  margin: 32px 0 8px;
+window.installer box.whole {
+  margin-top: 32px;
+}
+
+window.installer box.whole > progressbar {
+  margin: 0;
+}
+
+window.installer box.whole > label {
+  color: var(--fg);
 }
 
 window.installer box.stacked box.pane {
@@ -141,14 +149,14 @@ window.installer box.paged list.rows > row label.detail {
 
 window.installer box.paged list.rows > row.quiet label.label,
 window.installer box.paged list.rows > row.fact label.label,
-window.installer box.paged list.rows > row.step.waits label.label {
+window.installer box.paged list.rows > row.group.waits label.label,
+window.installer box.paged list.rows > row.group.waits box.mark {
   color: var(--soft);
 }
 
 window.installer box.paged list.rows > row.quiet label.label,
 window.installer box.paged list.rows > row.said label.label,
-window.installer box.paged list.rows > row.fact label.label,
-window.installer box.paged list.rows > row.step label.label {
+window.installer box.paged list.rows > row.fact label.label {
   font-weight: 400;
 }
 
@@ -169,25 +177,27 @@ window.installer box.side > image {
   color: var(--soft);
 }
 
-window.installer box.paged list.rows > row.step > box {
-  padding: 2px 0;
+window.installer box.paged list.rows > row.group > box {
+  padding: 11px 0;
 }
 
-window.installer box.paged list.rows > row.step > box > box:first-child {
-  min-height: 18pt;
+window.installer box.paged list.rows > row.group > box > box:first-child {
+  min-height: 0;
 }
 
-window.installer box.paged list.rows > row.step box.text {
+window.installer box.paged list.rows > row.group box.text {
   margin: 0;
 }
 
-window.installer box.paged list.rows > row.tail {
-  padding-top: 12px;
+window.installer row.group box.mark {
+  min-height: 16.5pt;
 }
 
-window.installer label.code {
-  color: var(--soft);
-  line-height: 15pt;
+window.installer.large row.group box.mark > :first-child {
+  min-width: 22px;
+  min-height: 22px;
+  transform: scale(2);
+  transform-origin: 0 0;
 }
 
 window.installer box.paged list.rows > row.tile > box {

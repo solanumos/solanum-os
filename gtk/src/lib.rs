@@ -5,6 +5,7 @@ pub mod code;
 pub mod column;
 pub mod face;
 pub mod foot;
+pub mod group;
 pub mod keys;
 pub mod line;
 pub mod log;

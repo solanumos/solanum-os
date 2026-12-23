@@ -84,7 +84,7 @@ impl View {
 
     pub fn steer(self: &Rc<View>, turned: bool, held: Option<Held>) {
         let aim = self.face.borrow_mut().aim.take();
-        let aim = aim.filter(|aim| self.along.get() || !matches!(aim, Aim::Step(_)));
+        let aim = aim.filter(|aim| self.along.get() || !matches!(aim, Aim::Group(_)));
         if aim.is_none() && !turned && held.is_none() {
             return;
         }
@@ -173,8 +173,8 @@ impl View {
                 }
             }
             (Some(Aim::First), _) => self.first(&lines),
-            (Some(Aim::Step(at)), _) => {
-                if let Some(at) = find(&Id::Step(*at)) {
+            (Some(Aim::Group(at)), _) => {
+                if let Some(at) = find(&Id::Group(*at)) {
                     self.reach(&lines[at]);
                 }
             }
@@ -199,8 +199,8 @@ impl View {
         }
     }
 
-    pub fn on_step(&self, step: usize) -> bool {
-        self.on_line(|line| (line.id == Id::Step(step)).then_some(()))
+    pub fn on_group(&self, group: usize) -> bool {
+        self.on_line(|line| (line.id == Id::Group(group)).then_some(()))
             .is_some()
     }
 

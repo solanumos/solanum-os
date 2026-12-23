@@ -14,6 +14,7 @@ const GAP: i32 = 16;
 const APART: i32 = 24;
 const SMALL: i32 = 64;
 const LARGE: i32 = 256;
+const PERCENT: i32 = 4;
 
 pub struct Pane {
     pub root: gtk::Box,
@@ -23,6 +24,7 @@ pub struct Pane {
     place: gtk::Label,
     title: gtk::Label,
     lead: gtk::Box,
+    whole: gtk::Box,
     bar: gtk::ProgressBar,
     done: gtk::Label,
 }
@@ -59,8 +61,16 @@ impl Pane {
         title.add_css_class("title");
         let place = label("", "place");
         place.set_wrap(false);
-        let bar = gtk::ProgressBar::new();
+        let bar = gtk::ProgressBar::builder()
+            .hexpand(true)
+            .valign(gtk::Align::Center)
+            .build();
         bar.update_property(&[Property::Label(&t("The whole install", &[]))]);
+        let done = label("", "about");
+        done.add_css_class("figures");
+        done.set_wrap(false);
+        done.set_width_chars(PERCENT);
+        done.set_xalign(1.0);
         let pane = Pane {
             root: gtk::Box::new(gtk::Orientation::Vertical, 0),
             words: gtk::Box::new(gtk::Orientation::Vertical, 0),
@@ -69,20 +79,24 @@ impl Pane {
             place,
             title,
             lead: gtk::Box::new(gtk::Orientation::Vertical, GAP),
+            whole: gtk::Box::new(gtk::Orientation::Horizontal, GAP),
             bar,
-            done: label("", "about"),
+            done,
         };
         pane.root.add_css_class("pane");
+        pane.root.set_hexpand(false);
         pane.words.add_css_class("words");
         pane.lead.add_css_class("lead");
+        pane.whole.add_css_class("whole");
+        pane.whole.append(&pane.bar);
+        pane.whole.append(&pane.done);
         for each in [&pane.place, &pane.title] {
             each.set_valign(gtk::Align::BaselineFill);
             pane.head.append(each);
         }
         pane.words.append(&pane.head);
         pane.words.append(&pane.lead);
-        pane.words.append(&pane.bar);
-        pane.words.append(&pane.done);
+        pane.words.append(&pane.whole);
         let between = gtk::Box::builder().vexpand(true).build();
         pane.root.append(&column(&pane.words));
         pane.root.append(&between);
@@ -131,8 +145,7 @@ impl Pane {
         }
         self.logo.size(if large { LARGE } else { SMALL });
         self.logo.moves(sheet.done.is_some());
-        self.bar.set_visible(sheet.done.is_some());
-        self.done.set_visible(sheet.done.is_some());
+        self.whole.set_visible(sheet.done.is_some());
         if let Some(done) = sheet.done {
             self.bar.set_fraction(done);
             self.done.set_text(&format!("{:.0}%", done * 100.0));

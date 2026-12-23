@@ -13,6 +13,7 @@ use os_core::talk::Heard;
 use solanum_common::status::Status;
 use solanum_common::words::t;
 
+use crate::group;
 use crate::sheet::{Id, Leaf, Sheet};
 use crate::work::{Outside, Told, Work};
 
@@ -33,7 +34,7 @@ pub enum Aim {
     On(Id),
     After(Id),
     Next,
-    Step(usize),
+    Group(usize),
 }
 
 pub struct Face {
@@ -89,7 +90,7 @@ impl Face {
         self.aim = Some(match (fault, self.desk.page, self.leaf) {
             (Some(field), _, _) => Aim::On(Id::Field(field)),
             (None, Page::Review, Leaf::First) => Aim::Next,
-            (None, Page::Installing, _) => Aim::On(Id::Step(0)),
+            (None, Page::Installing, _) => Aim::On(Id::Group(0)),
             _ => Aim::First,
         });
     }
@@ -359,17 +360,17 @@ impl Face {
         self.desk.lists = lists;
     }
 
-    fn walks(&mut self, step: usize) {
+    fn walks(&mut self, group: usize) {
         self.aim = match self.aim.take() {
-            None | Some(Aim::Step(_)) => Some(Aim::Step(step)),
-            Some(Aim::On(Id::Step(_))) => Some(Aim::On(Id::Step(step))),
+            None | Some(Aim::Group(_)) => Some(Aim::Group(group)),
+            Some(Aim::On(Id::Group(_))) => Some(Aim::On(Id::Group(group))),
             aim => aim,
         };
     }
 
     pub fn told(&mut self, told: Told) {
         let page = self.desk.page;
-        let step = self.desk.progress.running();
+        let group = group::at(&self.desk.progress);
         match told {
             Told::Listed(lists) => self.listed(*lists),
             Told::Looked(looked) => {
@@ -394,8 +395,8 @@ impl Face {
                 self.desk.note = Some((Status::Fail, why));
             }
         }
-        let now = self.desk.progress.running();
-        if let Some(now) = now.filter(|now| step != Some(*now)) {
+        let now = group::at(&self.desk.progress);
+        if now != group {
             self.walks(now);
         }
         self.settled(page);

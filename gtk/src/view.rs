@@ -17,6 +17,7 @@ use crate::board::Board;
 use crate::column::column;
 use crate::face::Face;
 use crate::foot::Foot;
+use crate::group;
 use crate::keys::Keys;
 use crate::line::{Did, Heard, Line, field_in};
 use crate::pane::{self, Pane};
@@ -26,8 +27,7 @@ use crate::work::Told;
 const TICK: Duration = Duration::from_millis(40);
 const ROOMY: (i32, i32) = (1600, 900);
 const TALL: i32 = 700;
-const TAIL: i32 = 760;
-const QUARTER: u64 = 25;
+const QUARTERS: f64 = 4.0;
 const REAL: &str = "Every start asks for this password before a keyboard can be drawn on the screen, so a real one has to be connected then";
 
 type Place = (Stage, Leaf);
@@ -50,9 +50,9 @@ pub struct View {
     body: gtk::Box,
     pane: Pane,
     shape: RefCell<Option<Shape>>,
-    step: Cell<Option<usize>>,
+    group: Cell<usize>,
     pub along: Cell<bool>,
-    quarter: Cell<u64>,
+    quarter: Cell<f64>,
     noted: RefCell<Option<(Status, String)>>,
     due: Cell<bool>,
     size: Cell<(i32, i32)>,
@@ -140,9 +140,9 @@ impl View {
             body: gtk::Box::new(gtk::Orientation::Horizontal, 0),
             pane: Pane::new(),
             shape: RefCell::default(),
-            step: Cell::new(None),
+            group: Cell::new(0),
             along: Cell::new(false),
-            quarter: Cell::new(0),
+            quarter: Cell::new(0.0),
             noted: RefCell::default(),
             due: Cell::new(false),
             size: Cell::new((0, 0)),
@@ -312,7 +312,7 @@ impl View {
             }
             let own = (
                 matches!(item, Item::Disk(..) | Item::Refused(..)),
-                matches!(item, Item::Step(..) | Item::Mark(..)),
+                matches!(item, Item::Mark(..)),
             );
             if own != ways {
                 self.page.lines(own.0);
@@ -338,9 +338,7 @@ impl View {
         let desk = &face.desk;
         let title = format!("{} · {}", t("SolanumOS installer", &[]), sheet.title);
         self.window.set_title(Some(&title));
-        let Wants {
-            keys: drawn, large, ..
-        } = self.access.wants.get();
+        let Wants { keys: drawn, .. } = self.access.wants.get();
         let hero = !desk.page.asks() || desk.page == Stage::Welcome;
         let tall = self.size.get().1 >= TALL && !drawn;
         self.pane.show(sheet, hero && tall);
@@ -350,9 +348,6 @@ impl View {
             let item = sheet.body.iter().find(|(id, _)| *id == line.id);
             if let Some((_, item)) = item {
                 line.update(item, desk);
-            }
-            if line.id == Id::Tail {
-                line.row.set_visible(self.size.get().1 >= TAIL && !large);
             }
         }
         self.foot.update(&sheet.foot);
@@ -377,27 +372,28 @@ impl View {
             true => gtk::AccessibleAnnouncementPriority::Medium,
             false => gtk::AccessibleAnnouncementPriority::High,
         };
-        let progress = &face.desk.progress;
-        let installing = face.desk.page == Stage::Installing;
-        let step = progress.running().filter(|_| installing);
-        let before = self.step.get().filter(|_| !turned);
-        self.step.set(step.or(before));
-        if let Some(at) = step.filter(|at| before != Some(*at)) {
-            let along = self.on_step(before.unwrap_or(0));
-            self.along.set(along);
-            let (all, title) = (progress.marks.len(), &progress.marks[at].title);
-            said.push(match turned || along {
-                true => t("Step %d of %d", &[&(at + 1), &all]),
-                false => t("Step %d of %d: %s", &[&(at + 1), &all, title]),
-            });
-        }
-        let quarter = progress.percent.filter(|_| installing).unwrap_or(0) / QUARTER;
-        if self.quarter.replace(quarter) != quarter && quarter > 0 {
-            said.push(format!("{}%", quarter * QUARTER));
+        said.extend(self.works_on(sheet, group::at(&face.desk.progress), turned));
+        let quarter = (sheet.done.unwrap_or(0.0) * QUARTERS).floor();
+        if self.quarter.replace(quarter) != quarter && quarter > 0.0 {
+            said.push(format!("{:.0}%", quarter * 100.0 / QUARTERS));
         }
         if !said.is_empty() {
             self.window.announce(&said.join(". "), how);
         }
+    }
+
+    fn works_on(&self, sheet: &Sheet, group: usize, turned: bool) -> Option<String> {
+        let title = sheet.body.iter().find_map(|(id, item)| match item {
+            Item::Group(one) if *id == Id::Group(group) => Some(one.title.clone()),
+            _ => None,
+        })?;
+        let before = self.group.replace(group);
+        if turned || before == group {
+            return None;
+        }
+        let along = self.on_group(before);
+        self.along.set(along);
+        (!along).then_some(title)
     }
 
     pub fn enlarge(&self) {

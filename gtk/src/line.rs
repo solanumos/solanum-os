@@ -4,19 +4,19 @@ use std::rc::Rc;
 use os_core::answers::Field;
 use os_core::desk::{Desk, YES};
 use os_core::rows::{Act, Button, Entry, Kind};
-use solanum_common::look::Row;
 use solanum_common::look::gtk;
 use solanum_common::look::gtk::accessible::{Property, State};
 use solanum_common::look::gtk::prelude::*;
 use solanum_common::look::gtk::{gdk, pango};
+use solanum_common::look::{Mark, Row};
 use solanum_common::status::Status;
 use solanum_common::words::t;
 
+use crate::group::Group;
 use crate::pane::label;
 use crate::sheet::{Id, Item, Said};
 use crate::tile;
 
-const LAST: usize = 4;
 const GAP: i32 = 8;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -44,6 +44,7 @@ pub struct Line {
     pub takes: Takes,
     shown: RefCell<Option<Item>>,
     own: Option<gtk::Label>,
+    mark: Option<Mark>,
 }
 
 pub fn field_in(widget: &gtk::Widget) -> Option<gtk::Editable> {
@@ -104,11 +105,29 @@ fn beside(row: &Row, widget: &impl IsA<gtk::Widget>) {
     }
 }
 
-fn percent(row: &Row) -> gtk::Label {
-    let words = label("", "detail");
-    words.update_state(&[State::Hidden(true)]);
-    beside(row, &words);
-    words
+fn marked(row: &Row) -> Mark {
+    let mark = Mark::new(Status::NotRun);
+    let sign = mark.widget();
+    sign.set_valign(gtk::Align::Start);
+    sign.update_state(&[State::Hidden(true)]);
+    if let Some(word) = sign.last_child() {
+        word.set_visible(false);
+    }
+    if let Some([_, line]) = parts(row) {
+        line.prepend(sign);
+    }
+    mark
+}
+
+fn spoken(status: Status) -> String {
+    let word = match status {
+        Status::Pass => "Done",
+        Status::Running => "Running",
+        Status::NotRun => "Not yet",
+        Status::Warn => "Warning",
+        Status::Fail => "Failed",
+    };
+    t(word, &[])
 }
 
 fn valued(row: &Row, opens: bool) -> gtk::Label {
@@ -197,7 +216,7 @@ impl Line {
             )
         };
         let still = |row: Row, class: &str| (classed(row, class), Takes::Nothing);
-        let mut own = None;
+        let (mut own, mut mark) = (None, None);
         let (row, takes) = match item {
             Item::Heading(text, Some(button)) => {
                 let (act, tell) = (button.act.clone(), heard.clone());
@@ -215,19 +234,10 @@ impl Line {
                 own = Some(valued(&row, false));
                 still(row, "fact")
             }
-            Item::Step(mark, _) => {
-                let row = Row::note(&mark.title, "");
-                own = Some(percent(&row));
-                still(row, "step")
-            }
-            Item::Tail => {
-                let words = label("", "code");
-                words.set_wrap(false);
-                words.set_ellipsize(pango::EllipsizeMode::End);
-                let row = Row::note(&t("The log's last lines", &[]), "");
-                instead(&row, &words);
-                own = Some(words);
-                still(row, "tail")
+            Item::Group(group) => {
+                let row = Row::note(&group.title, "");
+                mark = Some(marked(&row));
+                still(row, "group")
             }
             Item::Key(key) => {
                 let row = Row::note(&tile::spelled(key), "");
@@ -260,19 +270,13 @@ impl Line {
             takes,
             shown: RefCell::default(),
             own,
+            mark,
         }
     }
 
     pub fn update(&self, item: &Item, desk: &Desk) {
         if let (Item::Entry(entry, _), false) = (item, self.editing()) {
             self.refill(entry, desk);
-        }
-        if let (Item::Tail, Some(words)) = (item, &self.own) {
-            let log = &desk.progress.log;
-            let last = log[log.len().saturating_sub(LAST)..].join("\n");
-            if words.text() != last {
-                words.set_text(&last);
-            }
         }
         if self.shown.borrow().as_ref() == Some(item) {
             return;
@@ -283,7 +287,7 @@ impl Line {
                 self.row.clone().help(about);
             }
             Item::Fact(_, value) => self.value(value),
-            Item::Step(mark, percent) => self.step(mark.status, *percent),
+            Item::Group(group) => self.group(group),
             Item::Disk(button, about) => {
                 let picked = button.chosen == Some(true);
                 self.row.clone().help(about).tag(&word(picked, "Picked"));
@@ -305,20 +309,16 @@ impl Line {
         self.row.update_property(&[Property::Description(value)]);
     }
 
-    fn step(&self, status: Status, percent: Option<u64>) {
-        let waits = status == Status::NotRun;
-        match waits {
-            true => self.row.add_css_class("waits"),
-            false => self.row.remove_css_class("waits"),
+    fn group(&self, group: &Group) {
+        match group.status {
+            Status::NotRun => self.row.add_css_class("waits"),
+            _ => self.row.remove_css_class("waits"),
         }
-        let before = self.shown.borrow().clone();
-        if !matches!(before, Some(Item::Step(mark, _)) if mark.status == status) {
-            self.row.status((!waits).then_some(status));
+        if let Some(mark) = &self.mark {
+            mark.set(group.status);
         }
-        if let Some(words) = &self.own {
-            let percent = percent.map(|percent| format!("{percent}%"));
-            words.set_text(&percent.unwrap_or_default());
-        }
+        self.row
+            .update_property(&[Property::Description(&spoken(group.status))]);
     }
 
     fn refill(&self, entry: &Entry, desk: &Desk) {

@@ -1,11 +1,13 @@
 use os_core::answers::Field;
 use os_core::desk::{Desk, Page, Wrong};
 use os_core::disks::size;
-use os_core::progress::{Mark, Progress};
+use os_core::progress::Progress;
 use os_core::report::{Erased, Shown};
 use os_core::rows::{Act, Button, Entry, Row};
 use solanum_common::status::Status;
 use solanum_common::words::t;
+
+use crate::group::{self, Group};
 
 const LAST: usize = 8;
 const AFTER: usize = 2;
@@ -26,8 +28,7 @@ pub enum Id {
     Mark(usize),
     Refused(String),
     Fact(String),
-    Step(usize),
-    Tail,
+    Group(usize),
     Key,
     Erased,
     Field(Field),
@@ -46,8 +47,7 @@ pub enum Item {
     Fact(String, String),
     Entry(Entry, Option<Said>),
     Button(Button),
-    Step(Mark, Option<u64>),
-    Tail,
+    Group(Group),
     Key(String),
     Erased(Erased, String, String),
 }
@@ -338,8 +338,8 @@ fn step(progress: &Progress) -> String {
 fn place(desk: &Desk, leaf: Leaf) -> String {
     let Some((at, all)) = desk.page.place() else {
         return match desk.page {
-            Page::Done => String::new(),
-            _ => step(&desk.progress),
+            Page::Stopped => step(&desk.progress),
+            _ => String::new(),
         };
     };
     match desk.reviewing {
@@ -441,12 +441,9 @@ fn whole(progress: &Progress) -> f64 {
 impl Sorter<'_> {
     fn installing(&mut self) {
         let progress = &self.desk.progress;
-        let running = progress.running();
-        for (at, mark) in progress.marks.iter().enumerate() {
-            let percent = progress.percent.filter(|_| running == Some(at));
-            self.add(Id::Step(at), Item::Step(mark.clone(), percent));
+        for (at, group) in group::all(progress).into_iter().enumerate() {
+            self.add(Id::Group(at), Item::Group(group));
         }
-        self.add(Id::Tail, Item::Tail);
         self.sheet.done = Some(whole(progress));
         let rows = self.desk.rows();
         let steps = rows.len().saturating_sub(AFTER);
