@@ -4,6 +4,7 @@ mod front;
 mod hello;
 mod ink;
 mod pictures;
+mod recovery;
 mod sheet;
 mod spread;
 mod stage;

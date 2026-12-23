@@ -60,6 +60,33 @@
   line-height: 15pt;
 }
 
+.page > box.said {
+  margin-top: 16px;
+}
+
+.said > box.mark {
+  margin-top: 3pt;
+}
+
+.said label.word {
+  min-width: 0;
+}
+
+.page > button {
+  margin-top: 24px;
+}
+
+.tick {
+  min-width: 7.5pt;
+  min-height: 7.5pt;
+  box-shadow: inset 0 0 0 1px var(--fg-2);
+}
+
+.done .tick {
+  background-color: var(--fg);
+  box-shadow: none;
+}
+
 .step {
   min-width: 6pt;
   min-height: 6pt;

@@ -7,6 +7,7 @@ use solanum_common::look::{Hints, Slide, Span, Stops};
 use solanum_common::words::t;
 
 use crate::hello::Hello;
+use crate::recovery::Recovery;
 use crate::sheet::{Hint, Page};
 use crate::spread::{BESIDE, LOW, Spread, grown};
 use crate::stage::Stage;
@@ -51,7 +52,7 @@ impl Window {
         window.set_title(Some(&t("Welcome", &[])));
         let [wide, high] = size(&window);
         window.set_default_size(wide, high);
-        let pages: Vec<Rc<dyn Page>> = vec![Hello::new()];
+        let pages: Vec<Rc<dyn Page>> = vec![Hello::new(), Recovery::new()];
         let room = gtk::Stack::new();
         room.set_vhomogeneous(false);
         let window = Rc::new(Window {

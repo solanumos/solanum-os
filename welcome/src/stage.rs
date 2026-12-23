@@ -10,6 +10,7 @@ use crate::pictures;
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Scene {
     Hello,
+    Key,
 }
 
 pub struct Stage {
@@ -34,7 +35,13 @@ impl Stage {
         if self.scene.replace(Some(scene)) == Some(scene) {
             return;
         }
-        self.art.show(pictures::logo());
-        self.art.play();
+        let rows = match scene {
+            Scene::Hello => pictures::logo(),
+            Scene::Key => pictures::key(),
+        };
+        self.art.show(rows);
+        if scene == Scene::Hello {
+            self.art.play();
+        }
     }
 }
