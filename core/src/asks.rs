@@ -7,6 +7,7 @@ use crate::desk::{Desk, Page};
 use crate::disks::{SMALLEST, size};
 use crate::report::{Report, Shown};
 use crate::rows::{Act, Button, Entry, Kind, Row, fact, heading, words};
+use crate::texts::other_letters;
 
 const FIRMWARE: &str = "secure-boot";
 const LEGACY: &str = "legacy";
@@ -179,9 +180,18 @@ impl Desk {
         rows
     }
 
+    fn typing(&self) -> Row {
+        let keyboard = &self.wishes().keyboard;
+        let words = match other_letters(keyboard) {
+            true => {
+                "The keyboard types English letters here and at every start. Alt and Shift together switch it to %s."
+            }
+            false => "The keyboard is %s, here and at every start.",
+        };
+        Row::Words(t(words, &[&label(&self.lists.layouts, keyboard)]))
+    }
+
     fn lock(&self) -> Vec<Row> {
-        let layout = label(&self.lists.layouts, &self.wishes().keyboard);
-        let typing = "The keyboard is %s, here and at every start.";
         vec![
             words(
                 "Every start asks for the disk password first. Without it nothing on the disk can be read, so keep it somewhere safe.",
@@ -193,7 +203,7 @@ impl Desk {
                 "At least 12 characters, with a capital letter and a sign: English letters, digits, signs and spaces",
             ),
             self.hidden(Field::Twice, "Again", "The same once more"),
-            Row::Words(t(typing, &[&layout])),
+            self.typing(),
             Row::Gap,
             Entry::switch(
                 Field::Key,
