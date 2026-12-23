@@ -364,8 +364,12 @@ fn lock_problems(image: &Image, lock: &Lock) -> Vec<Problem> {
     problems
 }
 
+pub fn holds(listing: &str, piece: &str) -> bool {
+    there(&paths(listing), &links(listing), piece)
+}
+
 pub fn splashes(listing: &str) -> bool {
-    there(&paths(listing), &links(listing), SPLASH)
+    holds(listing, SPLASH)
 }
 
 pub fn only_console(problem: &Problem) -> bool {

@@ -1,7 +1,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
 use std::io::ErrorKind;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use solanum_common::run::{Limit, Output};
 use solanum_common::words::t;
@@ -240,7 +240,7 @@ fn sourced(places: &Places) -> Result<String, String> {
 
 pub fn settings(places: &Places) -> Result<String, String> {
     match written(places)?.is_empty() {
-        true => Ok(String::new()),
+        true => Ok(sourced(places).unwrap_or_default()),
         false => sourced(places),
     }
 }
@@ -339,9 +339,14 @@ pub fn on_splash(yours: &Yours) -> Result<bool, String> {
 }
 
 pub fn saved(places: &Places, runs: &mut dyn Runs, yours: &Yours) {
-    if yours.console && places.keymaps().is_dir() {
-        let name = format!("cached_UTF-8_{}.kmap.gz", backspace(&yours.settings));
-        let place = places.keymaps().join(name).to_string_lossy().into_owned();
+    let name = format!("cached_UTF-8_{}.kmap.gz", backspace(&yours.settings));
+    let place = places.keymaps().join(name);
+    let wanted = match yours.chosen() {
+        true => places.keymaps().is_dir(),
+        false => place.exists(),
+    };
+    if yours.console && wanted {
+        let place = place.to_string_lossy().into_owned();
         let command = Command {
             program: SAVES,
             args: vec!["--save-keyboard".to_string(), place],
@@ -374,17 +379,25 @@ pub fn typed(keymap: &Keymap, yours: &Yours, on_splash: bool) -> Result<Option<S
     if keymap.types(LETTER) {
         return Ok(None);
     }
-    let layouts = texts::layouts(&yours.settings);
-    let all = [LAYOUT, VARIANT].map(|key| texts::value(&yours.settings, key));
-    let first = us_first(all);
-    let own = !texts::value(&yours.settings, "KMAP").is_empty();
+    let value = |key: &str| texts::value(&yours.settings, key);
+    let layouts = Some(value(LAYOUT)).filter(|layouts| !layouts.is_empty());
+    let all = [layouts.unwrap_or(USUAL), value(VARIANT)];
+    let (starts, first) = (each(all)[0][0], us_first(all));
+    let own = !value("KMAP").is_empty();
     match keymap.behind && chooses(yours, on_splash) {
-        true if on_splash || own || keymap.switches => {
-            Ok(Some(t(SWITCHED, &[&layouts[0], &first])))
-        }
-        true => Err(t(STUCK, &[&layouts[0], &first])),
+        true if on_splash || own || keymap.switches => Ok(Some(t(SWITCHED, &[&starts, &first]))),
+        true => Err(t(STUCK, &[&starts, &first])),
         false if all[1].contains(',') => Err(t(MUTE, &[&all[0], &first])),
         false => Err(t(MUTE, &[&named(all), &first])),
+    }
+}
+
+pub fn on_console(places: &Places, runs: &mut dyn Runs) -> Result<bool, String> {
+    let yours = yours(places)?;
+    match chosen(runs, &yours) {
+        Ok(keymap) => Ok(typed(&keymap, &yours, false).is_ok()),
+        Err(why) if yours.chosen() => Err(why),
+        Err(_) => Ok(true),
     }
 }
 
@@ -449,4 +462,45 @@ pub fn judged(
         None => Output::default(),
     };
     Ok(problems(listing, &splash, &console, keyboard, wanted))
+}
+
+fn asked(keyboard: &str) -> Vec<[&str; 2]> {
+    let mut found = pairs(&texts::splash(keyboard));
+    if found.is_empty() {
+        found.push([USUAL, ""]);
+    }
+    found
+}
+
+pub fn left(
+    runs: &mut dyn Runs,
+    image: &Path,
+    listing: &str,
+    yours: &Yours,
+) -> Result<(Option<Keymap>, Vec<Problem>), String> {
+    let mut file = |name: &str| runs.run(&bootimage::file(image, name), &[]);
+    let mut found = Vec::new();
+    if bootimage::splashes(listing) && bootimage::holds(listing, SPLASH) {
+        let splash = file(SPLASH)?;
+        if !splash.ok() || asked(&splash.text()) != asked(&yours.written) {
+            found.push(Problem::Splash);
+        }
+    }
+    if !yours.console || !bootimage::holds(listing, LOADER.trim_start_matches("usr/")) {
+        return Ok((None, found));
+    }
+    let loader = file(LOADER)?;
+    let console = match loaded(&loader.text()) {
+        Some(place) => file(place.trim_start_matches('/'))?,
+        None => loader,
+    };
+    let (loads, usual) = (Keymap::parse(&console.text()), chosen(runs, yours).ok());
+    let same = match &usual {
+        Some(usual) => loads == *usual,
+        None => loads.types(LETTER),
+    };
+    if !console.ok() || !same && loads != Keymap::default() {
+        found.push(Problem::Console);
+    }
+    Ok((usual, found))
 }

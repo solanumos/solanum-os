@@ -1,10 +1,19 @@
 #!/bin/sh
 debian=/etc/kernel/postinst.d/dracut.debian
 checked=/usr/lib/solanum/boot-image
+[ -x "$debian" ] || exit 0
+case "$#$1" in
+1*.old)
+  [ "$(linux-version list | linux-version sort | tail -n 1)" = "$1" ] || exit 0
+  set -- "$(linux-version list | grep -v '\.old$' | linux-version sort | tail -n 1)"
+  ;;
+esac
 image="/boot/initrd.img-$1"
 refused="/var/lib/solanum/system/refused/$1"
-[ -x "$debian" ] || exit 0
-[ "$INITRD" != No ] || exit 0
+if [ "$INITRD" = No ]; then
+  [ -z "$1" ] || rm -f "$refused"
+  exit 0
+fi
 case "$DEB_MAINT_PARAMS" in
 "" | *configure*) ;;
 *) exit 0 ;;
@@ -20,10 +29,11 @@ if "$checked" "$@"; then
   [ ! -e "$refused" ] || { rm -f "$refused" && again; }
   exit 0
 fi
-if [ -e "$image" ] && [ "$2" -nt "$image" ]; then
-  mkdir -p "${refused%/*}" && : >"$refused" && again
+if [ -n "$2" ] && { [ ! -e "$image" ] || [ "$2" -nt "$image" ]; }; then
+  mkdir -p "${refused%/*}" && : >"$refused"
+  [ ! -e "$image" ] || again
 fi
-if [ -n "$DEBCONF_RECONFIGURE" ]; then
+if [ -n "$DEBCONF_RECONFIGURE" ] && [ -n "$2" ]; then
   echo "Once that's put right, sudo dpkg-reconfigure ${DPKG_MAINTSCRIPT_PACKAGE:-linux-image-$1} builds the boot image" >&2
   exit 1
 fi
