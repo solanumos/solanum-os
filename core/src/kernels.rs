@@ -208,6 +208,12 @@ pub fn startable(places: &Places, release: &str, package: Option<&str>) -> Resul
             &[&release],
         ));
     }
+    if refused(places, release) {
+        return Err(t(
+            "%s has no boot image made for it, so it may not start",
+            &[&release],
+        ));
+    }
     if !places.modules().join(release).join("modules.dep").is_file() {
         return Err(t(
             "%s has no modules in /lib/modules, so it can't start",
