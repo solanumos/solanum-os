@@ -11,6 +11,7 @@ use solanum_common::look::gtk::{self, gio, glib};
 use solanum_common::{log, look, words};
 use solanum_os_gtk::access::Access;
 use solanum_os_gtk::face::Face;
+use solanum_os_gtk::screen;
 use solanum_os_gtk::view::View;
 use solanum_os_gtk::work::{Told, Worker};
 
@@ -94,6 +95,9 @@ fn main() -> ExitCode {
     log::start("solanum-os-gtk");
     words::start("solanum-os");
     without_readers();
+    if let Err(why) = screen::fit() {
+        log::warn(format_args!("the screen keeps its scale: {why}"));
+    }
     glib::set_prgname(Some(ID));
     let app = gtk::Application::builder()
         .application_id(ID)

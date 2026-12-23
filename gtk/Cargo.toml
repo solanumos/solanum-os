@@ -11,3 +11,5 @@ os-core.workspace = true
 libc.workspace = true
 serde.workspace = true
 serde_json.workspace = true
+wayland-client = "0.31.8"
+wayland-protocols-wlr = { version = "0.3.6", features = ["client"] }
