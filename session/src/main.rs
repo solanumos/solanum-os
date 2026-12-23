@@ -15,7 +15,7 @@ fn window() -> Command {
     let kept = kept::place().and_then(|path| Kept::read(&path));
     let wishes = kept.map_or_else(desk::wishes_here, |kept| kept.wishes);
     let mut command = Command::new(CAGE);
-    command.args(["-s", "--", WINDOW]);
+    command.args(["-d", "-s", "--", WINDOW]);
     command.envs(keyboard(&wishes.keyboard));
     command.env(LATE_KEYBOARDS.0, LATE_KEYBOARDS.1);
     command

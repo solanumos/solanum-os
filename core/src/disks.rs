@@ -216,12 +216,15 @@ impl Device {
         self.path.strip_prefix(MAPPED).unwrap_or(&self.path)
     }
 
-    pub fn name(&self) -> String {
-        let model = match self.model.as_str() {
+    pub fn title(&self) -> String {
+        match self.model.as_str() {
             "" => t("Disk", &[]),
             model => model.to_string(),
-        };
-        format!("{model} ({}, {})", self.short(), size(self.size))
+        }
+    }
+
+    pub fn name(&self) -> String {
+        format!("{} ({}, {})", self.title(), self.short(), size(self.size))
     }
 
     pub fn id(&self) -> String {
@@ -266,6 +269,12 @@ impl Device {
         self.partitions().into_iter().any(|part| {
             part.part_id.eq_ignore_ascii_case(id) && part.part_name == UNFINISHED && !id.is_empty()
         })
+    }
+
+    pub fn installed(&self) -> Option<&Device> {
+        self.partitions()
+            .into_iter()
+            .find(|part| part.system == LUKS && INSTALLED.contains(&part.part_name.as_str()))
     }
 
     pub fn extended(&self) -> bool {

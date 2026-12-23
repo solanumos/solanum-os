@@ -47,4 +47,15 @@
     <annotate key="org.freedesktop.policykit.exec.path">/usr/lib/solanum/os-install</annotate>
     <annotate key="org.freedesktop.policykit.exec.argv1">save-log</annotate>
   </action>
+  <action id="org.solanumos.installer.confirm-key">
+    <description>Tell the new system that its recovery key was typed back</description>
+    <message>Only the installer on SolanumOS's stick can confirm a recovery key</message>
+    <defaults>
+      <allow_any>no</allow_any>
+      <allow_inactive>no</allow_inactive>
+      <allow_active>no</allow_active>
+    </defaults>
+    <annotate key="org.freedesktop.policykit.exec.path">/usr/lib/solanum/os-install</annotate>
+    <annotate key="org.freedesktop.policykit.exec.argv1">confirm-key</annotate>
+  </action>
 </policyconfig>

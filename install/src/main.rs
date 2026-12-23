@@ -10,6 +10,7 @@ use std::process::{self, Command, ExitCode};
 use std::sync::atomic::{AtomicBool, Ordering};
 
 use os_core::apply::{self, FAILED, Places, REFUSED};
+use os_core::confirm::{self, Confirm};
 use os_core::disks::Disks;
 use os_core::guard::{self, Wiping};
 use os_core::hands::Face;
@@ -25,8 +26,8 @@ use solanum_common::events::{self, Event, Kind};
 use solanum_common::log;
 use solanum_common::words::{self, t};
 
-const USAGE: &str = "usage: os-install plan|apply|save-key|save-log <REQUEST";
-const VERBS: [&str; 4] = ["plan", "apply", "save-key", "save-log"];
+const USAGE: &str = "usage: os-install plan|apply|save-key|save-log|confirm-key <REQUEST";
+const VERBS: [&str; 5] = ["plan", "apply", "save-key", "save-log", "confirm-key"];
 const ENDS: [libc::c_int; 5] = [
     libc::SIGINT,
     libc::SIGTERM,
@@ -168,8 +169,17 @@ fn save(verb: &str) -> Result<String, String> {
     Ok(t("Saved to %s as %s", &[&stick.name, &paper.name]))
 }
 
-fn saved(verb: &str) -> ExitCode {
-    let (kind, text, code) = match save(verb) {
+fn confirm_key() -> Result<String, String> {
+    guard();
+    let asked: Confirm = asked()?;
+    let _held = turn::mine("os-install")?;
+    confirm::confirmed(&mut Here::default(), &Disks::read()?, &asked)?;
+    log::info("the recovery key was typed back, so its mark is gone");
+    Ok(t("The new system knows that you have the key", &[]))
+}
+
+fn told(done: Result<String, String>) -> ExitCode {
+    let (kind, text, code) = match done {
         Ok(text) => (Kind::Ok, text, ExitCode::SUCCESS),
         Err(why) => (Kind::Fail, why, ExitCode::FAILURE),
     };
@@ -202,8 +212,10 @@ fn main() -> ExitCode {
             REFUSED
         }));
     }
-    if verb != "plan" {
-        return saved(verb);
+    match verb {
+        "plan" => {}
+        "confirm-key" => return told(confirm_key()),
+        _ => return told(save(verb)),
     }
     match plan() {
         Ok(()) => ExitCode::SUCCESS,

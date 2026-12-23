@@ -8,9 +8,9 @@ use serde::{Deserialize, Serialize};
 use solanum_common::words::t;
 
 use crate::answers;
-use crate::commands::{self, Command};
+use crate::commands;
 use crate::disks::{Disks, Stick};
-use crate::hands::Hands;
+use crate::hands::{Hands, ran};
 use crate::recovery;
 
 pub const FOLDER: &str = "/run/solanum/stick";
@@ -137,15 +137,6 @@ pub fn find(disks: &Disks, asked: &Save) -> Result<Stick, String> {
     })
 }
 
-fn ran(hands: &mut dyn Hands, command: &Command) -> Result<(), String> {
-    let output = hands.run(command, None, &mut |_| {})?;
-    let errors = output.errors();
-    match output.ok() {
-        true => Ok(()),
-        false => Err(errors.trim().lines().last().unwrap_or_default().to_string()),
-    }
-}
-
 pub fn keep(
     hands: &mut dyn Hands,
     stick: &Stick,
@@ -155,10 +146,10 @@ pub fn keep(
     let (name, place) = (&stick.name, folder.to_string_lossy());
     let failed = |words: &str, why: &dyn std::fmt::Display| t(words, &[name, why]);
     fs::create_dir_all(folder).map_err(|error| failed("%s can't be opened: %s", &error))?;
-    ran(hands, &commands::mount_stick(stick, &place))
+    ran(hands, &commands::mount_stick(stick, &place), None)
         .map_err(|why| failed("%s can't be opened: %s", &why))?;
     let written = paper.write(folder);
-    let closed = ran(hands, &commands::unmount_stick(&place));
+    let closed = ran(hands, &commands::unmount_stick(&place), None);
     written.map_err(|error| failed("Nothing was saved to %s: %s", &error))?;
     let words =
         "The file is on %s, but the stick is still open: take it out only after the restart (%s)";

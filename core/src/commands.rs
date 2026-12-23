@@ -199,6 +199,10 @@ fn make_folders(places: &[&str]) -> Command {
     )
 }
 
+pub fn make_folder(place: &str) -> Command {
+    make_folders(&[place])
+}
+
 pub fn let_go(disk: &Device, holds: &Holds) -> Vec<(Gone, Command)> {
     let places = holds.places(&disk.kname).into_iter();
     let mut all: Vec<(Gone, Command)> = places
@@ -341,6 +345,20 @@ pub fn mount_system(ids: &Ids) -> Vec<Command> {
     all.push(make_folders(&["/boot/efi"]));
     all.push(command("mount", &[&partition(&ids.efi), &at("/boot/efi")]));
     all
+}
+
+pub fn open_again(root: &str) -> Command {
+    let mut open = Command::from(luks::open(root, MAPPER));
+    open.input = Some(Secret::RecoveryKey);
+    open
+}
+
+pub fn mount_again() -> [Command; 2] {
+    let root = VOLUMES[0];
+    [
+        make_folders(&["/"]),
+        mount_volume(&root.mounting(), root.place),
+    ]
 }
 
 pub fn copy() -> Command {

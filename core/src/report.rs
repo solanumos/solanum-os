@@ -43,9 +43,11 @@ pub struct Said {
 pub struct Shown {
     pub path: String,
     pub name: String,
+    pub title: String,
     pub words: String,
     pub size: u64,
     pub id: String,
+    pub serial: String,
     pub external: bool,
     pub encrypted: bool,
     pub contents: String,
@@ -56,6 +58,7 @@ pub struct Shown {
 #[derive(Clone, Debug, PartialEq, Eq, Deserialize, Serialize)]
 pub struct Part {
     pub path: String,
+    pub title: String,
     pub size: u64,
     pub words: String,
 }
@@ -216,9 +219,11 @@ fn shown(disks: &Disks, disk: &Device) -> Shown {
     Shown {
         path: disk.path.clone(),
         name: disk.short().to_string(),
+        title: disk.title(),
         words: disk.name(),
         size: disk.size,
         id: disk.id(),
+        serial: disk.serial.clone(),
         external: disk.external(),
         encrypted: disk.encrypted(),
         contents: contents.word().to_string(),
@@ -228,7 +233,7 @@ fn shown(disks: &Disks, disk: &Device) -> Shown {
 }
 
 fn part(part: &Device) -> Part {
-    let name = match (part.part_name.as_str(), part.system.as_str()) {
+    let title = match (part.part_name.as_str(), part.system.as_str()) {
         ("", "") => t("Nothing the installer knows", &[]),
         ("", system) => system.to_string(),
         (name, "") => name.to_string(),
@@ -237,7 +242,8 @@ fn part(part: &Device) -> Part {
     Part {
         path: part.path.clone(),
         size: part.size,
-        words: format!("{} · {} · {name}", part.short(), size(part.size)),
+        words: format!("{} · {} · {title}", part.short(), size(part.size)),
+        title,
     }
 }
 

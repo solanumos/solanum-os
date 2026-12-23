@@ -8,6 +8,7 @@ use solanum_common::words::t;
 use crate::answers::Wishes;
 use crate::bootimage;
 use crate::commands::{self, Command, Gone, MAKES_KEYMAPS, POOL_LIST, TARGET};
+use crate::confirm;
 use crate::disks::Device;
 use crate::drivers::{self, Card, Driver};
 use crate::holds::Holds;
@@ -449,12 +450,24 @@ fn log() -> Step {
     log
 }
 
-fn closing(disk: &Device, ids: &Ids) -> Step {
-    let mut work = run(vec![
+fn mark_of_the_key() -> [Work; 2] {
+    let mark = format!("{}/{}", confirm::FOLDER, confirm::MARK);
+    [
+        Work::Run(commands::make_folder(confirm::FOLDER)),
+        write(&mark, String::new()),
+    ]
+}
+
+fn closing(wishes: &Wishes, disk: &Device, ids: &Ids) -> Step {
+    let mut work = Vec::new();
+    if wishes.key {
+        work.extend(mark_of_the_key());
+    }
+    work.extend(run(vec![
         commands::write_out(),
         commands::unmount_system(),
         commands::close_disk(),
-    ]);
+    ]));
     work.push(Work::Name {
         disk: Same::of(disk),
         root: ids.root.clone(),
@@ -479,7 +492,7 @@ pub fn whole(wishes: &Wishes, disk: &Device, holds: &Holds, ids: &Ids, machine: 
         boot_loader(),
         restore_point(),
         log(),
-        closing(disk, ids),
+        closing(wishes, disk, ids),
     ];
     for (at, (step, title)) in steps.iter_mut().zip(titles()).enumerate() {
         step.number = at + 1;
