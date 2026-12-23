@@ -1,6 +1,7 @@
 /usr/bin/solanum-kernel
 /usr/bin/solanum-boot
 /usr/bin/solanum-disk
+/usr/bin/solanum-driver
 /usr/lib/solanum/os-helper
 /usr/lib/solanum/doctor.d/os
 /usr/bin/solanum-reset

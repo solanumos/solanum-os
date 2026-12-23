@@ -1,5 +1,6 @@
 mod boot;
 mod disk;
+mod driver;
 mod keep;
 mod newest;
 mod once;
@@ -18,6 +19,7 @@ const SECONDS: &str = "[1-9]|[12][0-9]|30";
 const MOST: usize = 20;
 const COLOURS: usize = 4;
 const ASKS: Duration = Duration::from_secs(30 * 60);
+const DRIVER: Duration = Duration::from_secs(4 * 60 * 60);
 
 fn main() -> ExitCode {
     words::start("solanum-os");
@@ -119,6 +121,15 @@ fn main() -> ExitCode {
         .describe(
             &t("Build the boot image again", &[]),
             &t("Building the boot image needs an administrator", &[]),
+        )
+        .verb("driver", "nvidia|nouveau", driver::run)
+        .within(DRIVER)
+        .describe(
+            &t("Choose the driver of an NVIDIA card", &[]),
+            &t(
+                "Choosing the driver of an NVIDIA card needs an administrator",
+                &[],
+            ),
         )
         .verb("look", "", disk::look)
         .describe(

@@ -14,6 +14,7 @@ pub mod disks;
 pub mod drivers;
 pub mod ends;
 pub mod facts;
+pub mod graphics;
 pub mod groups;
 pub mod grub;
 pub mod guard;

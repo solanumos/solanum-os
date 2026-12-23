@@ -23,6 +23,11 @@ Description: The tools that look after Solanum once it's installed
  unlocks the disk with the TPM and a PIN. Nothing that opens the disk goes
  before something else has just been shown to open it.
  .
+ solanum-driver says which driver an NVIDIA card runs on, and changes it: to
+ NVIDIA's own, from NVIDIA's repository and with its open kernel module, or back
+ to nouveau. It takes effect after a restart, and a driver no desktop came up
+ with makes room for nouveau at the start after that.
+ .
  solanum-reset puts one tool, or all of them, back to the defaults. Your own
  files for it move aside for 30 days, and one command puts them back. Your
  documents, pictures, passwords and keys never move.

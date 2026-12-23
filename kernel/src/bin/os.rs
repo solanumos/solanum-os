@@ -1,7 +1,8 @@
 use std::env;
 use std::process::ExitCode;
 
-use os_core::kernels::{self, Kernel, Kernels, Start};
+use os_core::graphics::{Aside, Graphics};
+use os_core::kernels::{self, Kernel, Kernels, Lack, Start};
 use os_core::look::{self, Fit};
 use os_core::places::Places;
 use os_core::{state, unconfirmed};
@@ -72,7 +73,12 @@ fn refused(found: &Kernels) {
     let (Some(newest), Some(first)) = (found.newest(), found.first.as_deref()) else {
         return;
     };
-    if newest != first {
+    if newest != first && found.lack == Lack::Driver {
+        let words = "NVIDIA's driver isn't built for the newest kernel, %s, so the computer goes on starting %s";
+        let fix = "Updates of the driver bring the kernel along. sudo dkms autoinstall -k %s tries again now, or says why it can't";
+        let words = t(words, &[&newest, &first]);
+        finding("newest-kernel", "warn", &words, &t(fix, &[&newest]), "");
+    } else if newest != first {
         let words = match found.starting().as_deref() == Some(first) {
             true => t(
                 "The newest kernel, %s, has no boot image made for it, so the computer starts %s",
@@ -89,6 +95,29 @@ fn refused(found: &Kernels) {
         };
         finding("newest-kernel", "warn", &words, &fix, "");
     }
+}
+
+fn driver() {
+    let now = Graphics::of(&Places::default(), Vec::new());
+    let Some(version) = now.version else {
+        return;
+    };
+    let (words, fix) = match now.aside {
+        Some(Aside::Failed) => (
+            "No desktop came up with NVIDIA's driver %s on Linux %s, so nouveau is used",
+            "solanum-driver nvidia gives it another try",
+        ),
+        Some(Aside::Unbuilt) => (
+            "NVIDIA's driver %s isn't built for Linux %s, so nouveau is used",
+            "solanum-driver nvidia builds it, or says why it can't",
+        ),
+        _ => ("NVIDIA's driver %s is built for Linux %s", ""),
+    };
+    let status = if fix.is_empty() { "pass" } else { "warn" };
+    let words = t(words, &[&version, &now.kernel]);
+    let fix = Some(fix).filter(|fix| !fix.is_empty());
+    let fix = fix.map_or_else(String::new, |fix| t(fix, &[]));
+    told("nvidia-driver", "packages", status, [&words, &fix, ""]);
 }
 
 fn image(found: &Kernels) {
@@ -212,6 +241,7 @@ fn main() -> ExitCode {
                 Ok(found) => {
                     kept(&found);
                     refused(&found);
+                    driver();
                     image(&found);
                 }
                 Err(why) => finding("kept-kernel", "skip", &why, "", ""),

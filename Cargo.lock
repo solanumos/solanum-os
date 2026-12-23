@@ -1416,6 +1416,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "solanum-driver"
+version = "0.1.0"
+dependencies = [
+ "os-core",
+ "serde_json",
+ "solanum-common",
+]
+
+[[package]]
 name = "solanum-kernel"
 version = "0.1.0"
 dependencies = [
