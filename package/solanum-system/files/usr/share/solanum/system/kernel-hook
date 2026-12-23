@@ -23,7 +23,7 @@ fi
 if [ -e "$image" ] && [ "$2" -nt "$image" ]; then
   mkdir -p "${refused%/*}" && : >"$refused" && again
 fi
-if [ -n "$DEBCONF_RECONFIGURE" ]; then
+if [ -n "$DEBCONF_RECONFIGURE" ] && [ -n "$2" ]; then
   echo "Once that's put right, sudo dpkg-reconfigure ${DPKG_MAINTSCRIPT_PACKAGE:-linux-image-$1} builds the boot image" >&2
   exit 1
 fi
