@@ -85,6 +85,16 @@ impl Keyboard {
     }
 }
 
+pub fn stays(splash: bool, why: &str) -> String {
+    let words = match splash {
+        true => "The splash stays off. %s",
+        false => {
+            "The splash stays, since the console would ask for the disk password without it. %s"
+        }
+    };
+    t(words, &[&why])
+}
+
 pub fn lacking(
     places: &Places,
     runs: &mut dyn Runs,
@@ -100,14 +110,8 @@ pub fn lacking(
     }
     let image = read(runs, &place)?;
     let read = Keyboard::read(places, runs, &place, &image);
-    let stays = match splash {
-        true => "The splash stays off. %s",
-        false => {
-            "The splash stays, since the console would ask for the disk password without it. %s"
-        }
-    };
     let typed = read.and_then(|found| Ok((found.yours.console, found.typed(splash)?)));
-    let (known, typed) = typed.map_err(|why| t(stays, &[&why]))?;
+    let (known, typed) = typed.map_err(|why| stays(splash, &why))?;
     let older = !known && typed.soft.contains(&Problem::Splash);
     Ok((older || !typed.hard.is_empty()).then_some(release))
 }

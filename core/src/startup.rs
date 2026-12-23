@@ -9,6 +9,7 @@ use solanum_common::words::t;
 use crate::grub::{self, Grub};
 use crate::images;
 use crate::kernels;
+use crate::keymap;
 use crate::modules;
 use crate::options::{self, NO_SPLASH, SPLASH};
 use crate::places::Places;
@@ -372,23 +373,39 @@ impl Boot<'_> {
         }
     }
 
-    fn typable(&mut self, choices: &Choices) -> Result<(), String> {
-        let now = Now::read(self.places)?;
-        let then = now.with(&Choices::read(self.places)?, choices);
-        let splash = options::splash_types(&then);
-        if splash == options::splash_types(&now.words) {
-            return Ok(());
-        }
-        let Some(release) = images::lacking(self.places, self.runs, splash)? else {
-            return Ok(());
-        };
+    fn image(&mut self, release: &str) -> Result<(), String> {
         let words = t("Building the boot image for %s", &[&release]);
         self.say(Kind::Busy, &words);
-        let needs = images::needs(self.places, &release)?;
+        let needs = images::needs(self.places, release)?;
         if let Some(note) = images::build(self.places, self.runs, &needs)? {
             self.say(Kind::Warn, &note);
         }
         Ok(())
+    }
+
+    fn typable(&mut self, choices: &Choices) -> Result<Option<String>, String> {
+        let now = Now::read(self.places)?;
+        let then = now.with(&Choices::read(self.places)?, choices);
+        let splash = options::splash_types(&then);
+        if splash == options::splash_types(&now.words) {
+            return Ok(None);
+        }
+        let Some(release) = images::lacking(self.places, self.runs, splash)? else {
+            return Ok(None);
+        };
+        if splash && !keymap::on_console(self.places, self.runs)? {
+            return Ok(Some(release));
+        }
+        let built = self.image(&release);
+        built.map_err(|why| images::stays(splash, &why))?;
+        Ok(None)
+    }
+
+    fn grub(&mut self) -> Grub<'_> {
+        Grub {
+            places: self.places,
+            runs: self.runs,
+        }
     }
 
     fn written(
@@ -396,13 +413,19 @@ impl Boot<'_> {
         choices: &Choices,
         right: impl Fn(&str) -> Result<(), String>,
     ) -> Result<String, String> {
-        self.typable(choices)?;
-        let mut grub = Grub {
-            places: self.places,
-            runs: self.runs,
-        };
-        grub.changed(OWN, choices.text().as_deref(), right)?;
-        Ok(grub.menu())
+        let after = self.typable(choices)?;
+        let file = self.places.more_grub_settings().join(OWN);
+        let fresh = (file, choices.text().map(String::into_bytes));
+        let before = self.grub().written(&[fresh], right)?;
+        let menu = self.grub().menu();
+        if let Some(Err(why)) = after.map(|release| self.image(&release)) {
+            let why = images::stays(true, &why);
+            return Err(match self.grub().put_back(&before) {
+                Ok(()) => why,
+                Err(left) => format!("{why}. {left}"),
+            });
+        }
+        Ok(menu)
     }
 
     fn say(&mut self, kind: Kind, text: &str) {

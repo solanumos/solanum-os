@@ -392,6 +392,15 @@ pub fn typed(keymap: &Keymap, yours: &Yours, on_splash: bool) -> Result<Option<S
     }
 }
 
+pub fn on_console(places: &Places, runs: &mut dyn Runs) -> Result<bool, String> {
+    let yours = yours(places)?;
+    match chosen(runs, &yours) {
+        Ok(keymap) => Ok(typed(&keymap, &yours, false).is_ok()),
+        Err(why) if yours.chosen() => Err(why),
+        Err(_) => Ok(true),
+    }
+}
+
 pub fn load(text: &str) -> Result<(), String> {
     let limit = Limit::secs(LONGEST).english().feed(text);
     let output = limit.capture("loadkeys", &["--quiet", "-"]);
