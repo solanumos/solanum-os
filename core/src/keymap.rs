@@ -50,6 +50,12 @@ pub struct Yours {
     pub console: bool,
 }
 
+impl Yours {
+    pub fn chosen(&self) -> bool {
+        !texts::layouts(&self.settings).is_empty()
+    }
+}
+
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Keymap {
     keys: BTreeMap<(u16, usize), String>,
@@ -193,19 +199,16 @@ pub fn settings(places: &Places) -> Result<String, String> {
     }
 }
 
-pub fn yours(places: &Places) -> Result<Option<Yours>, String> {
+pub fn yours(places: &Places) -> Result<Yours, String> {
     let (written, settings) = (written(places)?, settings(places)?);
-    if texts::layouts(&settings).is_empty() {
-        return Ok(None);
-    }
     let value = |key: &str| texts::value(&settings, key);
     let unicode = value("CHARMAP") == "UTF-8";
     let console = unicode && value("KMAP").is_empty() && value("XKBRULES").is_empty();
-    Ok(Some(Yours {
+    Ok(Yours {
         written,
         settings,
         console,
-    }))
+    })
 }
 
 fn plain(value: &str) -> bool {
@@ -218,29 +221,41 @@ fn lines<'a>(read: &[(&str, &'a str)], key: &str) -> Vec<&'a str> {
     ours.map(|(_, value)| *value).collect()
 }
 
+fn meant([layout, variant]: [&str; 2]) -> [&str; 2] {
+    match layout.is_empty() {
+        true => [USUAL, ""],
+        false => [layout, variant],
+    }
+}
+
 fn pairs<'a>(read: &[(&str, &'a str)]) -> Vec<[&'a str; 2]> {
     let mut variants = lines(read, VARIANT);
     if variants.is_empty() {
         variants.push("");
     }
-    let with = |layout: &'a str| variants.iter().map(move |variant| [layout, *variant]);
+    let with = |layout: &'a str| {
+        variants
+            .iter()
+            .map(move |variant| meant([layout, *variant]))
+    };
     lines(read, LAYOUT).into_iter().flat_map(with).collect()
 }
 
 fn named([layout, variant]: [&str; 2]) -> String {
-    let layout = if layout.is_empty() { USUAL } else { layout };
     format!("{layout} {variant}").trim_end().to_string()
 }
 
 pub fn on_splash(yours: &Yours) -> Result<bool, String> {
     let read = texts::splash(&yours.written);
-    let wanted = [LAYOUT, VARIANT].map(|key| texts::value(&yours.settings, key));
+    let wanted = meant([LAYOUT, VARIANT].map(|key| texts::value(&yours.settings, key)));
     let (taken, strange): (Vec<[&str; 2]>, Vec<[&str; 2]>) = pairs(&read)
         .into_iter()
         .partition(|pair| pair.iter().all(|value| plain(value)));
     if let Some(other) = taken.iter().find(|pair| **pair != wanted) {
-        let words = "The boot splash would ask for the disk password on the keyboard layout %s, and everything else here uses %s. In /etc/default/keyboard, write XKBLAYOUT and XKBVARIANT once each, as in XKBLAYOUT=\"%s\", with nothing before or after";
-        return Err(t(words, &[&named(*other), &named(wanted), &wanted[0]]));
+        let words = "The boot splash would ask for the disk password on the keyboard layout %s, and everything else here uses %s. In /etc/default/keyboard, write XKBLAYOUT and XKBVARIANT once each, as in XKBLAYOUT=\"%s\", with no space at the = and nothing before or after";
+        let layout = if yours.chosen() { wanted[0] } else { other[0] };
+        let example = texts::typable(layout).join(",");
+        return Err(t(words, &[&named(*other), &named(wanted), &example]));
     }
     Ok(strange.is_empty() && !taken.is_empty())
 }

@@ -48,10 +48,11 @@ pub fn keyboard(
     place: &Path,
     image: &Image,
 ) -> Result<Keyboard, String> {
-    let Some(yours) = keymap::yours(places)? else {
-        return Ok(Keyboard::default());
-    };
+    let yours = keymap::yours(places)?;
     let on_splash = splash_types(places, image) && keymap::on_splash(&yours)?;
+    if !yours.chosen() {
+        return Ok(Keyboard::default());
+    }
     let (wanted, note) = keymap::typed(runs, &yours, on_splash)?;
     let mut file = |name: &str| runs.run(&bootimage::file(place, name), &[]);
     let mut problems = keymap::judged(&image.listing, &yours.written, &wanted, &mut file)?;
@@ -113,7 +114,8 @@ fn made(
     wants: Wants,
 ) -> Result<Option<String>, String> {
     if root::encrypted(places) {
-        if let Some(yours) = keymap::yours(places)? {
+        let yours = keymap::yours(places)?;
+        if yours.chosen() {
             keymap::saved(places, runs, &yours);
         }
     }
