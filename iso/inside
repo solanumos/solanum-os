@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 shopt -s nullglob
+source /src/image/room
 
 lower=/work/lower
 root=/work/root
@@ -14,15 +15,12 @@ open_image() {
   mkdir -p "$lower" /work/upper /work/overlay "$root"
   unsquashfs -force -quiet -no-progress -dest "$lower" /out/image.squashfs
   mount -t overlay overlay -o "lowerdir=$lower,upperdir=/work/upper,workdir=/work/overlay,redirect_dir=off,metacopy=off,index=off" "$root"
-  mount --bind /proc "$root/proc"
-  mount --rbind --make-rslave /sys "$root/sys"
-  mount --rbind --make-rslave /dev "$root/dev"
-  mount -t tmpfs -o mode=755 tmpfs "$root/run"
+  room "$root"
 }
 
 close_image() {
-  umount -R "$root/run" "$root/dev" "$root/sys" "$root/proc"
-  umount "$root"
+  leave "$root"
+  umount "$root" || umount -l "$root"
 }
 
 add_layer() {
@@ -30,8 +28,6 @@ add_layer() {
   mkdir "$root/run/archive"
   mount --bind /work/archive "$root/run/archive"
   printf 'deb [trusted=yes] file:/run/archive iso main\n' >"$root/run/archive.list"
-  printf '#!/bin/sh\nexit 101\n' >"$root/usr/sbin/policy-rc.d"
-  chmod 755 "$root/usr/sbin/policy-rc.d"
   local apt=(env INITRD=No DEBIAN_FRONTEND=noninteractive apt-get --option=Dir::Etc::SourceList=/run/archive.list
     --option=Dir::Etc::SourceParts=/dev/null --option=Dir::Etc::PreferencesParts=/dev/null --option=APT::Install-Recommends=true)
   chroot "$root" "${apt[@]}" --error-on=any update
@@ -39,7 +35,6 @@ add_layer() {
   chroot "$root" "${apt[@]}" --yes install "${wanted[@]}"
   chroot "$root" systemd-sysusers
   chroot "$root" id installer >/dev/null || stop "the user installer wasn't made"
-  rm "$root/usr/sbin/policy-rc.d"
   while IFS= read -r -d '' file; do
     target="$root/${file#/src/iso/layer/}"
     [[ -d ${target%/*} ]] || install -d -m 755 "${target%/*}"
@@ -83,6 +78,7 @@ pack_layer() {
   rm -f "$upper"/boot/initrd* "$upper/etc/.pwd.lock" "$upper"/var/cache/apt/*.bin "$upper"/var/lib/dpkg/*-old "$upper"/etc/{passwd,shadow,group,gshadow}-
   find "$upper/var/lib/apt/lists" -type f -delete 2>/dev/null || true
   find "$upper/var/log" -type f -delete 2>/dev/null || true
+  find "$upper/tmp" "$upper/var/tmp" -mindepth 1 -delete 2>/dev/null || true
   env -u SOURCE_DATE_EPOCH mksquashfs "$upper" /work/iso/solanum/installer.squashfs -comp zstd -Xcompression-level 19 -b 1M -noappend -no-progress \
     -xattrs-exclude '^trusted\.overlay\.(origin|impure|nlink|uuid)$' \
     -all-time "$SOURCE_DATE_EPOCH" -mkfs-time "$SOURCE_DATE_EPOCH" -processors "${JOBS:-4}"

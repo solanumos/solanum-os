@@ -1,20 +1,19 @@
 #!/usr/bin/env bash
 set -euo pipefail
 shopt -s nullglob
+source /src/image/room
 
 root=/work/try
+trap 'leave "$root"' EXIT
 for driver in open closed; do
   echo "Trying NVIDIA's $driver driver in the image, as the installer does"
+  leave "$root"
   find "$root" -xdev -delete 2>/dev/null || true
   unsquashfs -quiet -no-progress -dest "$root" /out/image.squashfs
-  mkdir -p "$root/run/solanum-pool"
-  mount --bind /proc "$root/proc"
-  mount --rbind --make-rslave /dev "$root/dev"
+  room "$root"
+  mkdir "$root/run/solanum-pool"
   mount --bind /out/pool "$root/run/solanum-pool"
-  trap 'umount -R "$root/run/solanum-pool" "$root/dev" "$root/proc"' EXIT
   printf 'deb [signed-by=/usr/share/keyrings/solanum.asc] file:/run/solanum-pool pool main\n' >"$root/run/solanum-pool.list"
-  printf '#!/bin/sh\nexit 101\n' >"$root/usr/sbin/policy-rc.d"
-  chmod 755 "$root/usr/sbin/policy-rc.d"
   apt=(env INITRD=No DEBIAN_FRONTEND=noninteractive apt-get --option=Dir::Etc::SourceList=/run/solanum-pool.list
     --option=Dir::Etc::SourceParts=/dev/null --option=Dir::Etc::Preferences=/dev/null --option=Dir::Etc::PreferencesParts=/dev/null)
   kernels=("$root"/boot/vmlinuz-*)
@@ -29,6 +28,4 @@ for driver in open closed; do
     exit 1
   }
   echo "NVIDIA's $driver module built for $release"
-  umount -R "$root/run/solanum-pool" "$root/dev" "$root/proc"
-  trap - EXIT
 done

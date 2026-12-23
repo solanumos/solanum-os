@@ -1,0 +1,29 @@
+room() {
+  local root="$1" node
+  mount -t proc -o ro proc "$root/proc"
+  mount -t sysfs -o ro,nosuid,nodev,noexec sys "$root/sys"
+  mount -t tmpfs -o mode=755 tmpfs "$root/dev"
+  for node in null zero full random urandom tty; do
+    : >"$root/dev/$node"
+    mount --bind "/dev/$node" "$root/dev/$node"
+  done
+  mkdir "$root/dev/pts" "$root/dev/shm"
+  mount -t devpts -o noexec,nosuid,gid=5,mode=620,ptmxmode=666 devpts "$root/dev/pts"
+  ln -s pts/ptmx "$root/dev/ptmx"
+  ln -s /proc/self/fd "$root/dev/fd"
+  for node in 0:stdin 1:stdout 2:stderr; do
+    ln -s "/proc/self/fd/${node%:*}" "$root/dev/${node#*:}"
+  done
+  mount -t tmpfs -o mode=755 tmpfs "$root/run"
+  mkdir "$root/run/lock"
+  printf '#!/bin/sh\nexit 101\n' >"$root/usr/sbin/policy-rc.d"
+  chmod 755 "$root/usr/sbin/policy-rc.d"
+}
+
+leave() {
+  local root="$1" place
+  rm -f "$root/usr/sbin/policy-rc.d"
+  for place in run dev sys proc; do
+    ! mountpoint -q "$root/$place" || umount -R "$root/$place" || umount -R -l "$root/$place"
+  done
+}
