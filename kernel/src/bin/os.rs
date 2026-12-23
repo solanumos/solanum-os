@@ -1,7 +1,7 @@
 use std::env;
 use std::process::ExitCode;
 
-use os_core::kernels::{self, Kernels, Start};
+use os_core::kernels::{self, Kernel, Kernels, Start};
 use os_core::look::{self, Fit};
 use os_core::places::Places;
 use os_core::state;
@@ -56,16 +56,15 @@ fn refused(found: &Kernels) {
     };
     if newest != first {
         let words = "The newest kernel, %s, has no boot image, so the computer starts %s";
-        let packaged = found
-            .kernels
-            .last()
-            .is_some_and(|last| last.package.is_some());
-        let fix = match packaged {
-            true => "sudo dpkg --configure -a builds one, or says why it can't",
-            false => "Install it again, which builds one or says why it can't",
+        let fix = match found.kernels.last().and_then(Kernel::builder) {
+            Some(command) => t("%s builds one, or says why it can't", &[&command]),
+            None => t(
+                "Install it again, which builds one or says why it can't",
+                &[],
+            ),
         };
         let words = t(words, &[&newest, &first]);
-        finding("newest-kernel", "warn", &words, &t(fix, &[]), "");
+        finding("newest-kernel", "warn", &words, &fix, "");
     }
 }
 

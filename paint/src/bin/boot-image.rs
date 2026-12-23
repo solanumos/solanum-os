@@ -8,8 +8,9 @@ use os_core::{bootimage, kernels, look};
 use solanum_common::words::{self, t};
 
 const PACKAGE: &str = "DEB_MAINT_PARAMS";
+const AGAIN: &str = "DEBCONF_RECONFIGURE";
 
-fn built(release: &str, installed: bool) -> Result<(), String> {
+fn built(release: &str, installed: bool, again: bool) -> Result<(), String> {
     let places = Places::default();
     if !kernels::releases(&places.boot()).contains(&release.to_string()) {
         return Err(t("There's no kernel %s in /boot", &[&release]));
@@ -23,7 +24,7 @@ fn built(release: &str, installed: bool) -> Result<(), String> {
     let made = images::needs(&places, release)
         .and_then(|needs| images::build_for(&places, &mut here, &needs, wants));
     let words = made.inspect_err(|why| {
-        if installed {
+        if installed && !again {
             let _ = look::kept(&places, release, why);
         }
     })?;
@@ -45,8 +46,8 @@ fn main() -> ExitCode {
             return ExitCode::from(2);
         }
     };
-    let installed = env::var_os(PACKAGE).is_some_and(|params| !params.is_empty());
-    match built(release, installed || kernel) {
+    let given = |name: &str| env::var_os(name).is_some_and(|value| !value.is_empty());
+    match built(release, given(PACKAGE) || kernel, given(AGAIN)) {
         Ok(()) => ExitCode::SUCCESS,
         Err(why) => {
             eprintln!("{why}");

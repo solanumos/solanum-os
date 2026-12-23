@@ -44,6 +44,17 @@ pub struct Kernels {
     pub once: Option<Start>,
 }
 
+impl Kernel {
+    pub fn builder(&self) -> Option<String> {
+        let package = self.package.as_ref()?;
+        let whole = status(package).is_ok_and(|state| state.chars().nth(1) == Some('i'));
+        Some(match whole {
+            true => format!("sudo dpkg-reconfigure {package}"),
+            false => "sudo dpkg --configure -a".to_string(),
+        })
+    }
+}
+
 fn chunks(text: &str) -> Vec<(bool, &str)> {
     let mut chunks = Vec::new();
     let mut start = 0;
