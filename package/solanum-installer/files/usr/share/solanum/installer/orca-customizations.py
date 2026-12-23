@@ -1,11 +1,14 @@
 import os
 import time
 
-from orca import input_event_manager
+from orca import focus_manager, input_event_manager
+from orca.ax_object import AXObject
+from orca.ax_utilities import AXUtilities
 from orca.scripts import default
 
 STEP = 0.4
 URGENT = 2
+HIDDEN = "*"
 
 os.environ["DISPLAY"] = ""
 input_event_manager.InputEventManager.start_key_watcher = lambda self: None
@@ -13,6 +16,8 @@ input_event_manager.InputEventManager.start_key_watcher = lambda self: None
 said = [0.0]
 moved = default.Script.locus_of_focus_changed
 announced = default.Script.on_announcement
+inserted = default.Script.on_text_inserted
+deleted = default.Script.on_text_deleted
 
 
 def on_moved(self, event, old_focus, new_focus):
@@ -28,5 +33,29 @@ def on_announced(self, event):
     return announced(self, event)
 
 
+def echo(script, event):
+    field, letter = event.source, event.any_data
+    if not isinstance(letter, str) or len(letter) != 1:
+        return
+    focus = focus_manager.get_manager().get_locus_of_focus()
+    if field != focus and not AXUtilities.is_focused(field):
+        return
+    secret = AXObject.find_ancestor_inclusive(field, AXUtilities.is_password_text)
+    script.presentationInterrupt()
+    script.speak_character(HIDDEN if secret else letter)
+
+
+def on_inserted(self, event):
+    inserted(self, event)
+    echo(self, event)
+
+
+def on_deleted(self, event):
+    deleted(self, event)
+    echo(self, event)
+
+
 default.Script.locus_of_focus_changed = on_moved
 default.Script.on_announcement = on_announced
+default.Script.on_text_inserted = on_inserted
+default.Script.on_text_deleted = on_deleted
