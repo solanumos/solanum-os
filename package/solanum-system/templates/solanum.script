@@ -8,7 +8,6 @@ fun paint(red, green, blue) {
 
 background = paint({{ background_rgb }});
 foreground = paint({{ foreground_rgb }});
-accent = paint({{ accent_rgb }});
 muted = paint({{ muted_rgb }});
 Window.SetBackgroundTopColor(background.red, background.green, background.blue);
 Window.SetBackgroundBottomColor(background.red, background.green, background.blue);
@@ -27,11 +26,27 @@ hold[49] = 3;
 hold[50] = 2;
 hold[51] = 62;
 
+none = -1;
+disk = 0;
+either = 1;
+recovery = 2;
+pin = 3;
+password = 4;
+hint = 5;
+checks = 6;
+wrong = 7;
+wrong_pin = 8;
+pin_failed = 9;
+caps_lock = 10;
+dots = 11;
+field = 12;
+
 burst = Sprite();
-question = Sprite();
-answer = Sprite();
-hint = Sprite();
-note = Sprite();
+heading = Sprite();
+box = Sprite();
+typed = Sprite();
+told = Sprite();
+warning = Sprite();
 message = Sprite();
 
 step = 0;
@@ -39,13 +54,16 @@ shot = [];
 frame = mark;
 left = hold[frame];
 asking = 0;
+patience = 500;
+checking = 0;
+count = 0;
+entry = "";
+missed_now = none;
+caps_now = none;
 keyboard_stays = 1;
 prompt_now = "";
 prompt_before = "";
-answer_words = "";
-note_words = "";
 message_words = "";
-said = "";
 
 fun size() {
   if (Window.GetWidth() >= 2560 || Window.GetHeight() >= 1440)
@@ -58,28 +76,39 @@ fun load() {
     return;
   global.step = size();
   global.side = 128 * step;
-  global.large = "JetBrains Mono " + 18 * step;
-  global.normal = "JetBrains Mono " + 13 * step;
-  global.small = "JetBrains Mono " + 12 * step;
+  global.letters = "JetBrains Mono " + 13 * step;
+  global.sheet = Image("words-" + step + ".png");
   local.strip = Image("burst-" + 4 * step + ".png");
   if (strip)
     for (local.i = 0; i < frames; i++)
       shot[i] = strip.Crop(i * side, 0, side, side);
 }
 
-fun show(sprite, words, colour, font, y) {
-  if (words == "") {
+fun lay(sprite, image, x, y, z) {
+  if (!image) {
     sprite.SetOpacity(0);
     return;
   }
-  local.image = Image.Text(words, colour.red, colour.green, colour.blue, 1, font);
   sprite.SetImage(image);
-  sprite.SetPosition(Window.GetWidth() / 2 - image.GetWidth() / 2, y, 2);
+  sprite.SetPosition(Window.GetWidth() / 2 + x * step, Window.GetHeight() / 2 + y * step, z);
   sprite.SetOpacity(1);
 }
 
-fun middle() {
-  return Window.GetHeight() / 2;
+fun centre(sprite, image, y) {
+  local.x = 0;
+  if (image)
+    x = 0 - image.GetWidth() / 2 / step;
+  lay(sprite, image, x, y, 2);
+}
+
+fun row(at) {
+  if (sheet && at >= 0)
+    return sheet.Crop(0, at * 28 * step, 352 * step, 28 * step);
+}
+
+fun text(words, colour) {
+  if (words != "")
+    return Image.Text(words, colour.red, colour.green, colour.blue, 1, letters);
 }
 
 fun draw() {
@@ -87,71 +116,121 @@ fun draw() {
     burst.SetImage(shot[frame]);
 }
 
-fun caps_lock() {
-  return keyboard_stays && Plymouth.GetCapslockState();
-}
-
-fun say() {
-  local.words = note_words;
-  if (caps_lock())
-    words = "Caps Lock is on";
-  if (words == said)
-    return;
-  global.said = words;
-  show(note, words, foreground, small, middle() + 180 * step);
-}
-
-fun has(text, part) {
-  for (local.at = 0; at + part.Length() <= text.Length(); at++)
-    if (text.SubString(at, at + part.Length()) == part)
+fun has(words, part) {
+  for (local.at = 0; at + part.Length() <= words.Length(); at++)
+    if (words.SubString(at, at + part.Length()) == part)
       return 1;
   return 0;
 }
 
-fun asked(prompt) {
+fun known(prompt) {
   if (prompt == "")
-    return "Password";
+    return password;
   if (has(prompt, "PIN"))
-    return "Your PIN";
+    return pin;
   if (!has(prompt, "solanum"))
-    return prompt;
+    return none;
   if (has(prompt, "passphrase or recovery key"))
-    return "Your disk password, or the recovery key";
+    return either;
   if (has(prompt, "recovery key"))
-    return "Your recovery key";
-  return "Your disk password";
+    return recovery;
+  return disk;
 }
 
-fun show_answer() {
-  show(answer, answer_words + "_", accent, large, middle() + 100 * step);
+fun missed(prompt) {
+  if (prompt_before == "")
+    return none;
+  if (prompt == prompt_before && has(prompt, "PIN"))
+    return wrong_pin;
+  if (prompt == prompt_before)
+    return wrong;
+  if (has(prompt_before, "PIN"))
+    return pin_failed;
+  return none;
+}
+
+fun warn() {
+  local.now = none;
+  if (asking && keyboard_stays && Plymouth.GetCapslockState())
+    now = caps_lock;
+  if (now == caps_now)
+    return;
+  global.caps_now = now;
+  centre(warning, row(now), 162);
+}
+
+fun tell() {
+  local.at = none;
+  if (checking)
+    at = checks;
+  else if (missed_now >= 0)
+    at = missed_now;
+  else if (count == 0)
+    at = hint;
+  centre(told, row(at), 130);
+}
+
+fun fill() {
+  local.shown = count;
+  if (shown > 20)
+    shown = 20;
+  if (entry != "") {
+    local.words = text(entry, foreground);
+    if (words.GetWidth() > 330 * step)
+      words = words.Crop(words.GetWidth() - 330 * step, 0, 330 * step, words.GetHeight());
+    lay(typed, words, -165, 83, 3);
+  } else if (shown == 0) {
+    typed.SetOpacity(0);
+  } else if (sheet) {
+    lay(typed, sheet.Crop(0, dots * 28 * step, shown * 16 * step, 8 * step), -165, 90, 3);
+  } else {
+    local.stars = "";
+    for (local.i = 0; i < shown; i++)
+      stars = stars + "*";
+    centre(typed, text(stars, foreground), 83);
+  }
 }
 
 fun show_question() {
-  show(question, asked(prompt_now), foreground, normal, middle() + 60 * step);
-  show(hint, "Type it, then press Enter", muted, small, middle() + 140 * step);
-  show_answer();
-  note.SetOpacity(0);
-  global.said = "";
-  say();
+  local.at = known(prompt_now);
+  if (sheet && at >= 0)
+    centre(heading, row(at), 30);
+  else
+    centre(heading, text(prompt_now, foreground), 33);
+  if (sheet)
+    centre(box, sheet.Crop(0, field * 28 * step, 352 * step, 50 * step), 69);
+  fill();
+  tell();
+  global.caps_now = none;
+  warn();
 }
 
-fun show_message() {
-  show(message, message_words, foreground, small, middle() + 220 * step);
+fun hide_question() {
+  global.checking = 0;
+  heading.SetOpacity(0);
+  box.SetOpacity(0);
+  typed.SetOpacity(0);
+  told.SetOpacity(0);
 }
 
 fun place() {
   load();
   draw();
-  burst.SetPosition(Window.GetWidth() / 2 - side / 2, middle() - side, 1);
-  show_message();
-  if (asking)
+  burst.SetPosition(Window.GetWidth() / 2 - side / 2, Window.GetHeight() / 2 - 164 * step, 1);
+  centre(message, text(message_words, muted), 220);
+  if (asking || checking)
     show_question();
 }
 
 fun refresh() {
   if (asking) {
-    say();
+    warn();
     return;
+  }
+  if (checking) {
+    global.checking = checking - 1;
+    if (!checking)
+      hide_question();
   }
   global.left = left - 1;
   if (left > 0)
@@ -163,64 +242,55 @@ fun refresh() {
   draw();
 }
 
-fun missed(prompt) {
-  if (prompt_before == "")
-    return "";
-  if (prompt == prompt_before && has(prompt, "PIN"))
-    return "That isn't the PIN. Try again";
-  if (prompt == prompt_before)
-    return "That doesn't open the disk. Try again";
-  if (has(prompt_before, "PIN"))
-    return "The PIN didn't open the disk, so type its password";
-  return "";
-}
-
-fun ask(prompt, words) {
-  global.answer_words = words;
+fun ask(prompt, bullets, words) {
+  global.count = bullets;
+  global.entry = words;
   if (asking && prompt == prompt_now) {
-    show_answer();
+    global.missed_now = none;
+    fill();
+    tell();
     return;
   }
+  global.missed_now = missed(prompt);
   global.asking = 1;
+  global.checking = 0;
   global.prompt_now = prompt;
-  global.note_words = missed(prompt);
   global.frame = mark;
   draw();
   show_question();
 }
 
 fun display_password(prompt, bullets) {
-  local.dot = "• ";
-  if (bullets > 30)
-    dot = "•";
-  local.words = "";
-  for (local.i = 0; i < bullets; i++)
-    words = words + dot;
-  ask(prompt, words);
+  ask(prompt, bullets, "");
 }
 
-fun display_question(prompt, entry) {
-  ask(prompt, entry);
+fun display_question(prompt, words) {
+  ask(prompt, words.Length(), words);
 }
 
 fun display_normal() {
-  if (asking)
-    global.prompt_before = prompt_now;
+  if (!asking)
+    return;
+  global.prompt_before = prompt_now;
   global.asking = 0;
+  global.checking = patience;
   global.left = hold[frame];
-  question.SetOpacity(0);
-  answer.SetOpacity(0);
-  hint.SetOpacity(0);
-  note.SetOpacity(0);
+  warn();
+  tell();
 }
 
-fun display_message(text) {
-  global.message_words = text;
-  show_message();
+fun update_status(words) {
+  if (checking && has(words, "cryptsetup"))
+    hide_question();
 }
 
-fun hide_message(text) {
-  if (text == message_words)
+fun display_message(words) {
+  global.message_words = words;
+  centre(message, text(words, muted), 220);
+}
+
+fun hide_message(words) {
+  if (words == message_words)
     display_message("");
 }
 
@@ -235,6 +305,7 @@ Plymouth.SetRefreshFunction(refresh);
 Plymouth.SetDisplayPasswordFunction(display_password);
 Plymouth.SetDisplayQuestionFunction(display_question);
 Plymouth.SetDisplayNormalFunction(display_normal);
+Plymouth.SetUpdateStatusFunction(update_status);
 Plymouth.SetDisplayMessageFunction(display_message);
 Plymouth.SetHideMessageFunction(hide_message);
 Plymouth.SetDisplayHotplugFunction(display_hotplug);

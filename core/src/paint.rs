@@ -11,8 +11,10 @@ use crate::burst;
 use crate::disk::ran;
 use crate::grub::{self, Before, Fresh, Grub};
 use crate::kernels;
+use crate::letters::Face;
 use crate::luks::{Command, Input};
 use crate::places::Places;
+use crate::question;
 use crate::runs::{Runs, Talks};
 use crate::{bootimage, images};
 
@@ -24,18 +26,20 @@ const SELECTED: usize = 8;
 const BAR: usize = 4;
 const SPLASH: &str = "solanum.script";
 const STRIPS: [(&str, usize); 2] = [("burst-4.png", 4), ("burst-8.png", 8)];
+const SHEETS: [(&str, usize); 2] = [("words-1.png", 1), ("words-2.png", 2)];
 const MENU: &str = "theme.txt";
 const THEMED: &str = "/themes/solanum/theme.txt";
 const LETTERS: &str = "0x20-0x7E,0xA0-0x52F,0x2000-0x206F,0x2190-0x21FF,0x2500-0x259F";
 const CODE: &str = "JetBrains Mono";
 const BODY: &str = "IBM Plex Sans";
+const PLAIN: &str = "0x20-0x7E,0x2026-0x2026";
 const FONTS: [(&str, &str, &str); 3] = [
     ("jetbrains-16.pf2", CODE, "16"),
     ("plex-18.pf2", BODY, "18"),
     ("plex-20.pf2", BODY, "20"),
 ];
 const OURS: &str = "solanum";
-const PIECES: [&str; 13] = [
+const PIECES: [&str; 15] = [
     "plymouthd",
     "plymouthd.conf",
     "solanum.plymouth",
@@ -49,6 +53,8 @@ const PIECES: [&str; 13] = [
     SPLASH,
     STRIPS[0].0,
     STRIPS[1].0,
+    SHEETS[0].0,
+    SHEETS[1].0,
 ];
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -140,13 +146,26 @@ fn filled(places: &Places, colours: &Colours, name: &str) -> Result<Vec<u8>, Str
     filled.map(String::into_bytes).map_err(|why| failed(&why))
 }
 
-fn splash(places: &Places, colours: &Colours) -> Result<Vec<Fresh>, String> {
+fn face(places: &Places, runs: &mut dyn Runs) -> Option<Face> {
+    let size = question::FACE.to_string();
+    let options = ["--no-hinting", "-n", BODY, "-r", PLAIN, "-s", &size];
+    let fresh = places.grub_theme().join("words.new");
+    let data = font(runs, &options, &places.body_font(), &fresh).ok()?;
+    Face::read(&data)
+}
+
+fn splash(places: &Places, runs: &mut dyn Runs, colours: &Colours) -> Result<Vec<Fresh>, String> {
     let folder = places.splash();
     let script = filled(places, colours, SPLASH)?;
     let mut files = vec![(folder.join(SPLASH), Some(script))];
     for (name, scale) in STRIPS {
         let strip = burst::strip(scale, colours.accent)?;
         files.push((folder.join(name), Some(strip)));
+    }
+    let face = face(places, runs);
+    for (name, scale) in SHEETS {
+        let sheet = question::sheet(scale, colours, face.as_ref())?;
+        files.push((folder.join(name), Some(sheet)));
     }
     Ok(files)
 }
@@ -221,7 +240,7 @@ fn put(files: &[Fresh]) -> Result<(), String> {
 
 pub fn afresh(places: &Places, runs: &mut dyn Runs) -> Result<(), String> {
     let colours = chosen(places).unwrap_or_default();
-    put(&splash(places, &colours)?)?;
+    put(&splash(places, runs, &colours)?)?;
     put(&fonts(places, runs, true)?)?;
     put(&menu(places, &colours)?)
 }
@@ -299,7 +318,7 @@ impl Paint<'_> {
         }
         self.runs.without_apt()?;
         let paint = colours.unwrap_or_default();
-        let mut splash = splash(self.places, &paint)?;
+        let mut splash = splash(self.places, self.runs, &paint)?;
         splash.retain(differs);
         let old = !splash.is_empty() || older(self.places, release);
         let text = colours.map(|colours| colours.pairs().join("\n") + "\n");

@@ -88,6 +88,11 @@ impl Places {
             .join("usr/share/fonts/truetype/jetbrains-mono/JetBrainsMono-Regular.ttf")
     }
 
+    pub fn body_font(&self) -> PathBuf {
+        self.0
+            .join("usr/share/fonts/truetype/ibm-plex/IBMPlexSans-Regular.ttf")
+    }
+
     pub fn menu_font(&self) -> PathBuf {
         self.0
             .join("usr/share/fonts/truetype/ibm-plex/IBMPlexSans-Text.ttf")
