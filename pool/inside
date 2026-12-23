@@ -16,6 +16,7 @@ twice="$(cut -d ' ' -f 1 /tmp/pool.lock | sort | uniq -d | tr '\n' ' ')"
   echo "the open and the closed driver ask for other versions of $twice, and one pool can't hold both" >&2
   exit 1
 }
+find /out -maxdepth 1 -name '.pool.*' -exec find {} -delete \;
 new="$(mktemp -d /out/.pool.XXXXXX)"
 chmod 755 "$new"
 /src/image/archive pool "$new" /tmp/pool.lock

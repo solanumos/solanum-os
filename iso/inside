@@ -11,9 +11,14 @@ stop() {
   exit 1
 }
 
+now() {
+  echo "# $1" >&2
+}
+
 open_image() {
+  now "Unpacking the image"
   mkdir -p "$lower" /work/upper /work/overlay "$root"
-  unsquashfs -force -quiet -no-progress -dest "$lower" /out/image.squashfs
+  unsquashfs -force -quiet -no-progress -dest "$lower" /out/image.squashfs >&2
   mount -t overlay overlay -o "lowerdir=$lower,upperdir=/work/upper,workdir=/work/overlay,redirect_dir=off,metacopy=off,index=off" "$root"
   room "$root"
 }
@@ -25,16 +30,17 @@ close_image() {
 
 add_layer() {
   local file target wanted
+  now "Installing the installer over the image"
   mkdir "$root/run/archive"
   mount --bind /work/archive "$root/run/archive"
   printf 'deb [trusted=yes] file:/run/archive iso main\n' >"$root/run/archive.list"
   local apt=(env INITRD=No DEBIAN_FRONTEND=noninteractive apt-get --option=Dir::Etc::SourceList=/run/archive.list
     --option=Dir::Etc::SourceParts=/dev/null --option=Dir::Etc::PreferencesParts=/dev/null --option=APT::Install-Recommends=true)
-  chroot "$root" "${apt[@]}" --error-on=any update
+  chroot "$root" "${apt[@]}" --error-on=any update >&2
   read -r -a wanted <<<"$PACKAGES"
-  chroot "$root" "${apt[@]}" --yes install "${wanted[@]}"
-  chroot "$root" systemd-sysusers
-  chroot "$root" id installer >/dev/null || stop "the user installer wasn't made"
+  chroot "$root" "${apt[@]}" --yes install "${wanted[@]}" >&2
+  chroot "$root" systemd-sysusers >&2
+  chroot "$root" id installer >&2 || stop "the user installer wasn't made"
   while IFS= read -r -d '' file; do
     target="$root/${file#/src/iso/layer/}"
     [[ -d ${target%/*} ]] || install -d -m 755 "${target%/*}"
@@ -52,6 +58,7 @@ add_layer() {
 boot_image() {
   local kernels=("$root"/boot/vmlinuz-*) release pack=--gzip
   release="${kernels[0]##*/vmlinuz-}"
+  now "Building the stick's boot image"
   [[ -d $root/usr/lib/dracut/modules.d/90dmsquash-live ]] || stop "dracut-live isn't in the layer"
   cp -r --no-preserve=ownership /src/iso/dracut/90solanum-live "$root/usr/lib/dracut/modules.d/"
   chmod 755 "$root"/usr/lib/dracut/modules.d/90solanum-live/*.sh
@@ -60,7 +67,7 @@ boot_image() {
   chroot "$root" dracut --force --reproducible --no-hostonly "$pack" --conf /dev/null --confdir /run/dracut.conf.d --tmpdir /run \
     --add "solanum-live" \
     --omit "plymouth drm crypt systemd-cryptsetup btrfs lvm mdraid dmraid multipath network bluetooth fido2 pkcs11 tpm2-tss systemd-pcrphase resume biosdevname nvdimm" \
-    /run/initrd "$release"
+    /run/initrd "$release" >&2
   chroot "$root" lsinitrd /run/initrd >/work/initrd.list
   grep -q 'pre-mount/50.*solanum-layer.sh' /work/initrd.list || stop "the boot image has no solanum-layer.sh"
   grep -q dmsquash-live-root /work/initrd.list || stop "the boot image can't open the stick"
@@ -75,13 +82,14 @@ boot_image() {
 
 pack_layer() {
   local upper=/work/upper
+  now "Packing the installer"
   rm -f "$upper"/boot/initrd* "$upper/etc/.pwd.lock" "$upper"/var/cache/apt/*.bin "$upper"/var/lib/dpkg/*-old "$upper"/etc/{passwd,shadow,group,gshadow}-
   find "$upper/var/lib/apt/lists" -type f -delete 2>/dev/null || true
   find "$upper/var/log" -type f -delete 2>/dev/null || true
   find "$upper/tmp" "$upper/var/tmp" -mindepth 1 -delete 2>/dev/null || true
   env -u SOURCE_DATE_EPOCH mksquashfs "$upper" /work/iso/solanum/installer.squashfs -comp zstd -Xcompression-level 19 -b 1M -noappend -no-progress \
     -xattrs-exclude '^trusted\.overlay\.(origin|impure|nlink|uuid)$' \
-    -all-time "$SOURCE_DATE_EPOCH" -mkfs-time "$SOURCE_DATE_EPOCH" -processors "${JOBS:-4}"
+    -all-time "$SOURCE_DATE_EPOCH" -mkfs-time "$SOURCE_DATE_EPOCH" -processors "${JOBS:-4}" >&2
 }
 
 menu() {
@@ -103,6 +111,7 @@ menu() {
 
 fill_iso() {
   local iso=/work/iso locks=(/locks/image.lock /locks/iso.lock)
+  now "Filling the ISO"
   mkdir -p "$iso"/{LiveOS,.disk,boot/grub/themes,EFI/BOOT,pool}
   cp /out/image.squashfs "$iso/LiveOS/squashfs.img"
   if [[ -s /out/drivers ]]; then
@@ -122,6 +131,8 @@ fill_iso() {
 
 write_iso() {
   local iso=/work/iso stamp
+  now "Writing the ISO"
+  rm -f /out/solanum.iso.new
   stamp="$(date -u -d "@$SOURCE_DATE_EPOCH" +%Y%m%d%H%M%S00)"
   find "$iso" -exec touch -h -d "@$SOURCE_DATE_EPOCH" {} +
   truncate -s 16M /work/efi.img
@@ -134,7 +145,7 @@ write_iso() {
     -partition_offset 16 -append_partition 2 C12A7328-F81F-11D2-BA4B-00A0C93EC93B /work/efi.img -appended_part_as_gpt \
     --gpt_disk_guid 5010a4d0-0000-4000-8000-"${stamp:2:12}" \
     -eltorito-alt-boot -e --interval:appended_partition_2:all:: -no-emul-boot \
-    -output /out/solanum.iso.new "$iso"
+    -output /out/solanum.iso.new "$iso" >&2
   mv /out/solanum.iso.new "/out/$NAME.iso"
   (cd /out && sha256sum "$NAME.iso" >"$NAME.iso.sha256")
 }
