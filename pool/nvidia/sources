@@ -1,0 +1,10 @@
+egl-wayland2 the MIT licence, which asks for no source
+egl-x11 the MIT licence, which asks for no source
+nvidia-egl-gbm the MIT licence, which asks for no source
+nvidia-graphics-drivers NVIDIA's own licence, and it gives out no source
+nvidia-kmod-open it holds its own source, and is built where it's installed
+nvidia-modprobe given
+nvidia-open it only names other packages
+nvidia-persistenced given
+nvidia-settings given
+nvidia-xconfig given
