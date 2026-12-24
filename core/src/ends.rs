@@ -119,7 +119,7 @@ impl Desk {
         rows.extend(said.map(Row::Words));
         if self.built() {
             rows.push(words(
-                "If the screen stays black after the restart, hold the power button until the computer is off, and switch it on again. It then uses nouveau, the free driver",
+                "If the screen stays black after the restart, hold the power button until the computer is off, and switch it on again. It then uses nouveau",
             ));
         }
         rows.extend(progress.told());
