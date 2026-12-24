@@ -1,0 +1,41 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+here="$(cd "$(dirname "$0")/.." && pwd)"
+work="${SOLANUM_ISO:-$HOME/Developer/solanum-work/iso}"
+date="$(cat "$here/image/date")"
+limit=""
+if [[ ${1:-} == --download && ${2:-} =~ ^[0-9]+$ && $# -eq 2 ]]; then
+  limit="$2"
+elif (($#)); then
+  cat >&2 <<'WORDS'
+usage: iso/sources [--download MEGABYTES]: lists the Debian sources of all that's on the ISO, and puts them into one archive beside it
+  --download MEGABYTES  fetch them from the snapshot of image/date, saying how much first, and not one of them if it's more
+WORDS
+  exit 1
+fi
+command -v docker >/dev/null || {
+  echo "The packages are read in Docker, and there's no docker on this computer" >&2
+  exit 1
+}
+isos=("$work"/out/solanumos-*.iso)
+[[ ${#isos[@]} -eq 1 && -f ${isos[0]} ]] || {
+  echo "There's no ISO in $work/out yet, so iso/make comes first" >&2
+  exit 1
+}
+name="$(basename "${isos[0]}" .iso)"
+cmp -s "$work/locks/image.lock" "$work/out/image.lock" || {
+  echo "The packages were fetched again after $name was built, so iso/make's steps image and iso come first" >&2
+  exit 1
+}
+network=none
+[[ -z $limit ]] || network=bridge
+mkdir -p "$work/sources"
+docker run --rm --init --network "$network" --pull never --platform linux/amd64 --ulimit nofile=1024:65536 \
+  ${SOLANUM_MEMORY:+--memory "$SOLANUM_MEMORY"} ${SOLANUM_CPUS:+--cpus "$SOLANUM_CPUS"} \
+  -v "$here:/src:ro" -v "$work/mirror:/mirror:ro" -v "$work/locks:/locks:ro" -v "$work/out:/out" -v "$work/sources:/sources" \
+  -e "NAME=$name" -e "LIMIT=$limit" -e "OWNER=$(id -u):$(id -g)" \
+  -e "DEBIAN=https://snapshot.debian.org/archive/debian/$date" -e "SECURITY=https://snapshot.debian.org/archive/debian-security/$date" \
+  -e "EPOCH=$(date -u -j -f %Y%m%dT%H%M%SZ "$date" +%s 2>/dev/null || date -u -d "${date:0:8} ${date:9:2}:${date:11:2}:${date:13:2}" +%s)" \
+  solanum-suite timeout --kill-after=30 86400 bash -c \
+  'status=0; python3 -I /src/iso/offer || status=$?; chown -R "$OWNER" /sources /out 2>/dev/null || true; exit "$status"'

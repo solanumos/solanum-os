@@ -124,6 +124,9 @@ fill_iso() {
   cp -r --no-preserve=mode "$lower/boot/grub/themes/solanum" "$iso/boot/grub/themes/"
   menu >"$iso/boot/grub/grub.cfg"
   grub-script-check "$iso/boot/grub/grub.cfg"
+  dpkg-query -S /usr/lib/shim/{shim,mm}x64.efi.signed /usr/lib/grub/x86_64-efi-signed/gcdx64.efi.signed | cut -d : -f 1 | sort -u |
+    xargs dpkg-query -W -f '${source:Package} (= ${source:Version}), ${Built-Using}\n' | tr , '\n' |
+    sed -nE 's/^ *([^ ]+) \(= *([^)]+)\).*/\1 \2/p' | LC_ALL=C sort -u >/out/boot.sources
   cp /usr/lib/shim/shimx64.efi.signed "$iso/EFI/BOOT/BOOTX64.EFI"
   cp /usr/lib/shim/mmx64.efi.signed "$iso/EFI/BOOT/mmx64.efi"
   cp /usr/lib/grub/x86_64-efi-signed/gcdx64.efi.signed "$iso/EFI/BOOT/grubx64.efi"
