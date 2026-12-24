@@ -1,21 +1,6 @@
 use std::time::{SystemTime, UNIX_EPOCH};
 
-use solanum_common::words::t;
-
-const MONTHS: [&str; 12] = [
-    "January",
-    "February",
-    "March",
-    "April",
-    "May",
-    "June",
-    "July",
-    "August",
-    "September",
-    "October",
-    "November",
-    "December",
-];
+pub use solanum_common::clock::when;
 
 pub fn now() -> i64 {
     let since = SystemTime::now().duration_since(UNIX_EPOCH);
@@ -42,12 +27,4 @@ pub fn stamp(at: i64) -> String {
         parts.tm_min,
         parts.tm_sec
     )
-}
-
-pub fn when(at: i64) -> String {
-    let parts = local(at);
-    let month = usize::try_from(parts.tm_mon).unwrap_or(0).min(11);
-    let day = format!("{} {}", parts.tm_mday, t(MONTHS[month], &[]));
-    let clock = format!("{:02}:{:02}", parts.tm_hour, parts.tm_min);
-    t("%s at %s", &[&day, &clock])
 }
