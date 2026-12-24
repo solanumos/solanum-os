@@ -8,6 +8,7 @@ use crate::recovery;
 use crate::rows::{Act, Button, Entry, Kind, Row, heading, words};
 
 const ERASES_AT: usize = 1;
+const DRIVER_AT: usize = 9;
 
 impl Progress {
     fn percent_of(&self, at: usize) -> Option<Row> {
@@ -102,6 +103,11 @@ impl Desk {
         rows
     }
 
+    fn built(&self) -> bool {
+        let mark = self.progress.marks.get(DRIVER_AT);
+        self.builds() && mark.is_some_and(|mark| mark.status == Status::Pass)
+    }
+
     fn done(&self) -> Vec<Row> {
         let progress = &self.progress;
         let mut said = progress.words.iter().cloned();
@@ -111,6 +117,11 @@ impl Desk {
             .into_iter()
             .collect();
         rows.extend(said.map(Row::Words));
+        if self.built() {
+            rows.push(words(
+                "If the screen stays black after the restart, hold the power button until the computer is off, and switch it on again. It then uses nouveau, the free driver",
+            ));
+        }
         rows.extend(progress.told());
         if let Some(key) = progress.key() {
             rows.extend(self.handed(key));
