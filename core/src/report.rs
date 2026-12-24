@@ -149,6 +149,10 @@ pub fn live(wishes: &Wishes, folders: &str) -> Result<Report, String> {
 
 fn table_refusal(disk: &Device, table: Result<Option<Table>, String>) -> Option<Refusal> {
     match table {
+        Ok(Some(table)) if table.hollow(disk) => {
+            let why = "its partition table is broken. Clear it in another system first, or pick another disk";
+            Some(Refusal::Unread(t(why, &[])))
+        }
         Ok(Some(table)) if !table.is_of(disk) => Some(Refusal::Changed),
         Ok(_) => None,
         Err(why) => Some(Refusal::Unread(why)),
