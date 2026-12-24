@@ -7,12 +7,14 @@ use crate::live;
 use crate::places::Places;
 
 const ASKED: &str = "asked";
+const UNNOTED: &str = "unnoted";
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Aside {
     Asked,
     Failed,
     Unbuilt,
+    Unnoted,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -40,7 +42,11 @@ fn aside(places: &Places, version: &str, kernel: &str) -> Option<Aside> {
     if kernels::failed(places, version, kernel) {
         return Some(Aside::Failed);
     }
-    (now.trim() == ASKED).then_some(Aside::Asked)
+    match now.trim() {
+        ASKED => Some(Aside::Asked),
+        UNNOTED => Some(Aside::Unnoted),
+        _ => None,
+    }
 }
 
 pub fn older(cards: &[Card]) -> Option<String> {
@@ -113,6 +119,10 @@ impl Graphics {
             (_, Some(Aside::Unbuilt)) => t(
                 "%s. It isn't built for Linux %s, so nouveau is used",
                 &given,
+            ),
+            (_, Some(Aside::Unnoted)) => t(
+                "%s. The disk was full at this start, so nouveau is used. Make room on it, and restart",
+                &given[..1],
             ),
             (_, Some(Aside::Asked)) => t(
                 "%s. The kernel's options ask for nouveau at this start",

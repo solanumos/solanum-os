@@ -111,6 +111,10 @@ fn driver() {
             "NVIDIA's driver %s isn't built for Linux %s, so nouveau is used",
             "solanum-driver nvidia builds it, or says why it can't",
         ),
+        Some(Aside::Unnoted) => (
+            "The disk was full when NVIDIA's driver %s was to start on Linux %s, so nouveau is used",
+            "Make room on the disk, and restart",
+        ),
         _ => ("NVIDIA's driver %s is built for Linux %s", ""),
     };
     let status = if fix.is_empty() { "pass" } else { "warn" };
