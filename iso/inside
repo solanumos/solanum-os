@@ -96,7 +96,7 @@ menu() {
   local second="" fonts=("$lower"/boot/grub/themes/solanum/*.pf2)
   if [[ -n $WINDOW ]]; then
     second='menuentry "Install on the text console" {
-  linux /solanum/vmlinuz root=live:CDLABEL=SOLANUM rd.live.image rd.live.overlay.overlayfs solanum.text quiet
+  linux /solanum/vmlinuz root=live:CDLABEL=SOLANUM rd.live.image rd.live.overlay.overlayfs solanum.text nomodeset quiet
   initrd /solanum/initrd
 }
 
