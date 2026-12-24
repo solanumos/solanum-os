@@ -196,9 +196,11 @@ fn nvidia(places: &Places) -> Changed {
     } else {
         let held = held()?;
         let done = installed(places, &now);
-        if done.is_err() {
+        if let Err(why) = &done {
             say(Kind::Busy, &t("Taking NVIDIA's driver out again", &[]));
-            out()?;
+            let words =
+                "%s. Taking it out again failed too: %s, so parts of it may still be installed";
+            out().map_err(|left| t(words, &[why, &left]))?;
         }
         drop(held);
         done?;
