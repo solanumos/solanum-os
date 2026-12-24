@@ -78,12 +78,15 @@ pub struct Sheet {
     pub foot: Foot,
 }
 
-fn own(page: Page) -> Option<&'static str> {
-    match page {
+fn own(desk: &Desk) -> Option<&'static str> {
+    match desk.page {
         Page::You => Some(
             "You log in with this account, and it looks after the computer: sudo asks for its password.",
         ),
         Page::Review => Some("Choose a line to change it. Nothing has been erased yet."),
+        Page::Installing if desk.builds() => Some(
+            "It takes ten minutes or more, since NVIDIA's driver is built too. Leave the stick in, and the computer on.",
+        ),
         Page::Installing => {
             Some("It takes a few minutes. Leave the stick in, and the computer on.")
         }
@@ -463,7 +466,7 @@ impl Sorter<'_> {
             sheet.foot.main = true;
         }
         if sheet.lead.is_empty() {
-            sheet.lead.extend(own(page).map(|words| t(words, &[])));
+            sheet.lead.extend(own(self.desk).map(|words| t(words, &[])));
         }
         if self.desk.looking && matches!(page, Page::Welcome | Page::Disk | Page::Review) {
             let words = t("Looking at this computer's disks", &[]);

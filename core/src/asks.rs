@@ -329,13 +329,15 @@ impl Desk {
         }
         let ask = t("Type %s to go on", &[&name]);
         let off = self.wrong(Page::Review).map(|wrong| wrong.words);
+        let long = match self.builds() {
+            true => {
+                "It starts at once, and takes ten minutes or more, since NVIDIA's driver is built too"
+            }
+            false => "It starts at once, and takes a few minutes",
+        };
         let install = Button {
             label: t("Erase %s and install", &[&name]),
-            ..Button::new(
-                Act::Install,
-                "",
-                "It starts at once, and takes a few minutes",
-            )
+            ..Button::new(Act::Install, "", long)
         };
         rows.extend([
             Row::Gap,

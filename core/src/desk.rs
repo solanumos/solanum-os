@@ -7,6 +7,7 @@ use solanum_common::words::t;
 
 use crate::answers::{self, Answers, Fault, Field, Wishes};
 use crate::choices::{self, Choice, ENGLISH, UTC};
+use crate::drivers::Driver;
 use crate::keymap::{self, Keymap};
 use crate::progress::{End, Progress};
 use crate::report::{Report, Said, Shown};
@@ -267,6 +268,11 @@ impl Desk {
         let wishes = self.wishes();
         let mut disks = self.disks().iter();
         disks.find(|disk| disk.path == wishes.disk && disk.id == wishes.disk_id)
+    }
+
+    pub fn builds(&self) -> bool {
+        let report = self.report.as_ref();
+        report.is_some_and(|report| report.graphics.driver == Driver::Nvidia.word())
     }
 
     pub fn disk_name(&self) -> &str {
