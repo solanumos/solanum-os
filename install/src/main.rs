@@ -37,11 +37,12 @@ const ENDS: [libc::c_int; 5] = [
 ];
 const APART: &str = "OS_INSTALL_APART";
 const SYSTEMD: &str = "/run/systemd/system";
-const SCOPE: [&str; 5] = [
+const SCOPE: [&str; 6] = [
     "--scope",
     "--quiet",
     "--collect",
     "--property=KillSignal=SIGURG",
+    "--property=OOMPolicy=continue",
     "--property=TimeoutStopSec=10min",
 ];
 
