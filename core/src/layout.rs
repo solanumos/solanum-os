@@ -114,7 +114,9 @@ impl Ids {
         }
         text.push_str(&format!("UUID={} /boot ext4 defaults 0 2\n", self.boot));
         let efi = self.fat_shown();
-        text.push_str(&format!("UUID={efi} /boot/efi vfat umask=0077 0 1\n"));
+        text.push_str(&format!(
+            "UUID={efi} /boot/efi vfat umask=0077,nofail 0 1\n"
+        ));
         text
     }
 
