@@ -536,7 +536,7 @@ impl Refusal {
             Refusal::ReadOnly => t("It's read-only", &[]),
             Refusal::Small => t("It's under %s", &[&size(SMALLEST)]),
             Refusal::Nameless => t(
-                "It has no WWN and no serial, so the installer can't be sure it's the disk you picked",
+                "It has no WWN and no serial, so the installer can't be sure it's the disk you picked. In a virtual machine, give the disk a serial in its settings",
                 &[],
             ),
             Refusal::Twin(other) => t(

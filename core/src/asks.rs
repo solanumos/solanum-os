@@ -12,6 +12,7 @@ use crate::texts::other_letters;
 const FIRMWARE: &str = "secure-boot";
 const LEGACY: &str = "legacy";
 const GONE: &str = "gone";
+const SMALL: &str = "small";
 const HIDDEN: &str = "■ ■ ■ ■ ■ ■ ■ ■";
 
 fn stars(text: &str) -> &str {
@@ -163,8 +164,14 @@ impl Desk {
             .partition(|disk| disk.refusals.is_empty());
         rows.extend(fit.iter().map(|disk| self.disk_row(disk)));
         if fit.is_empty() && !self.looking {
-            let none =
-                "No disk here can take it. It needs %s or more, and nothing else may be using it";
+            let alone = |disk: &&Shown| disk.refusals.iter().all(|why| why.why == SMALL);
+            let none = match refused.iter().any(alone) {
+                true => {
+                    "No disk here can take it. It needs %s or more, and nothing else may be using it"
+                }
+                false if refused.is_empty() => "No disk here can take it",
+                false => "No disk here can take it. Each one below says why",
+            };
             rows.push(Row::Mark(Status::Fail, t(none, &[&size(SMALLEST)])));
         }
         rows.extend(self.picked_words());
