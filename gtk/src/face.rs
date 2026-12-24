@@ -170,7 +170,7 @@ impl Face {
 
     fn pick_stick(&mut self, verb: &'static str, found: Vec<Stick>) {
         if found.is_empty() {
-            let words = "Put in a USB stick other than the installer's, then choose it again. A stick with no serial number isn't offered, since it can't be told from another";
+            let words = "Put in a USB stick other than the installer's, then choose it again. It has to be formatted, as FAT or exFAT for example, and one that holds an ISO doesn't count. A stick with no serial number isn't offered, since it can't be told from another";
             return self.say(Status::Warn, words);
         }
         self.desk.note = None;
