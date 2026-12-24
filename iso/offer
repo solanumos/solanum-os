@@ -1,0 +1,200 @@
+#!/usr/bin/env python3
+import hashlib
+import os
+import re
+import shutil
+import subprocess
+import sys
+import tarfile
+import time
+from pathlib import Path
+
+NAME = os.environ["NAME"]
+LIMIT = os.environ["LIMIT"]
+OUT = Path("/out")
+KEPT = Path("/sources")
+APT = Path("/tmp/apt")
+PATIENCE = float(os.environ.get("PATIENCE", 15))
+OPTIONS = """\
+Dir::State "/tmp/apt";
+Dir::State::lists "/tmp/apt/lists";
+Dir::State::status "/tmp/apt/status";
+Dir::Cache "/tmp/apt/cache";
+Dir::Etc::main "/dev/null";
+Dir::Etc::parts "/tmp/apt/none";
+Dir::Etc::sourcelist "/tmp/apt/debian.sources";
+Dir::Etc::sourceparts "/tmp/apt/none";
+Dir::Etc::trusted "/tmp/apt/none/trusted.gpg";
+Dir::Etc::trustedparts "/tmp/apt/none";
+Acquire::Languages "none";
+"""
+
+
+def asked(*command):
+    run = subprocess.run(command, capture_output=True, text=True)
+    if run.returncode:
+        sys.exit(run.stderr.strip() or f"{command[0]} failed")
+    return run.stdout
+
+
+def stanzas(text):
+    for block in re.split(r"\n[ \t]*\n", text):
+        fields = {}
+        for line in block.splitlines():
+            if line[:1] in " \t" and fields:
+                fields[last] += "\n" + line.strip()
+            elif ":" in line:
+                last, _, value = line.partition(":")
+                fields[last] = value.strip()
+        if fields:
+            yield fields
+
+
+def megabytes(size):
+    return f"{size / 1000000:,.0f} MB"
+
+
+def packages():
+    locks = ["image", "iso"]
+    if (OUT / "drivers").is_file() and (OUT / "drivers").stat().st_size:
+        locks.append("pool")
+    rows = {tuple(line.split()[:2]) for lock in locks for line in Path(f"/locks/{lock}.lock").read_text().splitlines()}
+    for name, version in sorted(rows):
+        debs = [deb for deb in Path("/mirror").glob(f"{name}_*.deb") if deb.name.split("_")[1] == version.replace(":", "%3a")]
+        if len(debs) != 1:
+            sys.exit(f"The mirror has no {name} {version}, so iso/make's step fetch comes first")
+        yield next(stanzas(asked("dpkg-deb", "-f", str(debs[0]))))
+
+
+def wanted():
+    found = {}
+    ours = []
+    for fields in packages():
+        name = fields["Package"]
+        if name == "solanum" or name.startswith("solanum-"):
+            ours.append(f"{name} {fields['Version']}: {fields.get('Homepage', 'no address')}, {fields.get('Git-Tag', 'no tag')}, commit {fields.get('Git-Commit', 'unknown')}")
+        else:
+            source, _, version = fields.get("Source", name).partition(" ")
+            found.setdefault((source, version.strip("()") or fields["Version"]), set()).add(name)
+        for each in re.findall(r"([^\s,(]+) \(= *([^)\s]+)\)", fields.get("Built-Using", "")):
+            found.setdefault(each, set()).add(f"in {name}")
+    boot = OUT / "boot.sources"
+    for line in boot.read_text().splitlines() if boot.is_file() else []:
+        found.setdefault(tuple(line.split()), set()).add("in the ISO's own boot files")
+    return found, ours
+
+
+def lists():
+    for folder in ("lists/partial", "cache", "none"):
+        (APT / folder).mkdir(parents=True, exist_ok=True)
+    (APT / "status").touch()
+    (APT / "apt.conf").write_text(OPTIONS)
+    text = Path("/src/image/sources").read_text().split("@SOLANUM@")[0]
+    text = text.replace("@DEBIAN@", os.environ["DEBIAN"]).replace("@SECURITY@", os.environ["SECURITY"])
+    (APT / "debian.sources").write_text(re.sub(r"(?m)^Types: deb$", "Types: deb-src", text))
+    os.environ["APT_CONFIG"] = str(APT / "apt.conf")
+    for tries in range(5, 0, -1):
+        run = subprocess.run(["apt-get", "update", "-q", "--error-on=any"], capture_output=True, text=True)
+        if not run.returncode:
+            break
+        if tries == 1:
+            sys.exit(f"{run.stderr.strip()}\nDebian's lists of sources didn't come, so nothing was downloaded")
+        time.sleep(PATIENCE)
+    for line in asked("apt-get", "indextargets", "--format", "$(REPO_URI) $(FILENAME)", "Created-By: Sources").splitlines():
+        uri, _, file = line.partition(" ")
+        yield uri.rstrip("/"), asked("/usr/lib/apt/apt-helper", "cat-file", file)
+
+
+def files(found):
+    known = {}
+    for uri, text in lists():
+        for fields in stanzas(text):
+            key = fields.get("Package"), fields.get("Version")
+            if key in found and key not in known:
+                rows = [line.split() for line in fields["Checksums-Sha256"].splitlines() if line]
+                known[key] = [(sha, int(size), f"{uri}/{fields['Directory']}/{name}", name) for sha, size, name in rows]
+    gone = [f"{source} {version}: {', '.join(sorted(found[source, version]))}" for source, version in sorted(found.keys() - known.keys())]
+    if gone:
+        sys.exit("Debian's lists of that day have no source for these, so nothing was downloaded:\n  " + "\n  ".join(gone))
+    return known
+
+
+def folder(key):
+    return f"{key[0]}_{key[1].replace(':', '%3a')}"
+
+
+def whole(path, sha, size):
+    if not path.is_file() or path.stat().st_size != size:
+        return False
+    with path.open("rb") as file:
+        return hashlib.file_digest(file, "sha256").hexdigest() == sha
+
+
+def get(uri, part, sha, size):
+    said = ""
+    for _ in range(8):
+        if part.is_file() and part.stat().st_size >= size:
+            if whole(part, sha, size):
+                return ""
+            part.unlink()
+        run = subprocess.run(["curl", "--fail", "--silent", "--show-error", "--location", "--continue-at", "-", "--output", part, uri], capture_output=True, text=True)
+        said = run.stderr.strip() or "it isn't what Debian's signed list says"
+        if run.returncode:
+            time.sleep(PATIENCE)
+    return "" if whole(part, sha, size) else said
+
+
+def fetch(rows, total):
+    here = 0
+    told = time.monotonic()
+    for sha, size, uri, path in rows:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        part = path.with_name(path.name + ".part")
+        if said := get(uri, part, sha, size):
+            sys.exit(f"{uri} didn't come: {said}\nWhat did come stays, so the same command goes on from here")
+        part.rename(path)
+        here += size
+        if time.monotonic() - told > 60:
+            told = time.monotonic()
+            print(f"  {time.strftime('%H:%M')} {megabytes(here)} of {megabytes(total)} are here", flush=True)
+
+
+def archive(found, ours, known):
+    text = [f"{NAME} holds these packages. The sources of Debian's lie beside this list, each as Debian signed it.\n\nDebian's:\n"]
+    text += [f"{source} {version}: {', '.join(sorted(found[source, version]))}\n" for source, version in sorted(found)]
+    text += ["\nSolanum's own, each built from its repository at that commit:\n", *(f"{line}\n" for line in ours)]
+    listed = OUT / f"{NAME}-sources.txt"
+    listed.write_text("".join(text))
+    new = OUT / f"{NAME}-sources.tar.new"
+    with tarfile.open(new, "w", format=tarfile.PAX_FORMAT) as tar:
+        for path, into in [(listed, "SOURCES")] + [(KEPT / folder(key) / name, f"{folder(key)}/{name}") for key in sorted(known) for *_, name in known[key]]:
+            info = tar.gettarinfo(path, f"{NAME}-sources/{into}")
+            info.uid = info.gid = 0
+            info.uname = info.gname = ""
+            info.mode = 0o644
+            info.mtime = int(os.environ["EPOCH"])
+            with path.open("rb") as file:
+                tar.addfile(info, file)
+    new.rename(OUT / f"{NAME}-sources.tar")
+    return OUT / f"{NAME}-sources.tar"
+
+
+found, ours = wanted()
+print(f"{NAME} was built from {len(found)} sources of Debian's and {len(ours)} packages of Solanum's", flush=True)
+if not LIMIT:
+    print("--download MEGABYTES fetches Debian's. How large they are is in Debian's lists of sources, which it gets first")
+    sys.exit()
+known = files(found)
+rows = [(sha, size, uri, KEPT / folder(key) / name) for key in sorted(known) for sha, size, uri, name in known[key]]
+total = sum(size for _, size, _, _ in rows)
+left = [row for row in rows if not whole(row[3], *row[:2])]
+need = sum(size for _, size, _, _ in left)
+print(f"They are {len(rows)} files, {megabytes(total)}, and {megabytes(need)} of that isn't here yet", flush=True)
+if need > int(LIMIT) * 1000000:
+    sys.exit(f"That's over the limit of {LIMIT} MB, so none of them was downloaded")
+free = shutil.disk_usage(KEPT).free
+if free < need + total:
+    sys.exit(f"They and the archive need {megabytes(need + total)}, and {megabytes(free)} are free, so none of them was downloaded")
+fetch(left, need)
+made = archive(found, ours, known)
+print(f"{made.name} is ready: {megabytes(made.stat().st_size)}, with the list in {made.stem}.txt")

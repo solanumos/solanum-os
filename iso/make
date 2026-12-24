@@ -24,7 +24,7 @@ release=""
 debs=""
 branches="main"
 name=""
-only="$all"
+only=""
 again="$0"
 for given in SOLANUM_REPOS SOLANUM_PACKAGES SOLANUM_REPOSITORY SOLANUM_ISO SOLANUM_BUILDER SOLANUM_SOURCES SOLANUM_CACHE SOLANUM_MEMORY SOLANUM_CPUS; do
   [[ -z ${!given:-} ]] || again="$given=$(printf %q "${!given}") $again"
@@ -36,9 +36,9 @@ usage: iso/make [OPTION…]: builds SolanumOS's image, NVIDIA's packages and the
   --window          start the installer's window; without it the ISO has the text installer alone
   --debs FOLDER     take Solanum's packages from FOLDER
   --branch A,B      build them from the first of these branches each repository has, main if not given
-  --release NAME    take them from the signed suite chert, and sign the ISO's own packages with its key
+  --release NAME    take them from the signed suite chert, and sign the ISO's own packages and checksum with its key
   --today           take Debian's packages from deb.debian.org, not from the dated snapshot
-  --steps LIST      only these, of: $all
+  --steps LIST      only these, of: $all, and sums with --release
 It uses 8 GB of Docker's memory and 6 processors: SOLANUM_MEMORY=4g SOLANUM_CPUS=2 gives it less
 WORDS
   exit 1
@@ -66,6 +66,8 @@ while (($#)); do
 done
 [[ -z $release || -z $debs ]] || usage
 [[ -z $release || $release =~ ^[0-9][0-9a-z.-]*$ ]] || usage
+[[ -z $release ]] || all="$all sums"
+only="${only:-$all}"
 for step in $only; do
   [[ " $all " == *" $step "* ]] || usage
 done
@@ -325,6 +327,24 @@ sign_pool() {
   box solanum-suite 120 -- /src/pool/sign check || stop "The signature of NVIDIA's packages doesn't fit the key in the image"
 }
 
+sign_sums() {
+  local out="$work/out" files=("$name.iso") fingerprint
+  [[ -s $out/$name.iso ]] || stop "There's no $name.iso in $out yet, so the step iso comes first" iso
+  cmp -s "$key" "$out/key.asc" || stop "The image in $name.iso trusts another key than the one in $key, so its checksum isn't signed" image
+  [[ ! -s $out/$name-sources.tar ]] || files+=("$name-sources.tar")
+  rm -f "$out"/SHA256SUMS{,.asc}
+  (cd "$out" && shasum -a 256 "${files[@]}") >"$out/SHA256SUMS"
+  fingerprint="$(gpg --show-keys --with-colons "$key" | awk -F: '$1 == "fpr" && !fpr { fpr = $10 } END { print fpr }')"
+  echo "Signing the checksum of ${files[*]} with the repository's key $fingerprint"
+  gpg --dearmor <"$key" >"$work/key/keyring"
+  gpg --local-user "$fingerprint" --digest-algo SHA512 --armor --detach-sign --output "$out/SHA256SUMS.asc" "$out/SHA256SUMS" &&
+    gpgv --keyring "$work/key/keyring" "$out/SHA256SUMS.asc" "$out/SHA256SUMS" 2>/dev/null || {
+    rm -f "$out"/SHA256SUMS{,.asc}
+    stop "The checksum got no signature that fits the repository's key, so it's gone again"
+  }
+  [[ -s $out/$name-sources.tar ]] || echo "It's without the sources: iso/sources makes $name-sources.tar, and then the step sums comes again"
+}
+
 fits() {
   [[ -s $work/out/image.squashfs && -s $work/out/image.lock ]] || stop "There's no whole image in $work/out yet, so the step image comes first" image
   cmp -s "$work/locks/image.lock" "$work/out/image.lock" || stop "The packages were fetched again after the image was built, so the step image comes first" image
@@ -397,11 +417,17 @@ if wants iso; then
   [[ $source != none ]] || : >"$work/out/drivers"
   [[ $source == none || -f $work/out/drivers && $(cat "$work/out/tried" 2>/dev/null) == "$(mark)" ]] ||
     stop "NVIDIA's modules weren't tried for this image yet, so the steps pool and try come first" pool
-  find "${work:?}/out" -maxdepth 1 -name 'solanumos-*.iso*' -delete
+  find "${work:?}/out" -maxdepth 1 \( -name 'solanumos-*' -o -name 'SHA256SUMS*' -o -name boot.sources \) -delete
   strong_box 7200 -e "NAME=$name" -e "WINDOW=$window" -e "WITHOUT=$(lacking)" \
     -e "PACKAGES=$(sed '/-$/d' "$here/iso/packages" | tr '\n' ' ')" -- /src/iso/inside
   hush
   printf '\n%s The ISO is ready: %s\n%s\n' "$(date +%H:%M)" "$(du -h "$work/out/$name.iso" | cut -f 1)" "$work/out/$name.iso"
   lacking
+fi
+if wants sums; then
+  step=sums
+  printf '\n%s %s\n' "$(date +%H:%M)" "The ISO's checksum, signed with the repository's key"
+  sign_sums
+  cat "$work/out/SHA256SUMS"
 fi
 step=""
