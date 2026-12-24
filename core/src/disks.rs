@@ -356,6 +356,12 @@ impl Disks {
             .english()
             .capture("lsblk", &LISTING)
             .map_err(|error| t("Can't start %s: %s", &[&"lsblk", &error]))?;
+        if output.timed_out {
+            return Err(t(
+                "A disk took too long to answer. Unplug the ones you don't need, and look again",
+                &[],
+            ));
+        }
         if !output.ok() {
             let errors = output.errors();
             return Err(t("%s failed: %s", &[&"lsblk", &errors.trim()]));

@@ -67,6 +67,12 @@ impl Table {
         if output.ok() {
             return Table::parse(&output.text()).map(Some);
         }
+        if output.timed_out {
+            return Err(t(
+                "it took too long to answer. Look at the disks again, or pick another one",
+                &[],
+            ));
+        }
         let errors = output.errors();
         if output.code == Some(1) && errors.contains(NO_TABLE) {
             return Ok(None);
