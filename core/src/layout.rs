@@ -119,6 +119,6 @@ impl Ids {
     }
 
     pub fn crypttab(&self) -> String {
-        format!("{MAPPER} UUID={} none luks,discard\n", self.root)
+        format!("{MAPPER} UUID={} none luks,discard,tries=0\n", self.root)
     }
 }
