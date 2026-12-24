@@ -130,7 +130,7 @@ fn volumes(disks: &Disks, disk: &Device, members: &[Member]) -> Option<Shared> {
         for other in same.filter(|other| !own(other)) {
             let mut found = holders(disks, disk, |each| other.is(each));
             if found.is_empty() {
-                found.push(t("a disk that isn't here", &[]));
+                found.push(away());
             }
             with.extend(
                 found
@@ -189,10 +189,14 @@ pub fn refusal(disks: &Disks, disk: &Device) -> Option<Refusal> {
     }
 }
 
+fn away() -> String {
+    t("a disk that isn't here", &[])
+}
+
 impl Shared {
     pub fn words(&self) -> String {
         let with = self.with.join(", ");
-        match &self.kind {
+        let words = match &self.kind {
             Kind::Volumes(name) => t(
                 "It holds the volume group %s together with %s, and erasing it would take what's on both",
                 &[name, &with],
@@ -213,6 +217,11 @@ impl Shared {
                 "%s lies on it and on %s, and erasing it would damage what's on both",
                 &[name, &with],
             ),
+        };
+        let next = "If that one is gone for good, erase this one in another system first";
+        match self.with.contains(&away()) {
+            true => format!("{words}. {}", t(next, &[])),
+            false => words,
         }
     }
 }
