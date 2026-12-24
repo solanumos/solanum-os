@@ -1,0 +1,6 @@
+#!/bin/sh
+[ -d /var/lib/dkms/nvidia ] && [ -f /boot/grub/grub.cfg ] && command -v update-grub >/dev/null || exit 0
+case "$DPKG_MAINTSCRIPT_PACKAGE" in
+linux-image-*) exit 0 ;;
+esac
+exec update-grub

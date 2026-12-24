@@ -1,0 +1,83 @@
+#!/usr/bin/env bash
+set -euo pipefail
+shopt -s nullglob
+
+if [[ $1 == index ]]; then
+  cd /ours
+  debs=(./*.deb)
+  ((${#debs[@]})) || {
+    echo "there's no package of ours to put in the image" >&2
+    exit 1
+  }
+  for deb in "${debs[@]}"; do
+    dpkg-deb -f "$deb" Package
+  done | sort >/tmp/names
+  twice="$(uniq -d /tmp/names | tr '\n' ' ')"
+  [[ -z $twice ]] || {
+    echo "there's more than one version of $twice, so which one goes into the image isn't clear" >&2
+    exit 1
+  }
+  gone="$(grep '^solanum' /src/image/holds | sort | comm -23 - /tmp/names | tr '\n' ' ')"
+  [[ -z $gone ]] || {
+    echo "these weren't built, and image/holds says the image must have them: $gone" >&2
+    exit 1
+  }
+  apt-ftparchive packages . >/tmp/Packages
+  mv /tmp/Packages Packages
+  apt-ftparchive -o APT::FTPArchive::Release::Origin=Solanum release . >/tmp/Release
+  mv /tmp/Release Release
+  exit 0
+fi
+if [[ $1 == take ]]; then
+  packages=/ours/Packages
+  cd /ours
+else
+  packages="/ours/dists/$SUITE/main/binary-amd64/Packages"
+  gpg --dearmor </key.asc >/tmp/keyring
+  gpgv --keyring /tmp/keyring --output /tmp/Release "/ours/dists/$SUITE/InRelease" 2>/dev/null || {
+    echo "$SUITE isn't signed with the repository's key" >&2
+    exit 1
+  }
+  [[ $(awk '$3 == "main/binary-amd64/Packages" { print $1; exit }' /tmp/Release) == "$(sha256sum <"$packages" | cut -d ' ' -f 1)" ]] || {
+    echo "$SUITE's Packages isn't the one that was signed" >&2
+    exit 1
+  }
+  cd /ours
+fi
+awk '/^Package: / { p = $2 } /^Version: / { v = $2 } /^Filename: / { f = $2 } /^SHA256: / { s = $2 } /^$/ { print p, v, s, f; p = "" } END { if (p) print p, v, s, f }' "$packages" >/tmp/ours
+while read -r name; do
+  [[ $name != solanum* ]] || grep -q "^$name " /tmp/ours || {
+    echo "there's no package $name, and image/holds says the image must have it" >&2
+    exit 1
+  }
+  grep -q "^$name " /locks/image.lock || {
+    echo "apt wouldn't install $name with the rest, and image/holds says the image must have it" >&2
+    exit 1
+  }
+done </src/image/holds
+while read -r name; do
+  [[ $name != *- ]] || ! grep -q "^${name%-} " /locks/image.lock || {
+    echo "apt would install ${name%-}, and image/packages leaves it out" >&2
+    exit 1
+  }
+done </src/image/packages
+cat /locks/{image,iso}.lock <(sed -n 's/-$//p' /src/image/packages) | cut -d ' ' -f 1 | sort -u >/tmp/known
+loose="$(cut -d ' ' -f 1 /tmp/ours | sort -u | comm -23 - /tmp/known | tr '\n' ' ')"
+[[ -z $loose ]] || {
+  echo "neither the image nor the ISO has these of ours: $loose" >&2
+  echo "image/holds names what the image must have, and image/packages, with a - after the name, what it leaves out" >&2
+  exit 1
+}
+for lock in /locks/{image,iso,nvidia}.lock; do
+  [[ -e $lock ]] || continue
+  awk 'NR == FNR { ours[$1] = $1 " " $2 " " $3; next } $1 in ours { print ours[$1]; next } { print }' /tmp/ours "$lock" >/tmp/lock
+  cp /tmp/lock "$lock"
+done
+while read -r name version sha file; do
+  [[ $(sha256sum <"$file" | cut -d ' ' -f 1) == "$sha" ]] || {
+    echo "$file isn't the file its list names" >&2
+    exit 1
+  }
+  kept="/mirror/${name}_${version//:/%3a}_$(dpkg-deb -f "$file" Architecture).deb"
+  cmp -s "$file" "$kept" || cp "$file" "$kept"
+done </tmp/ours

@@ -1,0 +1,40 @@
+#!/bin/sh
+set -e
+if [ "$1" = configure ]; then
+  dpkg-divert --package solanum-system --no-rename --quiet --divert /etc/os-release.debian --add /etc/os-release
+  [ -e /etc/os-release.debian ] || [ -L /etc/os-release.debian ] || ln -s ../usr/lib/os-release /etc/os-release.debian
+  sh /usr/lib/solanum/os-release
+  splash=/etc/plymouth/plymouthd.conf
+  diverted="$(dpkg-divert --listpackage "$splash")"
+  if [ "$diverted" = solanum-system ] || { [ -z "$diverted" ] && [ ! -e "$splash.debian" ] &&
+    [ ! -L "$splash.debian" ] && ! grep -qs '^[[:space:]]*Theme[[:space:]]*=' "$splash"; }; then
+    dpkg-divert --package solanum-system --rename --quiet --divert "$splash.debian" --add "$splash"
+    [ -e "$splash" ] || install -D -m 644 /usr/share/solanum/system/plymouthd.conf "$splash"
+  fi
+  opens=/etc/dracut.conf.d/solanum-disk.conf
+  if [ ! -e "$opens" ] && grep -qs '^[[:space:]]*[^#[:space:]]' /etc/crypttab; then
+    install -D -m 644 /usr/share/solanum/system/disk.conf "$opens"
+  fi
+  hook=/etc/kernel/postinst.d/dracut
+  diverted="$(dpkg-divert --listpackage "$hook")"
+  if [ -z "$diverted" ] && [ -f "$hook" ] && [ ! -e "$hook.debian" ] && [ ! -L "$hook.debian" ] &&
+    dpkg-query -W -f '${Conffiles}\n' dracut 2>/dev/null | grep -qxF " $hook $(md5sum <"$hook" | cut -d ' ' -f 1)"; then
+    dpkg-divert --package solanum-system --rename --quiet --divert "$hook.debian" --add "$hook"
+    diverted=solanum-system
+  fi
+  if [ "$diverted" = solanum-system ]; then
+    ours=/usr/share/solanum/system/kernel-hook
+    put=/var/lib/solanum/system/kernel-hook
+    if [ -e "$hook" ] && [ -e "$put" ] && ! cmp -s "$put" "$hook"; then
+      cp -p "$hook" "$hook.dpkg-old"
+      echo "$hook is Solanum's own again, and yours is kept as $hook.dpkg-old. Put lines of your own in a file beside it, and they stay" >&2
+    fi
+    install -m 755 "$ours" "$hook"
+    install -D -m 644 "$ours" "$put"
+  elif [ -e "$hook.debian" ] || [ -L "$hook.debian" ]; then
+    echo "Boot images of new kernels go unchecked: $hook.debian is in the way" >&2
+  elif [ -e "$hook" ]; then
+    echo "Boot images of new kernels go unchecked: $hook isn't Debian's own" >&2
+  fi
+  /usr/lib/solanum/boot-look || true
+fi

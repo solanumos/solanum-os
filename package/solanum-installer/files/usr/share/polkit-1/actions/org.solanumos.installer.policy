@@ -1,0 +1,61 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE policyconfig PUBLIC "-//freedesktop//DTD PolicyKit Policy Configuration 1.0//EN" "http://www.freedesktop.org/standards/PolicyKit/1/policyconfig.dtd">
+<policyconfig>
+  <vendor>SolanumOS</vendor>
+  <vendor_url>https://github.com/solanumos</vendor_url>
+  <action id="org.solanumos.installer.plan">
+    <description>See what an install would do</description>
+    <message>Only the installer on SolanumOS's stick can look at the disks for an install</message>
+    <defaults>
+      <allow_any>no</allow_any>
+      <allow_inactive>no</allow_inactive>
+      <allow_active>no</allow_active>
+    </defaults>
+    <annotate key="org.freedesktop.policykit.exec.path">/usr/lib/solanum/os-install</annotate>
+    <annotate key="org.freedesktop.policykit.exec.argv1">plan</annotate>
+  </action>
+  <action id="org.solanumos.installer.apply">
+    <description>Install SolanumOS on a disk</description>
+    <message>Only the installer on SolanumOS's stick can install on a disk</message>
+    <defaults>
+      <allow_any>no</allow_any>
+      <allow_inactive>no</allow_inactive>
+      <allow_active>no</allow_active>
+    </defaults>
+    <annotate key="org.freedesktop.policykit.exec.path">/usr/lib/solanum/os-install</annotate>
+    <annotate key="org.freedesktop.policykit.exec.argv1">apply</annotate>
+  </action>
+  <action id="org.solanumos.installer.save-key">
+    <description>Save a recovery key to a USB stick</description>
+    <message>Only the installer on SolanumOS's stick can save a recovery key</message>
+    <defaults>
+      <allow_any>no</allow_any>
+      <allow_inactive>no</allow_inactive>
+      <allow_active>no</allow_active>
+    </defaults>
+    <annotate key="org.freedesktop.policykit.exec.path">/usr/lib/solanum/os-install</annotate>
+    <annotate key="org.freedesktop.policykit.exec.argv1">save-key</annotate>
+  </action>
+  <action id="org.solanumos.installer.save-log">
+    <description>Save the log of an install to a USB stick</description>
+    <message>Only the installer on SolanumOS's stick can save its log</message>
+    <defaults>
+      <allow_any>no</allow_any>
+      <allow_inactive>no</allow_inactive>
+      <allow_active>no</allow_active>
+    </defaults>
+    <annotate key="org.freedesktop.policykit.exec.path">/usr/lib/solanum/os-install</annotate>
+    <annotate key="org.freedesktop.policykit.exec.argv1">save-log</annotate>
+  </action>
+  <action id="org.solanumos.installer.confirm-key">
+    <description>Tell the new system that its recovery key was typed back</description>
+    <message>Only the installer on SolanumOS's stick can confirm a recovery key</message>
+    <defaults>
+      <allow_any>no</allow_any>
+      <allow_inactive>no</allow_inactive>
+      <allow_active>no</allow_active>
+    </defaults>
+    <annotate key="org.freedesktop.policykit.exec.path">/usr/lib/solanum/os-install</annotate>
+    <annotate key="org.freedesktop.policykit.exec.argv1">confirm-key</annotate>
+  </action>
+</policyconfig>

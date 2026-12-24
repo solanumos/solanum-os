@@ -1,0 +1,13 @@
+#!/bin/sh
+set -e
+[ -d /var/lib/dkms/nvidia ] && [ -x /etc/grub.d/10_linux ] || exit 0
+export GRUB_CMDLINE_LINUX_DEFAULT="$GRUB_CMDLINE_LINUX_DEFAULT solanum.graphics=nouveau"
+/etc/grub.d/10_linux 2>/dev/null | awk '
+  /^menuentry / && !there {
+    there = on = 1
+    print "menuentry '\''SolanumOS with nouveau, the free graphics driver'\'' --class gnu-linux --class gnu --class os $menuentry_id_option '\''solanum-nouveau'\'' {"
+    next
+  }
+  on { print }
+  /^}/ { on = 0 }
+'

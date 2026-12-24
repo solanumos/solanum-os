@@ -1,0 +1,23 @@
+#!/bin/sh
+release=/etc/os-release
+debian=/usr/lib/os-release
+[ -e "$release.debian" ] || exit 0
+[ -f "$debian" ] || exit 0
+part=""
+complain() {
+  logger -p user.warning -t solanum "os-release: $1" 2>/dev/null
+  [ -z "$part" ] || rm -f "$part" 2>/dev/null
+  exit 0
+}
+part="$(mktemp "$release.XXXXXX")" || complain "can't make a file beside $release"
+(
+  while IFS= read -r line || [ -n "$line" ]; do
+    case $line in
+    PRETTY_NAME=*) line='PRETTY_NAME="SolanumOS Chert"' ;;
+    esac
+    printf '%s\n' "$line" || exit 1
+  done
+) <"$debian" >"$part" || complain "can't write $part"
+chmod 644 "$part" || complain "can't make $part readable"
+cmp -s "$part" "$release" || mv -f "$part" "$release" || complain "can't replace $release"
+rm -f "$part"

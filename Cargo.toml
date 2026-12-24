@@ -1,0 +1,22 @@
+[workspace]
+members = ["core", "kernel", "driver", "helper", "reset", "disk", "boot", "paint", "install", "session", "os", "gtk", "welcome"]
+resolver = "3"
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.85"
+publish = false
+
+[workspace.dependencies]
+solanum-common = { path = "../solanum-common" }
+os-core = { path = "core" }
+libc = "0.2.169"
+crossterm = "0.27.0"
+png = "0.17.7"
+qrcode = { version = "0.14.1", default-features = false }
+ratatui = "0.28.1"
+regex = "1.11.1"
+serde = { version = "1.0.217", features = ["derive"] }
+serde_json = "1.0.139"
+zip = { version = "2.5.0", default-features = false, features = ["deflate"] }

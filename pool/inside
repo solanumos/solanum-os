@@ -1,0 +1,27 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+LC_ALL=C sort /locks/image.lock >/tmp/image
+moved="$(LC_ALL=C sort /locks/nvidia.lock | LC_ALL=C comm -23 /tmp/image -)"
+[[ -z $moved ]] || {
+  printf 'With NVIDIA'\''s driver these packages of the image would be others, so the pool would not fit it:\n%s\n' "$moved" >&2
+  exit 1
+}
+LC_ALL=C sort /locks/nvidia.lock | LC_ALL=C comm -13 /tmp/image - >/tmp/pool.lock
+while read -r name; do
+  grep -q "^$name " /tmp/pool.lock || {
+    echo "the installer asks the pool for $name, and it isn't there" >&2
+    exit 1
+  }
+done </src/pool/nvidia/packages
+find /out -maxdepth 1 -name '.pool.*' -exec find {} -delete \;
+new="$(mktemp -d /out/.pool.XXXXXX)"
+chmod 755 "$new"
+/src/image/archive pool "$new" /tmp/pool.lock
+cp /tmp/pool.lock /locks/pool.lock
+if [[ -d /out/pool ]] && cmp -s "$new/dists/pool/Release" /out/pool/dists/pool/Release && [[ -f /out/pool/dists/pool/InRelease ]]; then
+  cp /out/pool/dists/pool/InRelease "$new/dists/pool/InRelease"
+fi
+find /out/pool -delete 2>/dev/null || true
+mv "$new" /out/pool
+du -sm /out/pool | awk '{ print "NVIDIA'\''s pool: " $1 " MB" }'

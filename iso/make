@@ -1,0 +1,433 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+here="$(cd "$(dirname "$0")/.." && pwd)"
+gitdir="$(git -C "$here" rev-parse --path-format=absolute --git-common-dir)"
+repos="${SOLANUM_REPOS:-$(dirname "${gitdir%/.git}")}"
+tools="${SOLANUM_PACKAGES:-$repos/solanum-packages}"
+repository="${SOLANUM_REPOSITORY:-$HOME/Developer/solanum-work/repository}"
+work="${SOLANUM_ISO:-$HOME/Developer/solanum-work/iso}"
+builder="${SOLANUM_BUILDER:-solanum-build}"
+source="$(awk '$1 == "from" { print $2 }' "$here/pool/driver")"
+branch="$(awk '$1 == "branch" { print $2 }' "$here/pool/driver")"
+files="$here/package/solanum-system/files"
+all="ours fetch image pool try iso"
+lists="image iso nvidia"
+[[ $source != none ]] || {
+  all="ours fetch image iso"
+  lists="image iso"
+}
+download=""
+window=""
+today=""
+release=""
+debs=""
+branches="main"
+name=""
+only=""
+again="$0"
+for given in SOLANUM_REPOS SOLANUM_PACKAGES SOLANUM_REPOSITORY SOLANUM_ISO SOLANUM_BUILDER SOLANUM_SOURCES SOLANUM_CACHE SOLANUM_MEMORY SOLANUM_CPUS; do
+  [[ -z ${!given:-} ]] || again="$given=$(printf %q "${!given}") $again"
+done
+usage() {
+  cat >&2 <<WORDS
+usage: iso/make [OPTION…]: builds SolanumOS's image, NVIDIA's packages and the installer's ISO
+  --download        fetch what isn't here yet, saying how much first. Without it nothing uses the network
+  --window          start the installer's window; without it the ISO has the text installer alone
+  --debs FOLDER     take Solanum's packages from FOLDER
+  --branch A,B      build them from the first of these branches each repository has, main if not given
+  --release NAME    take them from the signed suite chert, and sign the ISO's own packages and checksum with its key
+  --today           take Debian's packages from deb.debian.org, not from the dated snapshot
+  --steps LIST      only these, of: $all, and sums with --release
+It uses 8 GB of Docker's memory and 6 processors: SOLANUM_MEMORY=4g SOLANUM_CPUS=2 gives it less
+WORDS
+  exit 1
+}
+while (($#)); do
+  case "$1" in
+  --download) download=yes ;;
+  --window) window=yes ;;
+  --today) today=yes ;;
+  --debs | --branch | --release | --steps)
+    [[ -n ${2:-} ]] || usage
+    case "$1" in
+    --debs) debs="$2" ;;
+    --branch) branches="$2" ;;
+    --release) release="$2" ;;
+    --steps) only="$2" ;;
+    esac
+    [[ $1 == --steps ]] || again="$again $1 $(printf %q "$2")"
+    shift
+    ;;
+  *) usage ;;
+  esac
+  case "$1" in --download | --window | --today) again="$again $1" ;; esac
+  shift
+done
+[[ -z $release || -z $debs ]] || usage
+[[ -z $release || $release =~ ^[0-9][0-9a-z.-]*$ ]] || usage
+[[ -z $release ]] || all="$all sums"
+only="${only:-$all}"
+for step in $only; do
+  [[ " $all " == *" $step "* ]] || usage
+done
+step=""
+log=""
+teller=""
+shown=""
+stop() {
+  echo "$1" >&2
+  shown=yes
+  step="${2:-$step}"
+  exit 1
+}
+hush() {
+  [[ -z $teller ]] || kill "$teller" 2>/dev/null || true
+  teller=""
+}
+ended() {
+  local status=$? left="" last="" each
+  hush
+  [[ $status -ne 0 && -n $step ]] || return 0
+  if [[ -z $shown ]]; then
+    printf '\nThe step %s stopped. The end of %s:\n' "$step" "$log" >&2
+    grep -v '^# ' "$log" | tail -n 40 >&2 || true
+  fi
+  for each in $all; do
+    [[ " $only " != *" $each "* ]] || last="$each"
+  done
+  for each in $all; do
+    [[ -z $left && $each != "$step" ]] || left="$left $each"
+    [[ $each != "$last" ]] || break
+  done
+  printf '\nOnce that is put right, this goes on from here:\n  %s --steps "%s"\n' "$again" "${left# }" >&2
+}
+trap ended EXIT
+trap 'exit 130' INT TERM HUP
+date="$(cat "$here/image/date")"
+[[ $date =~ ^20[0-9]{6}T[0-9]{6}Z$ ]] || stop "image/date isn't a date like 20261222T000000Z"
+name="solanumos-${release:-test-$(git -C "$here" rev-parse --short HEAD)}"
+suite=chert
+pins=package/solanum-system/files/etc/apt/preferences.d
+[[ $source == none || $source == nvidia ]] || stop "pool/driver takes NVIDIA's packages from ${source:-nowhere}, and only nvidia and none are known"
+[[ $source == none ]] || grep -qxF "Pin: version $branch.*" "$files/etc/apt/preferences.d/solanum-nvidia" ||
+  stop "pool/driver names branch ${branch:-none} of NVIDIA's driver, and solanum-system's pin another. They move together"
+command -v docker >/dev/null || stop "The ISO is built in Docker, and there's no docker on this computer"
+processors="$(docker info -f '{{.NCPU}}')" || stop "Docker doesn't answer"
+((processors < 6)) || processors=6
+export SOLANUM_MEMORY="${SOLANUM_MEMORY:-8g}" SOLANUM_CPUS="${SOLANUM_CPUS:-$processors}"
+for image in solanum-suite "$builder"; do
+  docker image inspect "$image" >/dev/null 2>&1 || stop "There's no image $image here. solanum-test-suites' image/make --with-iso builds it, or docker load takes it from a saved one"
+done
+for tool in build fetch; do
+  [[ -x $tools/$tool ]] || stop "$tools has no $tool. SOLANUM_PACKAGES names solanum-packages' folder"
+done
+key="$tools/package/solanum-repository/files/usr/share/keyrings/solanum.asc"
+if [[ -n $release ]]; then
+  [[ -f $key ]] || stop "A release needs the repository's key in $key"
+  [[ -f $repository/dists/$suite/InRelease ]] || stop "$repository has no signed $suite, so solanum-packages' release, index and sign come first"
+  command -v gpg >/dev/null || stop "A release's packages are signed here, and there's no gpg on this computer"
+fi
+mkdir -p "$work"/{mirror,locks,recipes,out,key,ours,clones,logs}
+work="$(cd "$work" && pwd)"
+free="$(df -Pk "$work" | awk 'NR == 2 { print int($4 / 1048576) }')"
+((free >= ${SOLANUM_FREE:-25})) || stop "There's $free GB free for $work, and the build needs 25"
+face="the text installer alone"
+from="the snapshot of $date"
+others="" much=1.4
+[[ $source == none ]] || others=" and NVIDIA" much=1.9
+[[ -z $window ]] || face="the installer's window"
+[[ -z $today ]] || from=deb.debian.org
+echo "SolanumOS $name, with $face, in $work, where $free GB are free"
+
+tells() {
+  local since=$SECONDS line size before="" still=0
+  while sleep "${SOLANUM_TELLS:-60}" >/dev/null 2>&1 && kill -0 $$ 2>/dev/null; do
+    line="$(LC_ALL=C tr '\r' '\n' <"$log" | LC_ALL=C awk '
+      /^# / { title = substr($0, 3); last = ""; ready = 0; next }
+      { gsub(/[^ -~]/, ""); sub(/^ +/, "") }
+      /^Setting up / { ready++ }
+      NF { last = $0 }
+      END { print title (ready ? ", " ready " set up" : "") (last == "" ? "" : ": " substr(last, 1, 72)) }
+    ')" || true
+    size="$(du -h "$work"/out/{image,solanum.iso}.new 2>/dev/null | awk '$1 != "0B" { print $1; exit }')" || true
+    line="${line:-still at it}${size:+, $size written}"
+    still=$((still + 1))
+    [[ $line == "$before" ]] || still=0
+    before="$line"
+    ((still < 10)) || line="$line. Nothing new for $still min"
+    echo "  $(date +%H:%M) after $(((SECONDS - since) / 60)) min: $line"
+  done
+}
+
+begin() {
+  hush
+  step="$1"
+  log="$work/logs/$1.log"
+  : >"$log"
+  printf '\n%s %s\n' "$(date +%H:%M)" "$2"
+  tells &
+  teller=$!
+  disown "$teller" 2>/dev/null || true
+}
+
+now() {
+  echo "# $1" >>"$log"
+}
+
+box() {
+  local image="$1" limit="$2" status=0 options=()
+  shift 2
+  while [[ $1 != -- ]]; do
+    options+=("$1")
+    shift
+  done
+  shift
+  docker run --rm --init --network none --pull never --platform linux/amd64 --ulimit nofile=1024:65536 \
+    --memory "$SOLANUM_MEMORY" --cpus "$SOLANUM_CPUS" \
+    -v "$here:/src:ro" -v "$work/mirror:/mirror" -v "$work/locks:/locks" -v "$work/out:/out" -v "$work/key:/key" \
+    -e "SOURCE_DATE_EPOCH=$epoch" -e "JOBS=${SOLANUM_CPUS%.*}" -e "OWNER=$(id -u):$(id -g)" \
+    ${options[@]+"${options[@]}"} "$image" timeout --kill-after=30 "$limit" bash -c \
+    'status=0; "$@" || status=$?; chown -R "$OWNER" /mirror /locks /out /key 2>/dev/null || true; exit "$status"' box "$@" \
+    2>>"${log:-/dev/stderr}" || status=$?
+  ((status != 124)) || echo "it took longer than $((limit / 60)) minutes, so it was stopped" >>"${log:-/dev/stderr}"
+  return "$status"
+}
+
+strong_box() {
+  local limit="$1"
+  shift
+  box "$builder" "$limit" --privileged -v /work "$@"
+}
+
+tag_common() {
+  local into="$1" commit="$2" version
+  version="$(git -C "$into" cat-file blob "$commit:Cargo.toml" | sed -n 's/^version = "\(.*\)"$/\1/p' | head -n 1)"
+  [[ -n $version ]] || return 0
+  ! git -C "$into" rev-parse -q --verify "refs/tags/$version" >/dev/null || return 0
+  git -C "$into" update-ref "refs/tags/$version" "$commit"
+  echo "  solanum-common has no tag $version, so this build takes it from $3, $(git -C "$into" rev-parse --short "$commit")"
+}
+
+build_ours() {
+  local clone repo into commit branch wanted at=0 clones=()
+  [[ -z $release ]] || return 0
+  find "$work/ours" -mindepth 1 -maxdepth 1 -delete
+  if [[ -n $debs ]]; then
+    cp "$debs"/*.deb "$work/ours/"
+    return
+  fi
+  if [[ -n $download ]]; then
+    now "Asking for the sources that come from others"
+    "$tools/get" 2>>"$log"
+  fi
+  IFS=, read -r -a wanted <<<"$branches"
+  for clone in "$repos"/solanum-*/; do
+    repo="$(basename "$clone")"
+    [[ -d $clone/.git && $repo != solanum-test-suites ]] || continue
+    into="$work/clones/$repo"
+    [[ -d $into ]] || git clone -q --mirror "$clone" "$into"
+    git -C "$into" fetch -q --prune "$clone" '+refs/*:refs/*'
+    commit=""
+    for branch in "${wanted[@]}" origin/main; do
+      commit="$(git -C "$into" rev-parse -q --verify "refs/heads/$branch^{commit}" || git -C "$into" rev-parse -q --verify "refs/remotes/$branch^{commit}")" && break
+    done
+    [[ $repo != solanum-common || -z $commit ]] || tag_common "$into" "$commit" "$branch"
+    git -C "$into" cat-file -e "$commit:package" 2>/dev/null || continue
+    git -C "$into" update-ref refs/heads/iso "$commit"
+    clones+=("$repo from $branch, $(git -C "$into" rev-parse --short "$commit")")
+  done
+  ((${#clones[@]})) || stop "$repos holds none of Solanum's repositories. SOLANUM_REPOS names their folder"
+  for clone in "${clones[@]}"; do
+    at=$((at + 1))
+    echo "  $at of ${#clones[@]}: $clone"
+    now "Building ${clone%% *}, $at of ${#clones[@]}"
+    "$tools/build" "$work/clones/${clone%% *}" iso "$work/ours" </dev/null >>"$log" 2>&1
+  done
+}
+
+recipe() {
+  local lock="$1" solanum
+  shift
+  mkdir -p "$work/recipes/$lock"
+  if [[ -n $release ]]; then
+    solanum="$(printf 'Types: deb\nURIs: copy:%s\nSuites: %s\nComponents: main\nSigned-By: %s' "$repository" "$suite" "$key")"
+  else
+    solanum="$(printf 'Types: deb\nURIs: copy:%s\nSuites: ./\nTrusted: yes' "$work/ours")"
+  fi
+  if [[ -n $today ]]; then
+    debian=https://deb.debian.org/debian security=https://security.debian.org/debian-security
+  fi
+  OURS="$solanum" awk -v debian="$debian" -v security="$security" '
+    { sub(/@DEBIAN@/, debian); sub(/@SECURITY@/, security) }
+    $0 == "@SOLANUM@" { print ENVIRON["OURS"]; next }
+    { print }
+  ' "$here/image/sources" >"$work/recipes/$lock/sources"
+  rm -f "$work/recipes/$lock/pins"
+  if [[ $lock == nvidia ]]; then
+    { echo && sed "s|^Signed-By: |&$files|" "$files/usr/share/solanum/system/nvidia.sources"; } >>"$work/recipes/$lock/sources"
+    cp "$files/etc/apt/preferences.d/solanum-nvidia" "$work/recipes/$lock/pins"
+  fi
+  cat "$@" >"$work/recipes/$lock/packages"
+}
+
+fetch_all() {
+  local lock before left
+  if [[ -z $download ]]; then
+    for lock in $lists; do
+      [[ -s $work/locks/$lock.lock ]] || stop "The packages aren't here yet. --download fetches them, about $much GB the first time"
+    done
+    echo "Nothing is downloaded: the packages of the last download are used"
+    return
+  fi
+  [[ $source == none ]] || box solanum-suite 120 -- /src/pool/sign nvidia || stop "NVIDIA's key isn't the one that was checked"
+  mkdir -p "$work/recipes/repos/solanum-os/$pins"
+  cp "$here/$pins/solanum-backports" "$work/recipes/repos/solanum-os/$pins/"
+  recipe image "$here/image/packages"
+  recipe iso "$here/image/packages" "$here/iso/packages"
+  rm -f "$work"/locks/{open,closed,pool}.lock
+  if [[ $source == none ]]; then
+    rm -f "$work/locks/nvidia.lock"
+  else
+    recipe nvidia "$here/image/packages" "$here/pool/nvidia/packages"
+  fi
+  before="$(du -sm "$work/mirror" | cut -f 1)"
+  for lock in $lists; do
+    printf '\n%s Fetching: %s\n' "$(date +%H:%M)" "$lock"
+    left=$((${SOLANUM_LIMIT:-2300} + before - $(du -sm "$work/mirror" | cut -f 1)))
+    ((left > 0)) || left=0
+    SOLANUM_REPOS="$work/recipes/repos" "$tools/fetch" "$work/recipes/$lock" "$work/mirror" "$left"
+  done
+  for lock in $lists; do
+    cp "$work/recipes/$lock/image.lock" "$work/locks/$lock.lock"
+  done
+}
+
+take_ours() {
+  if [[ -n $release ]]; then
+    box solanum-suite 900 -v "$repository:/ours:ro" -v "$key:/key.asc:ro" -e "SUITE=$suite" -- /src/iso/ours release
+  else
+    box solanum-suite 900 -v "$work/ours:/ours" -- /src/iso/ours take
+  fi
+}
+
+sign_pool() {
+  local dir="$work/out/pool/dists/pool" fingerprint
+  if box solanum-suite 120 -- /src/pool/sign check; then
+    return
+  fi
+  if [[ -s $work/key/test.asc ]] && cmp -s "$work/key/test.asc" "$work/out/key.asc"; then
+    box solanum-suite 120 -- /src/pool/sign test
+  else
+    command -v gpg >/dev/null || stop "NVIDIA's packages on the ISO are signed with the repository's key, and there's no gpg on this computer"
+    fingerprint="$(gpg --show-keys --with-colons "$work/out/key.asc" | awk -F: '$1 == "fpr" && !fpr { fpr = $10 } END { print fpr }')"
+    echo "Signing NVIDIA's packages on the ISO with the repository's key $fingerprint"
+    gpg --local-user "$fingerprint" --digest-algo SHA512 --yes --clearsign --output "$dir/InRelease" "$dir/Release"
+  fi
+  box solanum-suite 120 -- /src/pool/sign check || stop "The signature of NVIDIA's packages doesn't fit the key in the image"
+}
+
+sign_sums() {
+  local out="$work/out" files=("$name.iso") fingerprint
+  [[ -s $out/$name.iso ]] || stop "There's no $name.iso in $out yet, so the step iso comes first" iso
+  cmp -s "$key" "$out/key.asc" || stop "The image in $name.iso trusts another key than the one in $key, so its checksum isn't signed" image
+  [[ ! -s $out/$name-sources.tar ]] || files+=("$name-sources.tar")
+  rm -f "$out"/SHA256SUMS{,.asc}
+  (cd "$out" && shasum -a 256 "${files[@]}") >"$out/SHA256SUMS"
+  fingerprint="$(gpg --show-keys --with-colons "$key" | awk -F: '$1 == "fpr" && !fpr { fpr = $10 } END { print fpr }')"
+  echo "Signing the checksum of ${files[*]} with the repository's key $fingerprint"
+  gpg --dearmor <"$key" >"$work/key/keyring"
+  gpg --local-user "$fingerprint" --digest-algo SHA512 --armor --detach-sign --output "$out/SHA256SUMS.asc" "$out/SHA256SUMS" &&
+    gpgv --keyring "$work/key/keyring" "$out/SHA256SUMS.asc" "$out/SHA256SUMS" 2>/dev/null || {
+    rm -f "$out"/SHA256SUMS{,.asc}
+    stop "The checksum got no signature that fits the repository's key, so it's gone again"
+  }
+  [[ -s $out/$name-sources.tar ]] || echo "It's without the sources: iso/sources makes $name-sources.tar, and then the step sums comes again"
+}
+
+fits() {
+  [[ -s $work/out/image.squashfs && -s $work/out/image.lock ]] || stop "There's no whole image in $work/out yet, so the step image comes first" image
+  cmp -s "$work/locks/image.lock" "$work/out/image.lock" || stop "The packages were fetched again after the image was built, so the step image comes first" image
+}
+
+mark() {
+  cat "$work/out/image.squashfs" "$work/out/pool/dists/pool/Release" | shasum -a 256 | cut -d ' ' -f 1
+}
+
+lacking() {
+  if [[ $source == none ]]; then
+    echo "The stick has none of NVIDIA's drivers. On NVIDIA's cards the installer uses nouveau"
+  elif [[ ! -s $work/out/drivers ]]; then
+    echo "NVIDIA's driver doesn't build for this kernel, so the stick has none. On NVIDIA's cards the installer uses nouveau"
+  fi
+}
+
+wants() {
+  [[ " $only " == *" $1 "* ]]
+}
+
+debian="https://snapshot.debian.org/archive/debian/$date"
+security="https://snapshot.debian.org/archive/debian-security/$date"
+epoch=0
+epoch="$(box solanum-suite 60 -- date -u -d "${date:0:4}-${date:4:2}-${date:6:2} ${date:9:2}:${date:11:2}:${date:13:2}" +%s)"
+if wants ours; then
+  begin ours "Solanum's own packages. Up to an hour the first time, minutes after that"
+  build_ours
+  [[ -n $release ]] || box solanum-suite 900 -v "$work/ours:/ours" -- /src/iso/ours index
+fi
+if wants fetch; then
+  begin fetch "The packages, from $from$others. As long as your connection takes for $much GB"
+  hush
+  shown=yes
+  fetch_all
+  shown=""
+fi
+if wants image; then
+  begin image "The image. 30 to 90 minutes"
+  [[ -s $work/locks/image.lock ]] || stop "Debian's packages aren't here yet, so the step fetch comes first, with --download" fetch
+  [[ -n $release ]] || box solanum-suite 300 -- /src/pool/sign make
+  [[ -z $release ]] || rm -f "$work"/key/test.{asc,key}
+  take_ours
+  strong_box 21600 -- /src/image/inside
+  echo "The image: $(du -h "$work/out/image.squashfs" | cut -f 1)"
+fi
+if wants pool; then
+  begin pool "NVIDIA's packages, from $source. A few minutes"
+  fits
+  box solanum-suite 1800 -- /src/pool/inside
+  sign_pool
+fi
+if wants try; then
+  begin try "NVIDIA's modules, built once for the image's kernel. 10 to 60 minutes"
+  fits
+  [[ -s $work/out/pool/dists/pool/Release ]] || stop "NVIDIA's packages aren't in $work/out yet, so the step pool comes first" pool
+  tried="$(mark)"
+  if [[ -f $work/out/drivers && $(cat "$work/out/tried" 2>/dev/null) == "$tried" ]]; then
+    echo "They were tried for this image before"
+  else
+    rm -f "$work"/out/{tried,drivers}
+    strong_box 21600 -e "RELEASE=$release" -- /src/pool/try
+    echo "$tried" >"$work/out/tried"
+  fi
+  lacking
+fi
+if wants iso; then
+  begin iso "The ISO: the installer's layer, the boot image, the menu. 10 to 40 minutes"
+  fits
+  [[ $source != none ]] || : >"$work/out/drivers"
+  [[ $source == none || -f $work/out/drivers && $(cat "$work/out/tried" 2>/dev/null) == "$(mark)" ]] ||
+    stop "NVIDIA's modules weren't tried for this image yet, so the steps pool and try come first" pool
+  find "${work:?}/out" -maxdepth 1 \( -name 'solanumos-*' -o -name 'SHA256SUMS*' -o -name boot.sources \) -delete
+  strong_box 7200 -e "NAME=$name" -e "WINDOW=$window" -e "WITHOUT=$(lacking)" \
+    -e "PACKAGES=$(sed '/-$/d' "$here/iso/packages" | tr '\n' ' ')" -- /src/iso/inside
+  hush
+  printf '\n%s The ISO is ready: %s\n%s\n' "$(date +%H:%M)" "$(du -h "$work/out/$name.iso" | cut -f 1)" "$work/out/$name.iso"
+  lacking
+fi
+if wants sums; then
+  step=sums
+  printf '\n%s %s\n' "$(date +%H:%M)" "The ISO's checksum, signed with the repository's key"
+  sign_sums
+  cat "$work/out/SHA256SUMS"
+fi
+step=""

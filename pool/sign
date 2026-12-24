@@ -1,0 +1,32 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+dir=/out/pool/dists/pool
+export GNUPGHOME=/tmp/gnupg
+mkdir -m 700 "$GNUPGHOME"
+case "$1" in
+make)
+  [[ ! -s /key/test.asc || ! -s /key/test.key ]] || exit 0
+  gpg --batch --quiet --pinentry-mode loopback --passphrase '' --quick-gen-key "Solanum test ISO, not a release" ed25519 sign never
+  gpg --batch --pinentry-mode loopback --passphrase '' --armor --export-secret-keys >/key/test.key
+  gpg --armor --export >/key/test.asc
+  ;;
+test)
+  gpg --batch --quiet --import /key/test.key
+  gpg --batch --yes --digest-algo SHA512 --clearsign --output "$dir/InRelease" "$dir/Release"
+  ;;
+nvidia)
+  key=/src/package/solanum-system/files/usr/share/keyrings/nvidia.asc
+  gpg --batch --with-colons --show-keys "$key" >/tmp/keys
+  has="$(awk -F: '$1 == "pub" { first = 1 } $1 == "fpr" && first { print $10; first = 0 }' /tmp/keys)"
+  [[ $has == "$(cat /src/pool/nvidia/fingerprint)" ]] || {
+    printf 'pool/nvidia/fingerprint names %s, and the key that solanum-system brings is another:\n%s\n' "$(cat /src/pool/nvidia/fingerprint)" "$has" >&2
+    exit 1
+  }
+  echo "NVIDIA's key is $has"
+  ;;
+check)
+  gpg --dearmor </out/key.asc >/tmp/keyring
+  gpgv --keyring /tmp/keyring --output /tmp/signed "$dir/InRelease" 2>/dev/null && cmp -s /tmp/signed "$dir/Release"
+  ;;
+esac

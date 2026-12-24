@@ -1,0 +1,22 @@
+#!/bin/sh
+kept=/etc/default/grub.d/solanum-kernel.cfg
+version="$1"
+[ -n "$version" ] && [ -f "$kept" ] || exit 0
+
+mode="${DEB_MAINT_PARAMS%% *}"
+mode="${mode#\'}"
+case "${mode%\'}" in
+remove) ;;
+'') [ ! -e "/boot/vmlinuz-$version" ] || exit 0 ;;
+*) exit 0 ;;
+esac
+
+text="$(cat "$kept" 2>/dev/null)"
+entry="${text#"GRUB_DEFAULT='"}"
+entry="${entry%\'}"
+[ "GRUB_DEFAULT='$entry'" = "$text" ] || exit 0
+case "$entry" in
+*[!A-Za-z0-9._+\>-]*) ;;
+*">gnulinux-$version-advanced-"* | "gnulinux-$version-advanced-"*) rm -f "$kept" 2>/dev/null ;;
+esac
+exit 0

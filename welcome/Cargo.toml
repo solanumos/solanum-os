@@ -1,0 +1,10 @@
+[package]
+name = "solanum-welcome"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[dependencies]
+solanum-common = { workspace = true, features = ["gtk", "bus"] }
+os-core.workspace = true

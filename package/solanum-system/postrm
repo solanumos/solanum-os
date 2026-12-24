@@ -1,0 +1,32 @@
+#!/bin/sh
+set -e
+if [ "$1" = remove ] && [ "$(dpkg-divert --listpackage /etc/os-release)" = solanum-system ]; then
+  if [ -e /etc/os-release.debian ] || [ -L /etc/os-release.debian ]; then
+    mv -f /etc/os-release.debian /etc/os-release
+  else
+    ln -sfn ../usr/lib/os-release /etc/os-release
+  fi
+  dpkg-divert --package solanum-system --no-rename --quiet --divert /etc/os-release.debian --remove /etc/os-release
+fi
+if [ "$1" = remove ]; then
+  splash=/etc/plymouth/plymouthd.conf
+  if [ "$(dpkg-divert --listpackage "$splash")" = solanum-system ]; then
+    rm -f "$splash"
+    dpkg-divert --package solanum-system --rename --quiet --divert "$splash.debian" --remove "$splash"
+  fi
+  hook=/etc/kernel/postinst.d/dracut
+  if [ "$(dpkg-divert --listpackage "$hook")" = solanum-system ]; then
+    rm -f "$hook"
+    dpkg-divert --package solanum-system --rename --quiet --divert "$hook.debian" --remove "$hook"
+  fi
+  rm -rf /var/lib/solanum/system/splash /var/lib/solanum/system/refused
+  rm -f /var/lib/solanum/system/kernel-hook
+fi
+if [ "$1" = purge ]; then
+  rm -rf /boot/grub/themes/solanum
+  rm -f /var/lib/solanum/system/colours
+  rmdir --ignore-fail-on-non-empty /var/lib/solanum/system 2>/dev/null || true
+  if [ -f /boot/grub/grub.cfg ] && command -v update-grub >/dev/null; then
+    update-grub || echo "GRUB's menu still names Solanum's theme, which is gone. Run update-grub again" >&2
+  fi
+fi

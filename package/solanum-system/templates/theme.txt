@@ -1,0 +1,61 @@
+title-text: ""
+desktop-color: "{{ background }}"
+terminal-font: "JetBrains Mono Regular 16"
+terminal-left: "44"
+terminal-top: "44"
+terminal-width: "100%-88"
+terminal-height: "100%-80"
+terminal-border: "0"
+
++ image {
+  left = 50%-64
+  top = 50%-164
+  width = 128
+  height = 128
+  file = "burst.png"
+}
+
++ boot_menu {
+  left = 50%-368
+  top = 50%+8
+  width = 736
+  height = 50%-124
+  item_font = "IBM Plex Sans Regular 20"
+  item_color = "{{ foreground }}"
+  selected_item_font = "IBM Plex Sans Regular 20"
+  selected_item_color = "{{ background }}"
+  selected_item_pixmap_style = "select_*.png"
+  item_height = 40
+  item_padding = 0
+  item_spacing = 0
+  item_icon_space = 11
+  icon_width = 0
+  icon_height = 0
+  scrollbar = true
+  scrollbar_width = 4
+  scrollbar_frame = "track_*.png"
+  scrollbar_thumb = "thumb_*.png"
+  scrollbar_slice = "center"
+  scrollbar_left_pad = 11
+}
+
++ label {
+  left = 0
+  top = 100%-103
+  width = 100%
+  align = "center"
+  id = "__timeout__"
+  text = "Starting in %d s"
+  font = "IBM Plex Sans Regular 18"
+  color = "{{ foreground }}"
+}
+
++ label {
+  left = 0
+  top = 100%-68
+  width = 100%
+  align = "center"
+  text = "Up and Down to choose  ·  Enter to start  ·  E to edit  ·  C for a command line"
+  font = "IBM Plex Sans Regular 18"
+  color = "{{ muted }}"
+}

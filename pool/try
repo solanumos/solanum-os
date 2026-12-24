@@ -1,0 +1,39 @@
+#!/usr/bin/env bash
+set -euo pipefail
+shopt -s nullglob
+source /src/image/room
+
+root=/work/try
+modules=(nvidia nvidia-modeset nvidia-drm nvidia-uvm)
+mkdir -p /work
+trap 'leave "$root"' EXIT
+echo "# Unpacking the image, to try NVIDIA's driver in it as the installer does" >&2
+unpack "$root"
+room "$root"
+mkdir "$root/run/solanum-pool"
+mount --bind /out/pool "$root/run/solanum-pool"
+printf 'deb [signed-by=/usr/share/keyrings/solanum.asc] file:/run/solanum-pool pool main\n' >"$root/run/solanum-pool.list"
+apt=(env INITRD=No DEBIAN_FRONTEND=noninteractive apt-get --option=Dir::Etc::SourceList=/run/solanum-pool.list
+  --option=Dir::Etc::SourceParts=/dev/null --option=Dir::Etc::Preferences=/dev/null --option=Dir::Etc::PreferencesParts=/dev/null)
+kernels=("$root"/boot/vmlinuz-*)
+release="${kernels[0]##*/vmlinuz-}"
+mapfile -t packages </src/pool/nvidia/packages
+chroot "$root" "${apt[@]}" --error-on=any update >&2
+echo "# Installing NVIDIA's driver, which builds its modules for Linux $release" >&2
+if chroot "$root" "${apt[@]}" --yes --no-remove install "${packages[@]}" 2>&1 | tee /tmp/said >&2 &&
+  chroot "$root" modinfo "--set-version=$release" "${modules[@]}" >&2; then
+  version="$(chroot "$root" modinfo "--set-version=$release" --field=version nvidia)"
+  echo "NVIDIA's driver $version builds its modules for Linux $release"
+  echo "nvidia $version" >/out/drivers
+  exit 0
+fi
+logs=("$root"/var/lib/dkms/*/*/build/make.log)
+if ((${#logs[@]})); then
+  echo "NVIDIA's modules don't build for Linux $release. The end of their make.log:"
+else
+  echo "NVIDIA's driver can't be installed in the image. What apt said last:"
+  logs=(/tmp/said)
+fi
+tail -q -n 25 "${logs[@]}" | cut -c 1-160 | sed 's/^/    /'
+[[ -z ${RELEASE:-} ]] || exit 1
+: >/out/drivers

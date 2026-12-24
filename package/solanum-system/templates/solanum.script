@@ -1,0 +1,311 @@
+fun paint(red, green, blue) {
+  local.mix = [];
+  mix.red = red / 255;
+  mix.green = green / 255;
+  mix.blue = blue / 255;
+  return mix;
+}
+
+background = paint({{ background_rgb }});
+foreground = paint({{ foreground_rgb }});
+muted = paint({{ muted_rgb }});
+Window.SetBackgroundTopColor(background.red, background.green, background.blue);
+Window.SetBackgroundBottomColor(background.red, background.green, background.blue);
+
+frames = 63;
+mark = 51;
+for (i = 0; i < frames; i++)
+  hold[i] = 1;
+hold[0] = 62;
+hold[10] = 62;
+hold[22] = 61;
+hold[34] = 61;
+hold[45] = 63;
+hold[46] = 2;
+hold[49] = 3;
+hold[50] = 2;
+hold[51] = 62;
+
+none = -1;
+disk = 0;
+either = 1;
+recovery = 2;
+pin = 3;
+password = 4;
+hint = 5;
+checks = 6;
+wrong = 7;
+wrong_pin = 8;
+pin_failed = 9;
+caps_lock = 10;
+dots = 11;
+field = 12;
+
+burst = Sprite();
+heading = Sprite();
+box = Sprite();
+typed = Sprite();
+told = Sprite();
+warning = Sprite();
+message = Sprite();
+
+step = 0;
+shot = [];
+frame = mark;
+left = hold[frame];
+asking = 0;
+patience = 500;
+checking = 0;
+count = 0;
+entry = "";
+missed_now = none;
+caps_now = none;
+keyboard_stays = 1;
+prompt_now = "";
+prompt_before = "";
+message_words = "";
+
+fun size() {
+  if (Window.GetWidth() >= 2560 || Window.GetHeight() >= 1440)
+    return 2;
+  return 1;
+}
+
+fun load() {
+  if (step == size())
+    return;
+  global.step = size();
+  global.side = 128 * step;
+  global.letters = "JetBrains Mono " + 13 * step;
+  global.sheet = Image("words-" + step + ".png");
+  local.strip = Image("burst-" + 4 * step + ".png");
+  if (strip)
+    for (local.i = 0; i < frames; i++)
+      shot[i] = strip.Crop(i * side, 0, side, side);
+}
+
+fun lay(sprite, image, x, y, z) {
+  if (!image) {
+    sprite.SetOpacity(0);
+    return;
+  }
+  sprite.SetImage(image);
+  sprite.SetPosition(Window.GetWidth() / 2 + x * step, Window.GetHeight() / 2 + y * step, z);
+  sprite.SetOpacity(1);
+}
+
+fun centre(sprite, image, y) {
+  local.x = 0;
+  if (image)
+    x = 0 - image.GetWidth() / 2 / step;
+  lay(sprite, image, x, y, 2);
+}
+
+fun row(at) {
+  if (sheet && at >= 0)
+    return sheet.Crop(0, at * 28 * step, 352 * step, 28 * step);
+}
+
+fun text(words, colour) {
+  if (words != "")
+    return Image.Text(words, colour.red, colour.green, colour.blue, 1, letters);
+}
+
+fun draw() {
+  if (shot[frame])
+    burst.SetImage(shot[frame]);
+}
+
+fun has(words, part) {
+  for (local.at = 0; at + part.Length() <= words.Length(); at++)
+    if (words.SubString(at, at + part.Length()) == part)
+      return 1;
+  return 0;
+}
+
+fun known(prompt) {
+  if (prompt == "")
+    return password;
+  if (has(prompt, "PIN"))
+    return pin;
+  if (!has(prompt, "solanum"))
+    return none;
+  if (has(prompt, "passphrase or recovery key"))
+    return either;
+  if (has(prompt, "recovery key"))
+    return recovery;
+  return disk;
+}
+
+fun missed(prompt) {
+  if (prompt_before == "")
+    return none;
+  if (prompt == prompt_before && has(prompt, "PIN"))
+    return wrong_pin;
+  if (prompt == prompt_before)
+    return wrong;
+  if (has(prompt_before, "PIN"))
+    return pin_failed;
+  return none;
+}
+
+fun warn() {
+  local.now = none;
+  if (asking && keyboard_stays && Plymouth.GetCapslockState())
+    now = caps_lock;
+  if (now == caps_now)
+    return;
+  global.caps_now = now;
+  centre(warning, row(now), 162);
+}
+
+fun tell() {
+  local.at = none;
+  if (checking)
+    at = checks;
+  else if (missed_now >= 0)
+    at = missed_now;
+  else if (count == 0)
+    at = hint;
+  centre(told, row(at), 130);
+}
+
+fun fill() {
+  local.shown = count;
+  if (shown > 20)
+    shown = 20;
+  if (entry != "") {
+    local.words = text(entry, foreground);
+    if (words.GetWidth() > 330 * step)
+      words = words.Crop(words.GetWidth() - 330 * step, 0, 330 * step, words.GetHeight());
+    lay(typed, words, -165, 83, 3);
+  } else if (shown == 0) {
+    typed.SetOpacity(0);
+  } else if (sheet) {
+    lay(typed, sheet.Crop(0, dots * 28 * step, shown * 16 * step, 8 * step), -165, 90, 3);
+  } else {
+    local.stars = "";
+    for (local.i = 0; i < shown; i++)
+      stars = stars + "*";
+    centre(typed, text(stars, foreground), 83);
+  }
+}
+
+fun show_question() {
+  local.at = known(prompt_now);
+  if (sheet && at >= 0)
+    centre(heading, row(at), 30);
+  else
+    centre(heading, text(prompt_now, foreground), 33);
+  if (sheet)
+    centre(box, sheet.Crop(0, field * 28 * step, 352 * step, 50 * step), 69);
+  fill();
+  tell();
+  global.caps_now = none;
+  warn();
+}
+
+fun hide_question() {
+  global.checking = 0;
+  heading.SetOpacity(0);
+  box.SetOpacity(0);
+  typed.SetOpacity(0);
+  told.SetOpacity(0);
+}
+
+fun place() {
+  load();
+  draw();
+  burst.SetPosition(Window.GetWidth() / 2 - side / 2, Window.GetHeight() / 2 - 164 * step, 1);
+  centre(message, text(message_words, muted), 220);
+  if (asking || checking)
+    show_question();
+}
+
+fun refresh() {
+  if (asking) {
+    warn();
+    return;
+  }
+  if (checking) {
+    global.checking = checking - 1;
+    if (!checking)
+      hide_question();
+  }
+  global.left = left - 1;
+  if (left > 0)
+    return;
+  global.frame = frame + 1;
+  if (frame >= frames)
+    global.frame = 0;
+  global.left = hold[frame];
+  draw();
+}
+
+fun ask(prompt, bullets, words) {
+  global.count = bullets;
+  global.entry = words;
+  if (asking && prompt == prompt_now) {
+    global.missed_now = none;
+    fill();
+    tell();
+    return;
+  }
+  global.missed_now = missed(prompt);
+  global.asking = 1;
+  global.checking = 0;
+  global.prompt_now = prompt;
+  global.frame = mark;
+  draw();
+  show_question();
+}
+
+fun display_password(prompt, bullets) {
+  ask(prompt, bullets, "");
+}
+
+fun display_question(prompt, words) {
+  ask(prompt, words.Length(), words);
+}
+
+fun display_normal() {
+  if (!asking)
+    return;
+  global.prompt_before = prompt_now;
+  global.asking = 0;
+  global.checking = patience;
+  global.left = hold[frame];
+  warn();
+  tell();
+}
+
+fun update_status(words) {
+  if (checking && has(words, "cryptsetup"))
+    hide_question();
+}
+
+fun display_message(words) {
+  global.message_words = words;
+  centre(message, text(words, muted), 220);
+}
+
+fun hide_message(words) {
+  if (words == message_words)
+    display_message("");
+}
+
+fun display_hotplug() {
+  global.keyboard_stays = 0;
+  place();
+}
+
+place();
+
+Plymouth.SetRefreshFunction(refresh);
+Plymouth.SetDisplayPasswordFunction(display_password);
+Plymouth.SetDisplayQuestionFunction(display_question);
+Plymouth.SetDisplayNormalFunction(display_normal);
+Plymouth.SetUpdateStatusFunction(update_status);
+Plymouth.SetDisplayMessageFunction(display_message);
+Plymouth.SetHideMessageFunction(hide_message);
+Plymouth.SetDisplayHotplugFunction(display_hotplug);

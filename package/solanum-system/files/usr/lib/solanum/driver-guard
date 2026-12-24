@@ -1,0 +1,94 @@
+#!/bin/sh
+notes=/var/lib/solanum/system/driver
+now=/run/solanum-driver
+kernel="$(uname -r)"
+version="$(modinfo --field=version nvidia 2>/dev/null)"
+try="$version $kernel"
+for each in /sys/bus/pci/devices/*; do
+  { read -r maker <"$each/vendor" && read -r class <"$each/class" && read -r card <"$each/device"; } 2>/dev/null || continue
+  case "$maker $class" in
+  "0x10de 0x0300"* | "0x10de 0x0302"* | "0x10de 0x0380"*) try="$try ${card#0x}" ;;
+  esac
+done
+
+note() {
+  mkdir -p "$notes" && printf '%s\n' "$2" >"$notes/.$1" && mv -f "$notes/.$1" "$notes/$1" && sync -f "$notes"
+}
+
+listed() {
+  others="$(grep -sF "$version " "$notes/$1" | grep -vxF "$try")"
+  note "$1" "${others:+$others
+}$try" && rm -f "$notes/tried"
+}
+
+other() {
+  [ -n "$(find "/usr/lib/modules/$kernel" -path '*/kernel' -prune -o -name 'nvidia*.ko*' -print 2>/dev/null)" ]
+}
+
+aside() {
+  mkdir -p "$now" /run/modprobe.d
+  echo "$1" >"$now/aside"
+  for module in nvidia nvidia_modeset nvidia_drm nvidia_uvm nvidia_peermem; do
+    printf 'blacklist %s\ninstall %s /bin/false\n' "$module" "$module"
+  done >/run/modprobe.d/solanum-driver.conf
+  modprobe nouveau
+}
+
+trial() {
+  if note tried "$1 $try"; then
+    mkdir -p "$now" && : >"$now/trial"
+  else
+    aside unnoted
+  fi
+}
+
+start() {
+  if [ -z "$version" ]; then
+    other || aside unbuilt
+  elif grep -qs '\(^\| \)solanum\.graphics=nouveau\( \|$\)' /proc/cmdline; then
+    aside asked
+  elif grep -qsxF "$try" "$notes/failed"; then
+    aside failed
+  elif ! grep -qsxF "$try" "$notes/good"; then
+    case "$(cat "$notes/tried" 2>/dev/null)" in
+    "first $try" | "second $try")
+      listed failed
+      aside failed
+      ;;
+    "again $try") trial second ;;
+    *) trial first ;;
+    esac
+  fi
+}
+
+longer() {
+  for each in $(pgrep -x "$2"); do
+    [ "$(ps -o etimes= -p "$each" | tr -d ' ')" -ge "$1" ] && return 0
+  done 2>/dev/null
+  return 1
+}
+
+ended() {
+  if [ -e "$now/desktop" ]; then
+    listed good
+  elif [ -e "$now/screen" ] && [ "$(cat "$notes/tried" 2>/dev/null)" = "first $try" ]; then
+    note tried "again $try"
+  fi
+  exit
+}
+
+keep() {
+  trap ended TERM
+  while sleep 5; do
+    if longer 300 sway && listed good; then
+      rm -f "$now/trial"
+      return
+    fi
+    ! longer 60 sway || : >"$now/desktop"
+    ! longer 10 'sway|weston' || : >"$now/screen"
+  done
+}
+
+case "$1" in
+start | keep) "$1" ;;
+esac

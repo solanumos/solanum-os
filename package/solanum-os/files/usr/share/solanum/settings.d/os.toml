@@ -1,0 +1,315 @@
+[[list]]
+name = "hardware.kernels"
+page = "hardware"
+section = "Kernel"
+label = "Kernels"
+help = "Newest last. The computer starts the newest, unless you keep another"
+keywords = ["kernel", "linux", "boot", "grub", "older kernel", "keep", "newest"]
+get = ["solanum-kernel", "list", "--json"]
+at = "kernels"
+empty = "There's no kernel in /boot"
+
+[list.item]
+id = "release"
+label = "release"
+detail = "version"
+value = "marks"
+
+[[list.action]]
+name = "keep"
+label = "Keep"
+asks = "sure"
+question = "Keep %s? The computer starts it every time, until you choose Start the newest"
+run = ["solanum-kernel", "keep", "{id}", "--events"]
+events = true
+
+[[list.action]]
+name = "once"
+label = "Start once"
+asks = "sure"
+question = "Start %s at the next start only? After that the computer starts the one it starts now"
+run = ["solanum-kernel", "once", "{id}", "--events"]
+events = true
+
+[[list.action]]
+name = "newest"
+label = "Start the newest"
+whole = true
+run = ["solanum-kernel", "newest", "--events"]
+events = true
+needs = ["/etc/default/grub.d/solanum-kernel.cfg"]
+
+[[list]]
+name = "hardware.nvidia"
+page = "hardware"
+section = "Drivers"
+label = "Driver of the NVIDIA card"
+help = "NVIDIA's own, or the free one. A change shows after a restart"
+keywords = ["nvidia", "nouveau", "gpu", "cuda", "games", "driver", "graphics card"]
+get = ["solanum-driver", "status", "--json"]
+at = "drivers"
+hide = true
+
+[list.item]
+id = "name"
+label = "label"
+detail = "detail"
+value = "marks"
+
+[[list.action]]
+name = "install"
+label = "Install"
+only = "offer=install"
+asks = "sure"
+question = "Install %s? It downloads about 450 MB and builds the driver for your kernel, which can take ten minutes or more. You restart at the end"
+run = ["solanum-driver", "{id}", "--events"]
+events = true
+
+[[list.action]]
+name = "again"
+label = "Try again"
+only = "offer=again"
+run = ["solanum-driver", "{id}", "--events"]
+events = true
+
+[[list.action]]
+name = "back"
+label = "Remove NVIDIA's"
+only = "offer=back"
+asks = "sure"
+question = "Remove NVIDIA's own driver, and use %s? You restart at the end"
+run = ["solanum-driver", "{id}", "--events"]
+events = true
+
+[[row]]
+name = "startup.splash"
+page = "startup"
+section = "Splash"
+label = "Splash"
+help = "A picture while the computer starts, in place of the messages"
+keywords = ["boot", "logo", "plymouth", "start", "messages"]
+kind = "toggle"
+whose = "computer"
+get = ["solanum-boot", "status", "--json"]
+field = "splash.on"
+why = "splash.why"
+events = true
+needs = ["/boot/grub/grub.cfg"]
+
+[[row.choice]]
+value = "yes"
+run = ["solanum-boot", "splash", "on", "--events"]
+
+[[row.choice]]
+value = "no"
+run = ["solanum-boot", "splash", "off", "--events"]
+
+[[row]]
+name = "startup.theme"
+page = "startup"
+section = "Splash"
+after = "startup.splash"
+label = "Use this theme when the computer starts"
+help = "In the boot menu and on the splash. The boot image is built again, which takes a minute or two"
+keywords = ["theme", "colours", "boot", "grub", "splash", "plymouth", "menu", "start"]
+kind = "toggle"
+whose = "computer"
+get = ["solanum-boot", "status", "--json"]
+field = "theme.on"
+why = "theme.why"
+events = true
+needs = ["/boot/grub/grub.cfg", "/usr/share/plymouth/themes/solanum/solanum.plymouth"]
+
+[[row.choice]]
+value = "yes"
+run = ["solanum-boot", "theme", "on", "--events"]
+
+[[row.choice]]
+value = "no"
+run = ["solanum-boot", "theme", "off", "--events"]
+
+[[row]]
+name = "startup.theme-again"
+page = "startup"
+section = "Splash"
+after = "startup.theme"
+label = "Take the theme's colours again"
+help = "After you've changed the theme"
+keywords = ["theme", "colours", "boot", "splash", "again"]
+kind = "button"
+whose = "computer"
+press = "Take them"
+run = ["solanum-boot", "theme", "on", "--events"]
+events = true
+when = ["startup.theme=yes"]
+needs = ["/boot/grub/grub.cfg", "/usr/share/plymouth/themes/solanum/solanum.plymouth"]
+
+[[row]]
+name = "startup.menu"
+page = "startup"
+section = "Boot menu"
+label = "Show the boot menu"
+help = "At every start, with the older kernels and other systems. Hidden, Esc right after the computer's logo shows it"
+keywords = ["grub", "boot", "menu", "windows", "dual boot", "older kernel", "restore point"]
+kind = "toggle"
+whose = "computer"
+get = ["solanum-boot", "status", "--json"]
+field = "menu.shown"
+why = "why"
+events = true
+needs = ["/boot/grub/grub.cfg"]
+
+[[row.choice]]
+value = "yes"
+run = ["solanum-boot", "menu", "shown", "--events"]
+
+[[row.choice]]
+value = "no"
+run = ["solanum-boot", "menu", "hidden", "--events"]
+
+[[row]]
+name = "startup.menu-seconds"
+page = "startup"
+section = "Boot menu"
+after = "startup.menu"
+label = "How long the boot menu waits"
+help = "It shows, or listens for Esc, this long"
+keywords = ["grub", "boot", "menu", "timeout", "wait", "seconds"]
+kind = "slider"
+min = 1
+max = 30
+step = 1
+unit = "s"
+whose = "computer"
+get = ["solanum-boot", "status", "--json"]
+field = "menu.seconds"
+set = ["solanum-boot", "menu", "--seconds", "{value}", "--events"]
+events = true
+needs = ["/boot/grub/grub.cfg"]
+
+[[list]]
+name = "startup.options"
+page = "startup"
+section = "Kernel options"
+label = "Kernel options"
+help = "Words the kernel starts with, for hardware that needs them"
+keywords = ["kernel", "boot", "options", "parameters", "command line", "nomodeset", "grub"]
+get = ["solanum-boot", "options", "list", "--json"]
+at = "options"
+empty = "None of yours yet. They're for hardware that needs them"
+why = "why"
+needs = ["/boot/grub/grub.cfg"]
+
+[list.item]
+id = "word"
+label = "word"
+
+[[list.action]]
+name = "remove"
+label = "Remove"
+run = ["solanum-boot", "options", "remove", "{id}", "--events"]
+events = true
+
+[[list.action]]
+name = "add"
+label = "Add"
+whole = true
+asks = "text"
+question = "Which option? Such as nomodeset, or more than one with spaces between. If the computer doesn't start with it, press Esc right after its logo, press e, take it off the line that begins with linux, and press Ctrl+X"
+run = ["solanum-boot", "options", "add", "{text}", "--events"]
+events = true
+
+[[row]]
+name = "privacy.disk-password"
+page = "privacy"
+section = "Disk encryption"
+after = "heading"
+label = "Disk password"
+help = "It opens the encrypted disk at every start. The recovery key and the PIN stay as they are"
+keywords = ["encryption", "luks", "passphrase", "disk", "start", "unlock"]
+kind = "button"
+whose = "computer"
+press = "Change"
+run = ["solanum-disk", "password", "--events"]
+events = true
+needs = ["/var/lib/solanum/os/disk.json"]
+
+[[row]]
+name = "privacy.recovery-key"
+page = "privacy"
+section = "Disk encryption"
+after = "privacy.disk-password"
+label = "Recovery key"
+help = "Opens the disk when the password is forgotten. It's shown once: keep it on paper, or on your phone"
+keywords = ["encryption", "luks", "recovery", "forgotten password", "backup key", "disk"]
+kind = "toggle"
+whose = "computer"
+get = ["solanum-disk", "status", "--json"]
+field = "recovery_key.on"
+why = "recovery_key.why"
+events = true
+needs = ["/var/lib/solanum/os/disk.json"]
+
+[[row.choice]]
+value = "yes"
+run = ["solanum-disk", "key", "make", "--events"]
+
+[[row.choice]]
+value = "no"
+run = ["solanum-disk", "key", "remove", "--events"]
+
+[[row]]
+name = "privacy.recovery-check"
+page = "privacy"
+section = "Disk encryption"
+after = "privacy.recovery-key"
+label = "Check the recovery key"
+help = "Type the one you kept, and see whether it opens the disk"
+keywords = ["encryption", "recovery", "test", "disk"]
+kind = "button"
+whose = "computer"
+press = "Check"
+run = ["solanum-disk", "key", "check", "--events"]
+events = true
+when = ["privacy.recovery-key=yes"]
+needs = ["/var/lib/solanum/os/disk.json"]
+
+[[row]]
+name = "privacy.recovery-new"
+page = "privacy"
+section = "Disk encryption"
+after = "privacy.recovery-check"
+label = "Make a new recovery key"
+help = "The one you have works until you've typed back the new one"
+keywords = ["encryption", "recovery", "lost key", "replace", "disk"]
+kind = "button"
+whose = "computer"
+press = "Make"
+run = ["solanum-disk", "key", "make", "--events"]
+events = true
+when = ["privacy.recovery-key=yes"]
+needs = ["/var/lib/solanum/os/disk.json"]
+
+[[row]]
+name = "privacy.tpm"
+page = "privacy"
+section = "Disk encryption"
+after = "privacy.recovery-new"
+label = "Unlock with the TPM and a PIN"
+help = "A PIN at every start, in place of the disk password, which still works. With Secure Boot off, only the PIN keeps others out"
+keywords = ["encryption", "tpm", "pin", "chip", "disk", "start", "unlock"]
+kind = "toggle"
+whose = "computer"
+get = ["solanum-disk", "status", "--json"]
+field = "tpm.on"
+why = "tpm.why"
+events = true
+needs = ["/var/lib/solanum/os/disk.json"]
+
+[[row.choice]]
+value = "yes"
+run = ["solanum-disk", "tpm", "on", "--events"]
+
+[[row.choice]]
+value = "no"
+run = ["solanum-disk", "tpm", "off", "--events"]

@@ -1,0 +1,15 @@
+Types: deb
+URIs: @DEBIAN@
+Suites: trixie trixie-updates trixie-backports
+Components: main contrib non-free non-free-firmware
+Check-Valid-Until: no
+Signed-By: /usr/share/keyrings/debian-archive-keyring.gpg
+
+Types: deb
+URIs: @SECURITY@
+Suites: trixie-security
+Components: main contrib non-free non-free-firmware
+Check-Valid-Until: no
+Signed-By: /usr/share/keyrings/debian-archive-keyring.gpg
+
+@SOLANUM@
