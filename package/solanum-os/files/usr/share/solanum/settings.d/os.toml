@@ -77,7 +77,7 @@ name = "back"
 label = "Remove NVIDIA's"
 only = "offer=back"
 asks = "sure"
-question = "Go back to %s? NVIDIA's own is taken out. You restart at the end"
+question = "Remove NVIDIA's own driver, and use %s? You restart at the end"
 run = ["solanum-driver", "{id}", "--events"]
 events = true
 
