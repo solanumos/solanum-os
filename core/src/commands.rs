@@ -30,6 +30,7 @@ const FALLBACK_STAYS: &str =
 const ORDER_STAYS: &str =
     "The firmware's boot order couldn't go back to %s, so the next start may stop at GRUB";
 pub const DRIVER_STAYS: &str = "Parts of NVIDIA's driver couldn't be taken out again, so the screen may start in a simple mode";
+const CHECKS: &str = "Checking the system on the stick, which can take a few minutes";
 const DAMAGED: &str = "The copy of SolanumOS on this stick is damaged or can't be read. Write the ISO to a stick again, and install from that one";
 const STILL_USED: &str = "Something still uses the new system, so it closes once that ends";
 const STAYS_OPEN: &str = "The encrypted disk stays open until the restart";
@@ -66,6 +67,7 @@ pub struct Command {
     pub input: Option<Secret>,
     pub shows_key: bool,
     pub counts: bool,
+    pub tells: Option<String>,
     pub may_fail: Option<String>,
     pub fails_as: Option<String>,
     pub fine_once_gone: Option<Gone>,
@@ -229,6 +231,7 @@ pub fn let_go(disk: &Device, holds: &Holds) -> Vec<(Gone, Command)> {
 
 pub fn check_image() -> Command {
     let mut check = command("sha256sum", &["--check", "--quiet", SUM]);
+    check.tells = Some(t(CHECKS, &[]));
     check.fails_as = Some(t(DAMAGED, &[]));
     check
 }

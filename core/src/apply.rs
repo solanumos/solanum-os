@@ -476,6 +476,9 @@ impl Install<'_> {
             self.opens(Vec::new());
         }
         self.log.line(&format!("$ {command}"));
+        if let Some(words) = &command.tells {
+            self.told(Kind::Log, words);
+        }
         let answers = &self.request.answers;
         let input = command.input.map(|secret| secret.input(answers, &self.key));
         let (log, face, title) = (&mut self.log, &mut *self.face, &self.title);
