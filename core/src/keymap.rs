@@ -154,6 +154,10 @@ impl Keymap {
         })
     }
 
+    pub fn starts_english(&self) -> bool {
+        self.types(LETTER)
+    }
+
     pub fn lacks(&self, text: &str) -> Option<char> {
         text.chars().find(|letter| !self.types(*letter))
     }
