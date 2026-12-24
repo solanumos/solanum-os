@@ -6,7 +6,7 @@ use std::os::unix::fs::{DirBuilderExt, symlink};
 use std::path::PathBuf;
 
 use solanum_common::events::{self, Event, Hold, Kind};
-use solanum_common::lock::{self, Held};
+use solanum_common::lock::{self, Busy, Held};
 use solanum_common::run::{Limit, Output};
 use solanum_common::words::t;
 
@@ -35,6 +35,8 @@ const QUIET: [libc::c_int; 8] = [
 
 pub trait Runs {
     fn begin(&mut self) -> Result<(), String>;
+
+    fn idle(&mut self) -> Result<(), String>;
 
     fn without_apt(&mut self) -> Result<(), String>;
 
@@ -137,17 +139,32 @@ fn sent(words: &str) {
     events::send(&Event::new(Kind::Busy, words));
 }
 
+fn busy(busy: Busy) -> String {
+    match busy {
+        Busy::Held(holder) => {
+            let words = "%s is changing the system. Try again once it's done";
+            t(words, &[&holder])
+        }
+        busy => busy.to_string(),
+    }
+}
+
 impl Runs for Here {
     fn begin(&mut self) -> Result<(), String> {
         if self.held.is_some() {
             return Ok(());
         }
-        let held = lock::changing("solanum-os").map_err(|busy| busy.to_string())?;
+        let held = lock::changing("solanum-os").map_err(busy)?;
         for signal in QUIET {
             unsafe { libc::signal(signal, libc::SIG_IGN) };
         }
         self.held = Some((held, events::hold()));
         Ok(())
+    }
+
+    fn idle(&mut self) -> Result<(), String> {
+        let holder = lock::holder().filter(|_| self.held.is_none());
+        holder.map_or(Ok(()), |holder| Err(busy(Busy::Held(holder))))
     }
 
     fn without_apt(&mut self) -> Result<(), String> {

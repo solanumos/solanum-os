@@ -95,6 +95,7 @@ impl Disk<'_> {
     }
 
     pub fn settled(&mut self) -> Done<Header> {
+        self.runs.idle()?;
         let header = self.header()?;
         match header.settled {
             true => Ok(header),
