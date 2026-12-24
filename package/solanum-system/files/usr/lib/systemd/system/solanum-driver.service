@@ -4,9 +4,12 @@ DefaultDependencies=no
 Conflicts=shutdown.target
 After=systemd-remount-fs.service
 Before=systemd-udevd.service systemd-udev-trigger.service systemd-modules-load.service sysinit.target shutdown.target
-ConditionPathExists=/var/lib/dkms/nvidia
+ConditionPathExists=|/var/lib/dkms/nvidia
+ConditionPathExists=|/etc/modprobe.d/nvidia.conf
 
 [Service]
 Type=oneshot
 RemainAfterExit=yes
 ExecStart=/usr/lib/solanum/driver-guard start
+TimeoutStartSec=30
+TimeoutStopSec=5
