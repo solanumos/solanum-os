@@ -74,7 +74,7 @@ events = true
 
 [[list.action]]
 name = "back"
-label = "Go back"
+label = "Remove NVIDIA's"
 only = "offer=back"
 asks = "sure"
 question = "Go back to %s? NVIDIA's own is taken out. You restart at the end"
