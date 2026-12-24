@@ -9,8 +9,8 @@ if [[ ${1:-} == --download && ${2:-} =~ ^[0-9]+$ && $# -eq 2 ]]; then
   limit="$2"
 elif (($#)); then
   cat >&2 <<'WORDS'
-usage: iso/sources [--download MEGABYTES]: lists the Debian sources of all that's on the ISO, and puts them into one archive beside it
-  --download MEGABYTES  fetch them from the snapshot of image/date, saying how much first, and not one of them if it's more
+usage: iso/sources [--download MEGABYTES]: lists the sources of all that's on the ISO, and puts them into one archive beside it
+  --download MEGABYTES  fetch them, Debian's from the snapshot of image/date and NVIDIA's from its own server, saying how much first, and not one of them if it's more
 WORDS
   exit 1
 fi
@@ -36,6 +36,7 @@ docker run --rm --init --network "$network" --pull never --platform linux/amd64 
   -v "$here:/src:ro" -v "$work/mirror:/mirror:ro" -v "$work/locks:/locks:ro" -v "$work/out:/out" -v "$work/sources:/sources" \
   -e "NAME=$name" -e "LIMIT=$limit" -e "OWNER=$(id -u):$(id -g)" \
   -e "DEBIAN=https://snapshot.debian.org/archive/debian/$date" -e "SECURITY=https://snapshot.debian.org/archive/debian-security/$date" \
+  -e "NVIDIA=https://download.nvidia.com/XFree86" \
   -e "EPOCH=$(date -u -j -f %Y%m%dT%H%M%SZ "$date" +%s 2>/dev/null || date -u -d "${date:0:8} ${date:9:2}:${date:11:2}:${date:13:2}" +%s)" \
   solanum-suite timeout --kill-after=30 86400 bash -c \
   'status=0; python3 -I /src/iso/offer || status=$?; chown -R "$OWNER" /sources /out 2>/dev/null || true; exit "$status"'

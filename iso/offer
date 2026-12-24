@@ -68,6 +68,7 @@ def packages():
 
 def wanted():
     found = {}
+    theirs = {}
     ours = []
     for fields in packages():
         name = fields["Package"]
@@ -75,13 +76,22 @@ def wanted():
             ours.append(f"{name} {fields['Version']}: {fields.get('Homepage', 'no address')}, {fields.get('Git-Tag', 'no tag')}, commit {fields.get('Git-Commit', 'unknown')}")
         else:
             source, _, version = fields.get("Source", name).partition(" ")
-            found.setdefault((source, version.strip("()") or fields["Version"]), set()).add(name)
+            rows = theirs if fields.get("Maintainer", "").endswith("@nvidia.com>") else found
+            rows.setdefault((source, version.strip("()") or fields["Version"]), set()).add(name)
         for each in re.findall(r"([^\s,(]+) \(= *([^)\s]+)\)", fields.get("Built-Using", "")):
             found.setdefault(each, set()).add(f"in {name}")
     boot = OUT / "boot.sources"
     for line in boot.read_text().splitlines() if boot.is_file() else []:
         found.setdefault(tuple(line.split()), set()).add("in the ISO's own boot files")
-    return found, ours
+    return found, theirs, ours
+
+
+def why(theirs):
+    said = dict(line.split(" ", 1) for line in Path("/src/pool/nvidia/sources").read_text().splitlines())
+    new = sorted({source for source, _ in theirs} - said.keys())
+    if new:
+        sys.exit(f"pool/nvidia/sources doesn't say yet whether the source of these has to come along: {', '.join(new)}")
+    return {key: said[key[0]] for key in sorted(theirs)}
 
 
 def lists():
@@ -119,6 +129,20 @@ def files(found):
     return known
 
 
+def given(reasons):
+    known = {}
+    for (source, version), reason in reasons.items():
+        if reason == "given":
+            name = f"{source}-{version.rpartition(':')[2].rpartition('-')[0]}.tar.bz2"
+            uri = f"{os.environ['NVIDIA']}/{source}/{name}"
+            run = subprocess.run(["curl", "--fail", "--silent", "--show-error", "--location", "--head", uri], capture_output=True, text=True)
+            size = re.findall(r"(?im)^content-length: *(\d+)", run.stdout)
+            if run.returncode or not size:
+                sys.exit(f"{uri} can't be asked for: {run.stderr.strip() or 'it has no size'}\nNothing was downloaded")
+            known[source, version] = [("", int(size[-1]), uri, name)]
+    return known
+
+
 def folder(key):
     return f"{key[0]}_{key[1].replace(':', '%3a')}"
 
@@ -127,7 +151,7 @@ def whole(path, sha, size):
     if not path.is_file() or path.stat().st_size != size:
         return False
     with path.open("rb") as file:
-        return hashlib.file_digest(file, "sha256").hexdigest() == sha
+        return hashlib.file_digest(file, "sha256").hexdigest() == sha if sha else file.read(3) == b"BZh"
 
 
 def get(uri, part, sha, size):
@@ -138,7 +162,7 @@ def get(uri, part, sha, size):
                 return ""
             part.unlink()
         run = subprocess.run(["curl", "--fail", "--silent", "--show-error", "--location", "--continue-at", "-", "--output", part, uri], capture_output=True, text=True)
-        said = run.stderr.strip() or "it isn't what Debian's signed list says"
+        said = run.stderr.strip() or ("it isn't what Debian's signed list says" if sha else "it isn't an archive")
         if run.returncode:
             time.sleep(PATIENCE)
     return "" if whole(part, sha, size) else said
@@ -159,9 +183,12 @@ def fetch(rows, total):
             print(f"  {time.strftime('%H:%M')} {megabytes(here)} of {megabytes(total)} are here", flush=True)
 
 
-def archive(found, ours, known):
+def archive(found, reasons, theirs, ours, known):
     text = [f"{NAME} holds these packages. The sources of Debian's lie beside this list, each as Debian signed it.\n\nDebian's:\n"]
     text += [f"{source} {version}: {', '.join(sorted(found[source, version]))}\n" for source, version in sorted(found)]
+    if reasons:
+        text.append("\nNVIDIA's, with the sources it gives out beside this list too:\n")
+        text += [f"{source} {version}: {', '.join(sorted(theirs[source, version]))}{'' if reason == 'given' else f' ({reason})'}\n" for (source, version), reason in reasons.items()]
     text += ["\nSolanum's own, each built from its repository at that commit:\n", *(f"{line}\n" for line in ours)]
     listed = OUT / f"{NAME}-sources.txt"
     listed.write_text("".join(text))
@@ -179,12 +206,14 @@ def archive(found, ours, known):
     return OUT / f"{NAME}-sources.tar"
 
 
-found, ours = wanted()
-print(f"{NAME} was built from {len(found)} sources of Debian's and {len(ours)} packages of Solanum's", flush=True)
+found, theirs, ours = wanted()
+reasons = why(theirs)
+more = f", {len(theirs)} of NVIDIA's" if theirs else ""
+print(f"{NAME} was built from {len(found)} sources of Debian's{more} and {len(ours)} packages of Solanum's", flush=True)
 if not LIMIT:
-    print("--download MEGABYTES fetches Debian's. How large they are is in Debian's lists of sources, which it gets first")
+    print("--download MEGABYTES fetches them. How large they are is in Debian's lists of sources, which it gets first")
     sys.exit()
-known = files(found)
+known = files(found) | given(reasons)
 rows = [(sha, size, uri, KEPT / folder(key) / name) for key in sorted(known) for sha, size, uri, name in known[key]]
 total = sum(size for _, size, _, _ in rows)
 left = [row for row in rows if not whole(row[3], *row[:2])]
@@ -196,5 +225,5 @@ free = shutil.disk_usage(KEPT).free
 if free < need + total:
     sys.exit(f"They and the archive need {megabytes(need + total)}, and {megabytes(free)} are free, so none of them was downloaded")
 fetch(left, need)
-made = archive(found, ours, known)
+made = archive(found, reasons, theirs, ours, known)
 print(f"{made.name} is ready: {megabytes(made.stat().st_size)}, with the list in {made.stem}.txt")
