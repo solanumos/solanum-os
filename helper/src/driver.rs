@@ -206,7 +206,7 @@ fn nvidia(places: &Places) -> Changed {
         settled(places, &graphics::built(places))?;
     }
     let version = Graphics::read(places).version.unwrap_or_default();
-    let words = "NVIDIA's driver %s is ready. Restart to use it. If no desktop comes up with it, the start after that is on nouveau again";
+    let words = "NVIDIA's driver %s is ready. Restart to use it. If the screen stays black then, hold the power button until the computer is off, and switch it on again. It then uses nouveau";
     say(Kind::Text, &t(words, &[&version]));
     Ok(())
 }
