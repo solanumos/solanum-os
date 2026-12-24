@@ -69,6 +69,7 @@ longer() {
 }
 
 ended() {
+  ! longer 5 'sway|weston' || : >"$now/screen"
   if [ -e "$now/desktop" ]; then
     listed good
   elif [ -e "$now/screen" ] && [ "$(cat "$notes/tried" 2>/dev/null)" = "first $try" ]; then
