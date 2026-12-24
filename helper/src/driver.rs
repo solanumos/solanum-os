@@ -23,8 +23,7 @@ const BUILDING: u64 = 60 * 60;
 const PURGING: u64 = 10 * 60;
 const ASKING: u64 = 60;
 const LAST: usize = 20;
-const SHAPE: &str =
-    "${binary:Package}\\t${Package}\\t${source:Package}\\t${Maintainer}\\t${db:Status-Status}\\n";
+const SHAPE: &str = "${binary:Package}\\t${Package}\\t${Maintainer}\\t${db:Status-Status}\\n";
 const GONE: &str = "\tnot-installed";
 const KEPT: &str = "\tconfig-files";
 

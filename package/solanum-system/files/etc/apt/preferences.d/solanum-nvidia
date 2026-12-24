@@ -2,10 +2,18 @@ Package: *
 Pin: origin developer.download.nvidia.com
 Pin-Priority: -1
 
-Package: src:nvidia-graphics-drivers src:nvidia-kmod-open src:nvidia-open src:nvidia-modprobe src:nvidia-persistenced src:nvidia-settings src:nvidia-xconfig
+Package: firmware-nvidia-gsp libcuda1 libcudadebugger1 libegl-nvidia0 libgles-nvidia1 libgles-nvidia2
+ libglx-nvidia0 libnvcuvid1 libnvidia-allocator1 libnvidia-api1 libnvidia-cfg1 libnvidia-eglcore
+ libnvidia-encode1 libnvidia-fbc1 libnvidia-glcore libnvidia-glvkspirv libnvidia-gpucomp
+ libnvidia-ml1 libnvidia-ngx1 libnvidia-nvvm4 libnvidia-nvvm704 libnvidia-opticalflow1
+ libnvidia-pkcs11-openssl3 libnvidia-present libnvidia-ptxjitcompiler1 libnvidia-rtcore
+ libnvidia-sandboxutils libnvidia-tileiras libnvidia-vksc-core libnvoptix1 libxnvctrl0 nvidia-driver
+ nvidia-driver-cuda nvidia-driver-libs nvidia-egl-icd nvidia-kernel-open-dkms nvidia-kernel-support
+ nvidia-modprobe nvidia-open nvidia-opencl-icd nvidia-persistenced nvidia-powerd nvidia-settings
+ nvidia-vdpau-driver nvidia-vulkan-icd nvidia-xconfig xserver-xorg-video-nvidia
 Pin: version 620.*
 Pin-Priority: 1001
 
-Package: src:nvidia-egl-gbm src:egl-wayland src:egl-wayland2 src:egl-x11
+Package: libnvidia-egl-gbm1 libnvidia-egl-wayland21 libnvidia-egl-xcb1 libnvidia-egl-xlib1
 Pin: origin developer.download.nvidia.com
 Pin-Priority: 901

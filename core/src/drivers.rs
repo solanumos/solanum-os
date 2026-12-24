@@ -152,18 +152,27 @@ pub fn cards() -> Vec<Card> {
     }
 }
 
+pub fn pinned() -> Vec<&'static str> {
+    let mut names = false;
+    let mut found = Vec::new();
+    for word in PINS.split_whitespace() {
+        if word.ends_with(':') {
+            names = word == "Package:";
+        } else if names && word != "*" {
+            found.push(word);
+        }
+    }
+    found
+}
+
 pub fn in_the_way(installed: &str) -> Vec<String> {
-    let sources: Vec<&str> = PINS
-        .split_whitespace()
-        .filter_map(|word| word.strip_prefix("src:"))
-        .collect();
-    let wanted = Driver::Nvidia.packages();
+    let (pinned, wanted) = (pinned(), Driver::Nvidia.packages());
     let own = |name: &str| name.starts_with(MODULE) && wanted.contains(&name);
     let found = installed.lines().filter_map(|line| {
         let mut fields = line.split('\t');
-        let (name, bare, source) = (fields.next()?, fields.next()?, fields.next()?);
+        let (name, bare) = (fields.next()?, fields.next()?);
         let maker = fields.next()?.ends_with(MAKER);
-        (maker && sources.contains(&source) || own(bare)).then(|| name.to_string())
+        (maker && pinned.contains(&bare) || own(bare)).then(|| name.to_string())
     });
     found.collect()
 }
