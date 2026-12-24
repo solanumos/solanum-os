@@ -1,6 +1,3 @@
-use std::fs;
-use std::path::PathBuf;
-
 use serde_json::{Value, json};
 use solanum_common::words::t;
 
@@ -27,15 +24,6 @@ pub struct Graphics {
     pub aside: Option<Aside>,
 }
 
-fn version(places: &Places) -> Option<String> {
-    let entries = fs::read_dir(places.driver_source()).ok()?;
-    let entries = entries.flatten().map(|entry| entry.path());
-    let versions = entries
-        .filter(|path| !path.is_symlink() && path.join("source").exists())
-        .filter_map(|path| Some(path.file_name()?.to_string_lossy().into_owned()));
-    versions.max_by(|one, other| kernels::order(one, other))
-}
-
 fn runs(places: &Places) -> Option<Driver> {
     let all = [Driver::Nvidia, Driver::Nouveau];
     let mut loaded = all
@@ -45,16 +33,14 @@ fn runs(places: &Places) -> Option<Driver> {
 }
 
 fn aside(places: &Places, version: &str, kernel: &str) -> Option<Aside> {
-    let text = |path: PathBuf| kernels::text(&path).unwrap_or_default();
-    let pair = format!("{version} {kernel}");
-    let failed = text(places.driver_notes().join("failed"));
+    let now = kernels::text(&places.driver_now().join("aside")).unwrap_or_default();
     if !kernel.is_empty() && !kernels::driven(places, kernel) {
         return Some(Aside::Unbuilt);
     }
-    if failed.lines().any(|line| line == pair) {
+    if kernels::failed(places, version, kernel) {
         return Some(Aside::Failed);
     }
-    (text(places.driver_now().join("aside")).trim() == ASKED).then_some(Aside::Asked)
+    (now.trim() == ASKED).then_some(Aside::Asked)
 }
 
 pub fn older(cards: &[Card]) -> Option<String> {
@@ -69,7 +55,7 @@ impl Graphics {
     }
 
     pub fn of(places: &Places, cards: Vec<Card>) -> Graphics {
-        let version = version(places);
+        let version = kernels::driver(places);
         let kernel = kernels::read(places).ok().and_then(|all| all.starting());
         let kernel = kernel.unwrap_or_default();
         Graphics {

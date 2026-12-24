@@ -428,12 +428,30 @@ fn passed_over(places: &Places, release: &str) -> bool {
     refused(places, release) || since && places.refused(release).exists()
 }
 
+pub fn driver(places: &Places) -> Option<String> {
+    let entries = fs::read_dir(places.driver_source()).ok()?;
+    let entries = entries.flatten().map(|entry| entry.path());
+    let versions = entries
+        .filter(|path| !path.is_symlink() && path.join("source").exists())
+        .filter_map(|path| Some(path.file_name()?.to_string_lossy().into_owned()));
+    versions.max_by(|one, other| order(one, other))
+}
+
 pub fn driven(places: &Places, release: &str) -> bool {
     let entries = fs::read_dir(places.built_modules(release));
     let names = entries.into_iter().flatten().flatten();
     names
         .map(|entry| entry.file_name())
         .any(|name| name.to_string_lossy().starts_with(DRIVER))
+}
+
+pub fn failed(places: &Places, version: &str, release: &str) -> bool {
+    let notes = text(&places.driver_notes().join("failed")).unwrap_or_default();
+    let words = |line: &str| {
+        let mut words = line.split(' ');
+        (words.next(), words.next()) == (Some(version), Some(release))
+    };
+    notes.lines().any(words)
 }
 
 fn first(places: &Places, kernels: &[Kernel]) -> Option<String> {
@@ -444,10 +462,12 @@ fn first(places: &Places, kernels: &[Kernel]) -> Option<String> {
     let whole: Vec<&str> = releases
         .filter(|release| fits(release) && !passed_over(places, release))
         .collect();
-    let driver = whole.iter().find(|release| driven(places, release));
+    let version = driver(places).unwrap_or_default();
+    let drives = |release: &str| driven(places, release) && !failed(places, &version, release);
+    let driver = whole.iter().find(|release| drives(release));
     let other = driver.or(whole.first()).filter(|whole| **whole != newest);
     let passed = || {
-        driver.is_some() && !driven(places, &newest)
+        driver.is_some() && !drives(&newest)
             || root::opens_a_disk(places)
             || unfinished(&newest)
             || passed_over(places, &newest)
