@@ -253,6 +253,12 @@ impl Face {
     }
 
     pub fn open(&mut self, field: Field, typed: &str) {
+        if self.desk.choices(field).is_empty() {
+            return self.say(
+                Status::Running,
+                "The list is still being read. Try again in a moment",
+            );
+        }
         self.over = Some(Over::Pick(field, typed.to_string()));
     }
 
