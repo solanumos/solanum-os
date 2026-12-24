@@ -15,6 +15,11 @@ if [ "$1" = configure ]; then
   if [ ! -e "$opens" ] && grep -qs '^[[:space:]]*[^#[:space:]]' /etc/crypttab; then
     install -D -m 644 /usr/share/solanum/system/disk.conf "$opens"
   fi
+  disks=/etc/crypttab
+  ours='^solanum_crypt UUID=[0-9a-fA-F-]* none luks,discard\(,tpm2-device=auto\)\{0,1\}$'
+  if grep -qs "$ours" "$disks"; then
+    sed -i "s/$ours/&,tries=0/" "$disks" && sync "$disks" || true
+  fi
   hook=/etc/kernel/postinst.d/dracut
   diverted="$(dpkg-divert --listpackage "$hook")"
   if [ -z "$diverted" ] && [ -f "$hook" ] && [ ! -e "$hook.debian" ] && [ ! -L "$hook.debian" ] &&
