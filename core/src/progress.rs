@@ -140,7 +140,7 @@ impl Progress {
     pub fn ended(&mut self, code: Option<i32>, errors: &str) {
         let end = match code.and_then(|code| u8::try_from(code).ok()) {
             Some(apply::DONE) => End::Done,
-            Some(apply::FAILED) => End::Failed,
+            Some(apply::FAILED) if self.failed().is_some() => End::Failed,
             Some(apply::STOPPED) => End::Stopped,
             Some(apply::REFUSED) if !self.notes.is_empty() => End::Refused,
             _ => End::Unheard,

@@ -5,6 +5,7 @@ use solanum_common::words::t;
 
 pub const PLACES: &str = "/run/initramfs";
 pub const IMAGE: &str = "/run/initramfs/live/LiveOS/squashfs.img";
+pub const SUM: &str = "/run/initramfs/live/LiveOS/squashfs.img.sha256";
 pub const LAYER: &str = "/run/initramfs/live/solanum/installer.squashfs";
 pub const POOL: &str = "/run/initramfs/live/pool";
 pub const DRIVERS: &str = "/run/initramfs/live/pool/drivers";
