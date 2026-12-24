@@ -3,18 +3,26 @@ notes=/var/lib/solanum/system/driver
 now=/run/solanum-driver
 kernel="$(uname -r)"
 version="$(modinfo --field=version nvidia 2>/dev/null)"
-pair="$version $kernel"
+try="$version $kernel"
+for each in /sys/bus/pci/devices/*; do
+  { read -r maker <"$each/vendor" && read -r class <"$each/class" && read -r card <"$each/device"; } 2>/dev/null || continue
+  case "$maker $class" in
+  "0x10de 0x0300"* | "0x10de 0x0302"* | "0x10de 0x0380"*) try="$try ${card#0x}" ;;
+  esac
+done
 
 note() {
-  mkdir -p "$notes"
-  printf '%s\n' "$2" >"$notes/.$1" && mv -f "$notes/.$1" "$notes/$1"
+  mkdir -p "$notes" && printf '%s\n' "$2" >"$notes/.$1" && mv -f "$notes/.$1" "$notes/$1" && sync -f "$notes"
 }
 
 listed() {
-  others="$(grep -sF "$version " "$notes/$1" | grep -vxF "$pair")"
+  others="$(grep -sF "$version " "$notes/$1" | grep -vxF "$try")"
   note "$1" "${others:+$others
-}$pair"
-  rm -f "$notes/tried"
+}$try" && rm -f "$notes/tried"
+}
+
+other() {
+  [ -n "$(find "/usr/lib/modules/$kernel" -path '*/kernel' -prune -o -name 'nvidia*.ko*' -print 2>/dev/null)" ]
 }
 
 aside() {
@@ -26,24 +34,30 @@ aside() {
   modprobe nouveau
 }
 
+trial() {
+  if note tried "$1 $try"; then
+    mkdir -p "$now" && : >"$now/trial"
+  else
+    aside unnoted
+  fi
+}
+
 start() {
   if [ -z "$version" ]; then
-    aside unbuilt
+    other || aside unbuilt
   elif grep -qs '\(^\| \)solanum\.graphics=nouveau\( \|$\)' /proc/cmdline; then
     aside asked
-  elif grep -qsxF "$pair" "$notes/failed"; then
+  elif grep -qsxF "$try" "$notes/failed"; then
     aside failed
-  elif ! grep -qsxF "$pair" "$notes/good"; then
+  elif ! grep -qsxF "$try" "$notes/good"; then
     case "$(cat "$notes/tried" 2>/dev/null)" in
-    "first $pair" | "second $pair")
+    "first $try" | "second $try")
       listed failed
       aside failed
-      return
       ;;
-    "seen $pair") note tried "second $pair" ;;
-    *) note tried "first $pair" ;;
+    "again $try") trial second ;;
+    *) trial first ;;
     esac
-    mkdir -p "$now" && : >"$now/trial"
   fi
 }
 
@@ -54,16 +68,24 @@ longer() {
   return 1
 }
 
+ended() {
+  if [ -e "$now/desktop" ]; then
+    listed good
+  elif [ -e "$now/screen" ] && [ "$(cat "$notes/tried" 2>/dev/null)" = "first $try" ]; then
+    note tried "again $try"
+  fi
+  exit
+}
+
 keep() {
+  trap ended TERM
   while sleep 5; do
-    if longer 60 sway; then
-      listed good
+    if longer 300 sway && listed good; then
       rm -f "$now/trial"
       return
     fi
-    if [ "$(cat "$notes/tried" 2>/dev/null)" = "first $pair" ] && longer 10 'sway|weston'; then
-      note tried "seen $pair"
-    fi
+    ! longer 60 sway || : >"$now/desktop"
+    ! longer 10 'sway|weston' || : >"$now/screen"
   done
 }
 
