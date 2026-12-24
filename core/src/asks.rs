@@ -11,6 +11,7 @@ use crate::texts::other_letters;
 
 const FIRMWARE: &str = "secure-boot";
 const LEGACY: &str = "legacy";
+const GONE: &str = "gone";
 const HIDDEN: &str = "■ ■ ■ ■ ■ ■ ■ ■";
 
 fn stars(text: &str) -> &str {
@@ -77,6 +78,7 @@ impl Desk {
                 "Secure Boot is turned off there",
             ),
             LEGACY => Button::row(Act::Restart, "Restart", "Then pick the stick's UEFI entry"),
+            GONE => Button::row(Act::Restart, "Restart", "Plug the stick in again first"),
             _ => look_again(),
         }));
         if !rows.is_empty() {
@@ -89,7 +91,7 @@ impl Desk {
         let mut rows = vec![
             words("This puts SolanumOS, a desktop on Debian 13, on a disk of this computer."),
             words(
-                "It needs no internet. Nothing is erased until you type the disk's name on the last page.",
+                "It needs no internet. Leave the stick in until the end. Nothing is erased until you type the disk's name on the last page.",
             ),
             Row::Gap,
         ];

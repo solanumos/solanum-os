@@ -35,6 +35,8 @@ pub trait Hands {
 
     fn there(&mut self, device: &str) -> bool;
 
+    fn stick_gone(&mut self) -> bool;
+
     fn run(
         &mut self,
         command: &Command,
