@@ -280,7 +280,10 @@ pub fn groups(table: &str) -> Vec<String> {
 }
 
 fn let_go(disk: &Device, holds: &Holds) -> Step {
-    let mut work = vec![Work::SameDisk(Same::of(disk))];
+    let mut work = vec![
+        Work::SameDisk(Same::of(disk)),
+        Work::Run(commands::check_image()),
+    ];
     let held = commands::let_go(disk, holds).into_iter();
     work.extend(held.map(|(held, run)| Work::LetGo {
         disk: disk.kname.clone(),
