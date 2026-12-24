@@ -62,7 +62,7 @@ impl Desk {
                 "The installer's screen closed while it was installing, which may stop the install. What was on the disk may be gone. You can install on it again"
             }
             Page::Done if key => {
-                "SolanumOS was installed before this screen closed, and its recovery key can't be shown again. To start it, restart from the first page. Installing again gives a new key, and erases the system you just installed"
+                "SolanumOS was installed before this screen closed, and its recovery key can't be shown again. To start it, restart from the first page and type your disk password. Then make a new recovery key in Settings, under Privacy and security. Installing again erases the system you just installed"
             }
             Page::Done => {
                 "SolanumOS was installed before this screen closed. To start it, restart from the first page. Installing again erases the system you just installed"
