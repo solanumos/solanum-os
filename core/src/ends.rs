@@ -85,7 +85,7 @@ impl Desk {
         rows.push(Button::row(
             Act::SaveKey,
             "Save it to a USB stick",
-            "A text file with the key, on another stick than the installer's",
+            "A text file with the key, on another stick. Leave the installer's in",
         ));
         rows.push(Entry::row(
             Field::Back,
@@ -147,7 +147,7 @@ impl Desk {
             rows.push(Button::row(
                 Act::SaveLog,
                 "Save the log to a USB stick",
-                "A zip with no password in it, on another stick than the installer's",
+                "A zip with no password in it, on another stick. Leave the installer's in",
             ));
         }
         rows.push(show_log());

@@ -675,8 +675,7 @@ impl Install<'_> {
             let key = std::mem::take(&mut self.key);
             self.say(Kind::Result, KEY, &[&key]);
         }
-        let done =
-            "SolanumOS is installed. Restart, take the USB stick out, and type your disk password";
+        let done = "SolanumOS is installed. Restart, take the USB stick out once the screen goes dark, and type your disk password";
         self.told(Kind::Text, &t(done, &[]));
         self.still_open();
         DONE
