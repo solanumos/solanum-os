@@ -27,6 +27,26 @@ fn looking(text: &str) -> [Row; 2] {
     [Row::Gap, Row::Mark(Status::Running, t(text, &[]))]
 }
 
+fn secure_boot() -> [Row; 5] {
+    let on = "Secure Boot is on, and SolanumOS doesn't start with it";
+    let step = |label: &str, text: &str| fact(label, &t(text, &[]));
+    [
+        Row::Mark(Status::Fail, t(on, &[])),
+        step(
+            "First",
+            "Restart into the firmware's settings with the button below",
+        ),
+        step(
+            "Then",
+            "Find Secure Boot, often under Security or Boot, and turn it off",
+        ),
+        step("Last", "Save, and start from this stick again"),
+        words(
+            "If Windows on this computer uses BitLocker, have its recovery key ready. Windows asks for it once Secure Boot is off.",
+        ),
+    ]
+}
+
 fn look_again() -> Row {
     let help = "Read this computer's disks once more";
     Button::row(Act::Look, "Look again", help)
@@ -72,14 +92,17 @@ impl Desk {
         };
         let mut rows = Vec::new();
         for block in &report.blocks {
-            rows.push(Row::Mark(Status::Fail, block.words.clone()));
+            match block.why.as_str() {
+                FIRMWARE => rows.extend(secure_boot()),
+                _ => rows.push(Row::Mark(Status::Fail, block.words.clone())),
+            }
         }
         let first = report.blocks.first().map(|block| block.why.as_str());
         rows.extend(first.map(|why| match why {
             FIRMWARE => Button::row(
                 Act::Firmware,
                 "Restart into the firmware's settings",
-                "Secure Boot is turned off there",
+                "The computer restarts and opens its settings. Turn Secure Boot off there",
             ),
             LEGACY => Button::row(Act::Restart, "Restart", "Then pick the stick's UEFI entry"),
             GONE => Button::row(Act::Restart, "Restart", "Plug the stick in again first"),
@@ -91,15 +114,36 @@ impl Desk {
         rows
     }
 
+    fn leaving() -> Row {
+        let help = "It leaves this computer as it is, and asks before it restarts";
+        Button::row(Act::Leave, "Leave", help)
+    }
+
+    fn stuck(&self) -> Option<&'static str> {
+        let blocks = &self.report.as_ref()?.blocks;
+        let first = blocks.first()?;
+        Some(match first.why.as_str() {
+            FIRMWARE => {
+                "It can't go on while Secure Boot is on. Nothing on this computer has changed."
+            }
+            _ => "It can't go on like this. Nothing on this computer has changed.",
+        })
+    }
+
     fn welcome(&self) -> Vec<Row> {
+        let stuck = self.stuck();
         let mut rows = vec![
             words("This puts SolanumOS, a desktop on Debian 13, on a disk of this computer."),
-            words(
+            words(stuck.unwrap_or(
                 "It needs no internet. Leave the stick in until the end. Nothing is erased until you type the disk's name on the last page.",
-            ),
+            )),
             Row::Gap,
         ];
         rows.extend(self.blocked());
+        if stuck.is_some() {
+            rows.push(Desk::leaving());
+            return rows;
+        }
         rows.push(self.pick_one(
             Field::Keyboard,
             "Keyboard",
@@ -112,8 +156,7 @@ impl Desk {
         ));
         rows.push(Row::Gap);
         rows.push(next());
-        let help = "It leaves this computer as it is, and asks before it restarts";
-        rows.push(Button::row(Act::Leave, "Leave", help));
+        rows.push(Desk::leaving());
         if self.report.is_none() && self.unread.is_empty() {
             rows.extend(looking("Looking at this computer's disks"));
         }

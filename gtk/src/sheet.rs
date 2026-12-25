@@ -450,8 +450,9 @@ impl Sorter<'_> {
         let page = self.desk.page;
         let blocks = |(_, item): &(Id, Item)| matches!(item, Item::Mark(Status::Fail, _));
         if page == Page::Welcome && self.sheet.body.iter().any(blocks) {
+            let asks = |(_, item): &(Id, Item)| matches!(item, Item::Entry(..));
             self.buttons.retain(|button| button.act != Act::Next);
-            self.sheet.body.retain(blocks);
+            self.sheet.body.retain(|line| !asks(line));
         }
         if page == Page::Done && self.desk.progress.key().is_none() {
             self.sheet.body.extend(first_start(self.desk));
