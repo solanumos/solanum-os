@@ -296,10 +296,14 @@ impl Page for Colours {
         if focus == self.all.upcast_ref::<gtk::Widget>() {
             return vec![("Enter", t("open", &[]))];
         }
+        let ways = match self.across() {
+            1 => "Up Down",
+            _ => "Left Right Up Down",
+        };
         self.on(Some(focus), |tile| {
             let word = if self.used(tile) { "next" } else { "use" };
             vec![
-                ("Up Down", t("move", &[])),
+                (ways, t("move", &[])),
                 ("Enter", t(word, &[])),
                 ("Tab", t("buttons", &[])),
             ]
