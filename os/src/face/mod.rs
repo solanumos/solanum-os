@@ -195,7 +195,8 @@ impl Face {
             }
             Told::Sticks(verb, Ok(found)) => self.pick_stick(verb, found),
             Told::Saved(saved) => {
-                let safe = saved.is_ok() && self.desk.page == Page::Done;
+                let (page, back) = (self.desk.page, &self.desk.back);
+                let safe = saved.is_ok() && page == Page::Done && back.is_empty();
                 self.desk.put_away(saved);
                 if safe {
                     self.reach(&Act::Restart);

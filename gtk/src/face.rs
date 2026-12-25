@@ -393,7 +393,7 @@ impl Face {
             }
             Told::Sticks(verb, Ok(found)) => self.pick_stick(verb, found),
             Told::Saved(saved) => {
-                let safe = saved.is_ok() && page == Page::Done;
+                let safe = saved.is_ok() && page == Page::Done && self.desk.back.is_empty();
                 self.desk.put_away(saved);
                 self.aim = self.aim.take().or(safe.then_some(Aim::Next));
             }

@@ -147,7 +147,8 @@ impl Picker {
         let mut foot = foot(&sheet, "Up Down move · Enter choose · Esc go back");
         if matches!(self.what, What::Stick(..)) {
             let keeps = sheet.line("", vec![Span::raw(t(KEEPS, &[]))]);
-            foot.splice(..0, [keeps, Line::default()]);
+            foot.insert(0, Line::default());
+            foot.insert(0, keeps);
         }
         let room = sheet.room(foot.len()).saturating_sub(FIND).max(1);
         let least = (self.at + 1).saturating_sub(room);
