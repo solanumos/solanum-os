@@ -398,7 +398,11 @@ impl Window {
         match focus.downcast_ref::<gtk::Button>() {
             Some(button) if own.is_empty() => {
                 let word = button.label().unwrap_or_default();
-                vec![("Enter", word.to_lowercase())]
+                let mut hints = vec![("Enter", word.to_lowercase())];
+                if *button == self.next {
+                    hints.extend(self.page().list().map(|word| ("Tab", word)));
+                }
+                hints
             }
             _ => own,
         }

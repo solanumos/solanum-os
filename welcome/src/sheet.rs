@@ -37,6 +37,10 @@ pub trait Page {
         Vec::new()
     }
 
+    fn list(&self) -> Option<String> {
+        None
+    }
+
     fn look_again(&self) {}
 }
 

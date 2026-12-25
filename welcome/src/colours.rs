@@ -310,6 +310,10 @@ impl Page for Colours {
         })
     }
 
+    fn list(&self) -> Option<String> {
+        Some(t("themes", &[]))
+    }
+
     fn look_again(&self) {
         if self.setting.get() {
             return;

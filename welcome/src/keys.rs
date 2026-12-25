@@ -161,4 +161,8 @@ impl Page for Keys {
             None => Vec::new(),
         }
     }
+
+    fn list(&self) -> Option<String> {
+        Some(t("keys", &[]))
+    }
 }
