@@ -346,7 +346,7 @@ pub fn page(desk: &Desk, place: &mut Place, size: (usize, usize)) -> Drawn {
     let looks = looking(desk, &mut rows);
     let row = rows.iter().filter(|row| row.takes_keys()).nth(place.at);
     let mut foot = help(&sheet, desk, row, looks.as_deref());
-    if foot.last().is_some_and(|line| line.width() > 0) {
+    if looks.is_none() && foot.last().is_some_and(|line| line.width() > 0) {
         foot.push(Line::default());
     }
     let room = sheet.room(foot.len() + 1);
