@@ -2,6 +2,7 @@ use std::rc::Rc;
 
 use os_core::answers::Field;
 use os_core::desk::Question;
+use os_core::sticks::KEEPS;
 use solanum_common::look::choose;
 use solanum_common::look::gtk;
 use solanum_common::look::gtk::glib;
@@ -142,7 +143,7 @@ impl View {
         let weak = Rc::downgrade(self);
         choose(
             &self.window,
-            &t("Which USB stick?", &[]),
+            &format!("{}\n{}", t("Which USB stick?", &[]), t(KEEPS, &[])),
             names,
             move |at| {
                 if let Some(view) = weak.upgrade() {

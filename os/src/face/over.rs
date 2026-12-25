@@ -3,6 +3,7 @@ use os_core::answers::Field;
 use os_core::choices::Choice;
 use os_core::desk::Question;
 use os_core::disks::Stick;
+use os_core::sticks::KEEPS;
 use ratatui::text::{Line, Span};
 use solanum_common::words::t;
 
@@ -143,7 +144,11 @@ impl Picker {
 
     fn draw(&mut self, size: (usize, usize)) -> Drawn {
         let sheet = Sheet::on(size);
-        let foot = foot(&sheet, "Up Down move · Enter choose · Esc go back");
+        let mut foot = foot(&sheet, "Up Down move · Enter choose · Esc go back");
+        if matches!(self.what, What::Stick(..)) {
+            let keeps = sheet.line("", vec![Span::raw(t(KEEPS, &[]))]);
+            foot.splice(..0, [keeps, Line::default()]);
+        }
         let room = sheet.room(foot.len()).saturating_sub(FIND).max(1);
         let least = (self.at + 1).saturating_sub(room);
         self.top = self.top.min(self.at).max(least);
