@@ -270,7 +270,7 @@ fn driver_words(driver: Driver, offered: bool, machine: &Machine) -> String {
     let older = machine.cards.iter().find(|card| card.older());
     let version = machine.nvidia.as_deref().unwrap_or_default();
     match (driver, older) {
-        (Driver::InImage, _) => t("The one in the system already", &[]),
+        (Driver::InImage, _) => t("Comes with the system", &[]),
         (Driver::Nvidia, _) if version.is_empty() => t("NVIDIA's own", &[]),
         (Driver::Nvidia, _) if drivers::two_makers(&machine.cards) => t(
             "NVIDIA's own, %s. The desktop runs on the card the screen is on, and NVIDIA's sleeps while nothing uses it",

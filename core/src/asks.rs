@@ -335,11 +335,13 @@ impl Desk {
 
     fn given(&self) -> Vec<Row> {
         let wishes = self.wishes();
-        let named = match wishes.name.trim() {
-            "" => String::new(),
-            name => format!("{name}, "),
+        let user = &wishes.user;
+        let you = match (wishes.name.trim(), self.same) {
+            ("", false) => t("Logs in as %s", &[user]),
+            ("", true) => t("Logs in as %s, with the disk password", &[user]),
+            (name, false) => t("%s, logs in as %s", &[&name, user]),
+            (name, true) => t("%s, logs in as %s, with the disk password", &[&name, user]),
         };
-        let you = t("%s%s on %s", &[&named, &wishes.user, &wishes.host]);
         let key = match wishes.key {
             true => t("Shown once when the install ends", &[]),
             false => t("None", &[]),
@@ -353,6 +355,7 @@ impl Desk {
             ("Disk", disk, Page::Disk),
             ("Recovery key", key, Page::Lock),
             ("You", you, Page::You),
+            ("Computer's name", wishes.host.clone(), Page::You),
             ("Time zone", label(&lists.zones, &wishes.zone), Page::Time),
             ("Keyboard", keyboard, Page::Welcome),
             (
@@ -379,7 +382,7 @@ impl Desk {
                 Field::Free,
                 "Use the free driver",
                 self.wishes().free_driver,
-                "nouveau in place of NVIDIA's: slower, and part of the kernel",
+                "Slower, but it needs no building. You can change it later in Settings",
             ));
         }
         rows
