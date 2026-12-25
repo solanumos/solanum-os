@@ -259,6 +259,7 @@ impl Face {
                 "The list is still being read. Try again in a moment",
             );
         }
+        self.desk.note = None;
         self.over = Some(Over::Pick(field, typed.to_string()));
     }
 
