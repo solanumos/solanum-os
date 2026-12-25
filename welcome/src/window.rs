@@ -86,7 +86,7 @@ impl Window {
                 .accessible_role(gtk::AccessibleRole::Img)
                 .spacing(8)
                 .build(),
-            back: gtk::Button::with_label(&t("Back", &[])),
+            back: gtk::Button::with_label(&t("Go back", &[])),
             next: gtk::Button::new(),
             foot: gtk::Box::new(gtk::Orientation::Horizontal, 8),
             hints: Hints::new(),
