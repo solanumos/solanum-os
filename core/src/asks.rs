@@ -241,8 +241,7 @@ impl Desk {
         if !refused.is_empty() {
             rows.push(heading("Can't be picked"));
             for disk in refused {
-                let why: Vec<&str> = disk.refusals.iter().map(|why| why.words.as_str()).collect();
-                rows.push(Row::Words(format!("{}: {}", disk.words, why.join(". "))));
+                rows.push(Row::Words(format!("{}: {}", disk.words, disk.why())));
             }
             rows.push(Row::Gap);
         }

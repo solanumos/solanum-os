@@ -18,6 +18,8 @@ use crate::table::Table;
 
 pub const LONGEST: u64 = 1 << 16;
 
+const ALONE: [&str; 2] = ["stick", "system"];
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Seen {
     pub disks: Disks,
@@ -356,6 +358,20 @@ pub fn report(wishes: &Wishes, seen: &Seen, ids: &Ids) -> Report {
         plan: taken
             .filter(|_| ready)
             .map(|disk| plan::whole(wishes, disk, &disks.holds, ids, &seen.machine)),
+    }
+}
+
+impl Shown {
+    pub fn why(&self) -> String {
+        let alone = |said: &&Said| ALONE.contains(&said.why.as_str());
+        let words = |said: &Said| said.words.clone();
+        match self.refusals.iter().find(alone) {
+            Some(said) => words(said),
+            None => {
+                let all: Vec<String> = self.refusals.iter().map(words).collect();
+                all.join(". ")
+            }
+        }
     }
 }
 

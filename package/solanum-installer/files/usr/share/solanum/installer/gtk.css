@@ -148,6 +148,7 @@ window.installer box.paged list.rows > row label.detail {
 }
 
 window.installer box.paged list.rows > row.quiet label.label,
+window.installer box.paged list.rows > row.refused label.label,
 window.installer box.paged list.rows > row.fact label.label,
 window.installer box.paged list.rows > row.group.waits label.label,
 window.installer box.paged list.rows > row.group.waits box.mark {
@@ -155,6 +156,7 @@ window.installer box.paged list.rows > row.group.waits box.mark {
 }
 
 window.installer box.paged list.rows > row.quiet label.label,
+window.installer box.paged list.rows > row.refused label.label,
 window.installer box.paged list.rows > row.said label.label,
 window.installer box.paged list.rows > row.fact label.label {
   font-weight: 400;

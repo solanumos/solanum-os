@@ -115,8 +115,7 @@ fn about(disk: &Shown, all: &[Shown]) -> String {
 }
 
 fn refused(disk: &Shown) -> (Id, Item) {
-    let why: Vec<&str> = disk.refusals.iter().map(|why| why.words.as_str()).collect();
-    let about = format!("{} · {}. {}", size(disk.size), disk.name, why.join(". "));
+    let about = format!("{} · {}. {}", size(disk.size), disk.name, disk.why());
     let id = Id::Refused(disk.path.clone());
     (id, Item::Refused(disk.title.clone(), about))
 }
