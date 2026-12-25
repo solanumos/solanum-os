@@ -38,8 +38,9 @@ wrong = 7;
 wrong_pin = 8;
 pin_failed = 9;
 caps_lock = 10;
-dots = 11;
-field = 12;
+both = 11;
+dots = 12;
+field = 13;
 
 burst = Sprite();
 heading = Sprite();
@@ -194,6 +195,8 @@ fun fill() {
 
 fun show_question() {
   local.at = known(prompt_now);
+  if (at == disk && missed_now >= 0 && has(prompt_now, either_opens))
+    at = both;
   if (sheet && at >= 0)
     centre(heading, row(at), 30);
   else
