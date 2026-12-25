@@ -12,7 +12,7 @@ use crate::drivers::MODULE;
 use crate::holds::Holds;
 use crate::keymap;
 use crate::layout::{Ids, MAPPER, VOLUMES, Volume, partition};
-use crate::live::{IMAGE, POOL, SUM};
+use crate::live::{IMAGE, POOL, SIGNED, SUM};
 use crate::luks::{self, Input};
 
 pub const TARGET: &str = "/target";
@@ -591,6 +591,20 @@ pub fn unmount_stick(place: &str) -> Command {
 
 pub fn time_now() -> Command {
     command("date", &["--iso-8601=seconds"])
+}
+
+pub fn signature() -> Command {
+    command("gpgv", &["--status-fd=1", "--keyring=/dev/null", SIGNED])
+}
+
+pub fn signed_at(status: &str) -> Option<u64> {
+    let mut lines = status.lines();
+    let said = lines.find_map(|line| line.strip_prefix("[GNUPG:] ERRSIG "))?;
+    said.split(' ').nth(4)?.parse().ok()
+}
+
+pub fn set_clock(to: u64) -> Command {
+    command("date", &[&format!("--set=@{to}")])
 }
 
 pub fn disks_now() -> Command {
