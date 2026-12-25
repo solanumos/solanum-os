@@ -135,7 +135,8 @@ impl Desk {
             FIRMWARE => {
                 "It can't go on while Secure Boot is on. Nothing on this computer has changed."
             }
-            _ => "It can't go on like this. Nothing on this computer has changed.",
+            LEGACY => "It can't go on like this. Nothing on this computer has changed.",
+            _ => "It can't go on like this.",
         })
     }
 
