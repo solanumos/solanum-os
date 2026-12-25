@@ -87,11 +87,15 @@ impl Progress {
 
     fn note(&mut self, status: Status, text: &str) {
         self.remember(text);
-        self.notes.push((status, text.to_string()));
         let blamed = self.blamed.take().and_then(|at| self.marks.get_mut(at));
+        let failed = blamed
+            .as_ref()
+            .is_some_and(|mark| mark.status == Status::Fail);
         if let Some(mark) = blamed {
             mark.why = text.to_string();
         }
+        let status = if failed { Status::Fail } else { status };
+        self.notes.push((status, text.to_string()));
     }
 
     fn result(&mut self, event: &Event) {

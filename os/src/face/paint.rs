@@ -55,6 +55,10 @@ impl Painter<'_> {
         self.body.lines.push(self.sheet.line(sign, words));
     }
 
+    fn begun(&self) -> bool {
+        !self.body.lines.is_empty()
+    }
+
     fn words(&mut self, text: &str, loud: bool) {
         for line in wrap(text, self.sheet.width) {
             let line = if loud { Span::raw(line) } else { dim(line) };
@@ -148,6 +152,9 @@ impl Painter<'_> {
             Row::Words(text) => self.words(text, !page.asks()),
             Row::Fact(label, value) => self.fact(label, value),
             Row::Mark(Status::Warn, text) if page == Page::Review => self.erased(text),
+            Row::Mark(Status::Fail, text) if page == Page::Stopped && self.begun() => {
+                self.words(text, true);
+            }
             Row::Mark(status, text) => {
                 let lines = marked(self.sheet, *status, &tied(text, self.disk));
                 self.body.lines.extend(lines);

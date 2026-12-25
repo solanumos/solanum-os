@@ -27,9 +27,11 @@ impl Progress {
     }
 
     fn told(&self) -> Vec<Row> {
-        let notes = self.notes.iter();
+        let mut notes = self.notes.clone();
+        notes.sort_by_key(|(status, _)| *status != Status::Fail);
         notes
-            .map(|(status, text)| Row::Mark(*status, text.clone()))
+            .into_iter()
+            .map(|(status, text)| Row::Mark(status, text))
             .collect()
     }
 
