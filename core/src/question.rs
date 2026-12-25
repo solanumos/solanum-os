@@ -25,11 +25,11 @@ use Style::{Heading, Label, Loud, Quiet};
 
 pub const WORDS: [(Style, &str); 11] = [
     (Heading, "Disk password"),
-    (Heading, "Password or recovery key"),
     (Heading, "Recovery key"),
     (Heading, "PIN"),
     (Heading, "Password"),
     (Quiet, "Type it, then press Enter"),
+    (Quiet, "Or the recovery key, then press Enter"),
     (Quiet, "Checking…"),
     (Loud, "That doesn't open the disk"),
     (Loud, "That isn't the PIN"),
