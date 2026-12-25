@@ -9,5 +9,5 @@ install() {
   local names='^(ID|VERSION_ID|IMAGE_ID|IMAGE_VERSION)=' release="$initdir/usr/lib/initrd-release"
   sed -i -E "/$names/d" "$release"
   grep -E "$names" "${dracutsysrootdir-}/etc/os-release" >>"$release"
-  [[ -e ${dracutsysrootdir-}/etc/modprobe.d/solanum-nvidia.conf ]] || inst_hook cmdline 90 "$moddir/wakes.sh"
+  [[ -n $(find "$srcmods" -name 'nvidia.ko*') ]] || inst_hook cmdline 90 "$moddir/wakes.sh"
 }
