@@ -28,11 +28,11 @@ hold[51] = 62;
 
 none = -1;
 disk = 0;
-either = 1;
-recovery = 2;
-pin = 3;
-password = 4;
-hint = 5;
+recovery = 1;
+pin = 2;
+password = 3;
+hint = 4;
+either = 5;
 checks = 6;
 wrong = 7;
 wrong_pin = 8;
@@ -61,6 +61,7 @@ entry = "";
 missed_now = none;
 caps_now = none;
 keyboard_stays = 1;
+either_opens = "passphrase or recovery key";
 prompt_now = "";
 prompt_before = "";
 message_words = "";
@@ -130,9 +131,7 @@ fun known(prompt) {
     return pin;
   if (!has(prompt, "solanum"))
     return none;
-  if (has(prompt, "passphrase or recovery key"))
-    return either;
-  if (has(prompt, "recovery key"))
+  if (has(prompt, "recovery key") && !has(prompt, either_opens))
     return recovery;
   return disk;
 }
@@ -165,6 +164,8 @@ fun tell() {
     at = checks;
   else if (missed_now >= 0)
     at = missed_now;
+  else if (count == 0 && has(prompt_now, either_opens))
+    at = either;
   else if (count == 0)
     at = hint;
   centre(told, row(at), 130);

@@ -1,0 +1,13 @@
+#!/bin/bash
+check() {
+  return 0
+}
+depends() {
+  echo base
+}
+install() {
+  local names='^(ID|VERSION_ID|IMAGE_ID|IMAGE_VERSION)=' release="$initdir/usr/lib/initrd-release"
+  sed -i -E "/$names/d" "$release"
+  grep -E "$names" "${dracutsysrootdir-}/etc/os-release" >>"$release"
+  [[ -n $(find "$srcmods" -name 'nvidia.ko*') ]] || inst_hook cmdline 90 "$moddir/wakes.sh"
+}
