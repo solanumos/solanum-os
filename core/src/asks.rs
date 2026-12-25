@@ -23,11 +23,12 @@ fn looking(text: &str) -> [Row; 2] {
     [Row::Gap, Row::Mark(Status::Running, t(text, &[]))]
 }
 
-fn secure_boot() -> [Row; 5] {
+fn secure_boot() -> [Row; 7] {
     let on = "Secure Boot is on, and SolanumOS doesn't start with it";
     let step = |label: &str, text: &str| fact(label, &t(text, &[]));
     [
         Row::Mark(Status::Fail, t(on, &[])),
+        Row::Gap,
         step(
             "First",
             "Restart into the firmware's settings with the button below",
@@ -37,6 +38,7 @@ fn secure_boot() -> [Row; 5] {
             "Find Secure Boot, often under Security or Boot, and turn it off",
         ),
         step("Last", "Save, and start from this stick again"),
+        Row::Gap,
         words(
             "If Windows on this computer uses BitLocker, have its recovery key ready. Windows asks for it once Secure Boot is off.",
         ),
