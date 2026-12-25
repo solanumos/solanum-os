@@ -178,6 +178,9 @@ fn known(name: &str) -> bool {
 }
 
 pub fn lock_fault(password: &str, twice: &str) -> Option<Fault> {
+    if password.is_empty() {
+        return fault(Field::Password, &t("Type a disk password", &[]));
+    }
     if let Some(weakness) = weakness(password) {
         return fault(Field::Password, &weak(weakness, true));
     }
