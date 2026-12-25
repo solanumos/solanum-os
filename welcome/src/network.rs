@@ -18,6 +18,7 @@ const LATER: Duration = Duration::from_secs(3600);
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Net {
     Unknown,
+    Without,
     Apart,
     Joined(String),
 }
@@ -37,7 +38,7 @@ fn read(manager: &NetworkManager) -> io::Result<Net> {
     Ok(match out {
         Some(device) => Net::Joined(device.connection),
         None if wifi => Net::Apart,
-        None => Net::Unknown,
+        None => Net::Without,
     })
 }
 

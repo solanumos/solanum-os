@@ -111,6 +111,10 @@ impl Sheet {
         self.root.append(widget);
     }
 
+    pub fn title(&self, text: &str) {
+        put(&self.title, text);
+    }
+
     pub fn lead(&self, text: &str) {
         put(&self.lead, text);
     }
