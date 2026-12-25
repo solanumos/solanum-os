@@ -25,10 +25,11 @@ fn looking(text: &str) -> [Row; 2] {
 }
 
 fn secure_boot() -> [Row; 7] {
-    let on = "Secure Boot is on, and SolanumOS doesn't start with it";
+    let why =
+        "Secure Boot lets only signed systems start, and SolanumOS isn't signed. Turn it off first";
     let step = |label: &str, text: &str| fact(label, &t(text, &[]));
     [
-        Row::Mark(Status::Fail, t(on, &[])),
+        Row::Loud(t(why, &[])),
         Row::Gap,
         step(
             "First",

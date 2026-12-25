@@ -150,6 +150,7 @@ impl Painter<'_> {
             Row::Heading(text) => self.add("", vec![bold(cut(text, self.sheet.width))]),
             Row::Key(text) => self.add("", vec![bold(format!("  {text}"))]),
             Row::Words(text) => self.words(text, !page.asks()),
+            Row::Loud(text) => self.words(text, true),
             Row::Fact(label, value) => self.fact(label, value),
             Row::Mark(Status::Warn, text) if page == Page::Review => self.erased(text),
             Row::Mark(Status::Fail, text) if page == Page::Stopped && self.begun() => {

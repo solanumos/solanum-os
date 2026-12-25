@@ -181,6 +181,7 @@ impl Sorter<'_> {
             Row::Gap | Row::Bar(_) => {}
             Row::Heading(text) => self.heading(text, None),
             Row::Words(text) => self.words(text),
+            Row::Loud(text) => self.loud(text),
             Row::Fact(label, value) => self.fact(label, value),
             Row::Key(_) => self.key(),
             Row::Mark(status, text) => self.mark(status, text),
@@ -202,10 +203,7 @@ impl Sorter<'_> {
     fn words(&mut self, text: String) {
         match self.desk.page {
             Page::Review => {}
-            Page::Stopped => {
-                let at = self.next(1);
-                self.add(Id::Words(at), Item::Loud(text));
-            }
+            Page::Stopped => self.loud(text),
             _ if !self.begun() => self.sheet.lead.push(ended(text)),
             Page::Disk => {}
             _ => {
@@ -213,6 +211,11 @@ impl Sorter<'_> {
                 self.add(Id::Words(at), Item::Words(text));
             }
         }
+    }
+
+    fn loud(&mut self, text: String) {
+        let at = self.next(1);
+        self.add(Id::Words(at), Item::Loud(text));
     }
 
     fn fact(&mut self, label: String, value: String) {
