@@ -227,7 +227,7 @@ fn mend() -> Result<(), String> {
     match (ending.code, failed) {
         (Some(0), _) if ending.ok() => Ok(()),
         (Some(DISMISSED | NOT_ALLOWED), _) => {
-            Err(t("No administrator allowed it, so nothing changed", &[]))
+            Err(t("No password was given, so nothing changed", &[]))
         }
         (_, Some(event)) => Err(event.text),
         _ => Err(ending.to_string()),
