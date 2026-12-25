@@ -268,6 +268,9 @@ pub fn you_fault(answers: &Answers, again: &str) -> Option<Fault> {
 }
 
 pub fn time_fault(zone: &str) -> Option<Fault> {
+    if zone.is_empty() {
+        return fault(Field::Zone, &t("Choose your time zone first", &[]));
+    }
     let there = fits(|shapes| &shapes.zone, zone) && Path::new(ZONES).join(zone).is_file();
     let none = t("There's no time zone %s", &[&zone]);
     (!there).then_some(Fault {

@@ -204,7 +204,7 @@ pub fn wishes_here() -> Wishes {
     let layout = texts::layouts(&keyboard).first().copied().unwrap_or("us");
     let zone = text(ZONE);
     let zone = match zone.trim() {
-        "" | "Etc/UTC" => UTC,
+        "Etc/UTC" | UTC => "",
         zone => zone,
     };
     Wishes {

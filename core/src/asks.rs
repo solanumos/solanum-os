@@ -55,7 +55,10 @@ impl Desk {
     }
 
     fn pick_one(&self, field: Field, name: &str, help: &str) -> Row {
-        let value = label(self.choices(field), self.typed_in(field));
+        let value = match self.typed_in(field) {
+            "" => t("Choose one", &[]),
+            chosen => label(self.choices(field), chosen),
+        };
         Entry::row(field, Kind::Pick, name, &value, help)
     }
 
