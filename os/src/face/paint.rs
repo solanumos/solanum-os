@@ -282,7 +282,7 @@ fn keys(desk: &Desk, row: Option<&Row>, leaves: bool, scrolls: bool) -> String {
         Some(Row::Entry(entry)) => match entry.kind {
             Kind::Text | Kind::Secret => "Type · Ctrl+U clear",
             Kind::Pick => "Enter open the list",
-            Kind::Switch => "Space flip",
+            Kind::Switch => "Space on or off",
         },
         _ => "Enter choose",
     };
