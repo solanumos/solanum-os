@@ -194,7 +194,13 @@ impl Face {
                 self.arrive();
             }
             Told::Sticks(verb, Ok(found)) => self.pick_stick(verb, found),
-            Told::Saved(saved) => self.desk.put_away(saved),
+            Told::Saved(saved) => {
+                let safe = saved.is_ok() && self.desk.page == Page::Done;
+                self.desk.put_away(saved);
+                if safe {
+                    self.reach(&Act::Restart);
+                }
+            }
             Told::Confirmed(told) => {
                 let then = self.desk.confirmed(told);
                 self.go(then);
