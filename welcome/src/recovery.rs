@@ -13,8 +13,8 @@ use crate::tools;
 
 const DISK: &str = "disk.json";
 const TITLE: &str = "Your recovery key";
-const CHECK: &str = "It opens your disk when you forget the password.\nNobody has typed it back yet, so check that the one you kept works, or make a new one.";
-const BY_HAND: &str = "It opens your disk when you forget the password.\nNobody has typed it back yet: `solanum-disk key check` checks the one you kept, and `solanum-disk key make` makes a new one.";
+const CHECK: &str = "It opens your disk when you forget the password.\nType it in once to see that the one you kept works.";
+const BY_HAND: &str = "It opens your disk when you forget the password.\nYou haven't checked it yet: `solanum-disk key check` checks the one you kept, and `solanum-disk key make` makes a new one.";
 const KEPT: &str =
     "It opens your disk when you forget the password.\nKeep it away from this computer.";
 
