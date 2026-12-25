@@ -1,0 +1,9 @@
+APT::NeverAutoRemove {
+  "^firmware-";
+  "^(amd64|intel)-microcode$";
+  "^(grub-efi-amd64|grub-common|efibootmgr)$";
+  "^(cryptsetup|systemd-cryptsetup|dracut|btrfs-progs)$";
+  "^plymouth(-label)?$";
+  "^(console-setup|kbd|locales)$";
+  "^(fontconfig|fonts-(dejavu-mono|ibm-plex|jetbrains-mono))$";
+};
