@@ -273,6 +273,7 @@ fn keys(desk: &Desk, row: Option<&Row>, leaves: bool, scrolls: bool) -> String {
     let scroll = scrolls.then_some("PgUp PgDn scroll");
     let leave = match desk.page {
         Page::Installing => (!desk.progress.stopping).then_some("Esc stop"),
+        _ if desk.reviewing => Some("Esc back to the review"),
         Page::Welcome => leaves.then_some("Esc leave"),
         Page::Done | Page::Stopped => None,
         _ => Some("Esc go back"),

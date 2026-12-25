@@ -375,9 +375,9 @@ fn leaves(page: Page, act: &Act) -> bool {
 }
 
 impl Foot {
-    fn of(page: Page, mut buttons: Vec<Button>) -> Foot {
-        let mut left = Vec::new();
-        if page.place().is_some_and(|(at, _)| at > 1) {
+    fn of(desk: &Desk, mut buttons: Vec<Button>) -> Foot {
+        let (page, mut left) = (desk.page, Vec::new());
+        if !desk.returns() && page.place().is_some_and(|(at, _)| at > 1) {
             left.push(Press::Back);
         }
         let leaving = buttons.iter().rposition(|one| leaves(page, &one.act));
@@ -458,7 +458,7 @@ impl Sorter<'_> {
             self.sheet.body.extend(first_start(self.desk));
         }
         let mut sheet = self.sheet;
-        sheet.foot = Foot::of(page, self.buttons);
+        sheet.foot = Foot::of(self.desk, self.buttons);
         if page == Page::Done && !self.desk.key_is_safe() {
             sheet.foot.main = false;
         }

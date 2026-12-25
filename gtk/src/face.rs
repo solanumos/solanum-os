@@ -296,8 +296,9 @@ impl Face {
         self.waits = false;
         match page {
             Page::Installing if !self.desk.progress.stopping => self.act(&Act::Stop),
-            Page::Welcome if self.leaves() => self.ends = Some(0),
-            Page::Installing | Page::Welcome | Page::Done | Page::Stopped => {}
+            Page::Welcome if self.leaves() && !self.desk.reviewing => self.ends = Some(0),
+            Page::Welcome if !self.desk.reviewing => {}
+            Page::Installing | Page::Done | Page::Stopped => {}
             Page::Review if self.leaf == Leaf::Erase => self.first_leaf(),
             _ => {
                 let then = self.desk.go_back();

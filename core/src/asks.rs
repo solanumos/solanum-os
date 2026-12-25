@@ -19,10 +19,6 @@ fn stars(text: &str) -> &str {
     if text.is_empty() { "" } else { HIDDEN }
 }
 
-fn next() -> Row {
-    Button::row(Act::Next, "Next", "Go on to the next page")
-}
-
 fn looking(text: &str) -> [Row; 2] {
     [Row::Gap, Row::Mark(Status::Running, t(text, &[]))]
 }
@@ -114,6 +110,17 @@ impl Desk {
         rows
     }
 
+    fn onward(&self) -> Row {
+        let (label, help) = match self.returns() {
+            true => (
+                "Back to the review",
+                "The review has every answer once more",
+            ),
+            false => ("Next", "Go on to the next page"),
+        };
+        Button::row(Act::Next, label, help)
+    }
+
     fn leaving() -> Row {
         let help = "It leaves this computer as it is, and asks before it restarts";
         Button::row(Act::Leave, "Leave", help)
@@ -155,7 +162,7 @@ impl Desk {
             "For the installed system. The installer speaks English",
         ));
         rows.push(Row::Gap);
-        rows.push(next());
+        rows.push(self.onward());
         rows.push(Desk::leaving());
         if self.report.is_none() && self.unread.is_empty() {
             rows.extend(looking("Looking at this computer's disks"));
@@ -239,7 +246,7 @@ impl Desk {
             }
             rows.push(Row::Gap);
         }
-        rows.push(next());
+        rows.push(self.onward());
         rows.push(look_again());
         rows
     }
@@ -276,7 +283,7 @@ impl Desk {
                 "A second way to open the disk when its password is forgotten, shown once when the install ends",
             ),
             Row::Gap,
-            next(),
+            self.onward(),
         ]
     }
 
@@ -308,7 +315,7 @@ impl Desk {
             "Computer's name",
             "How the network shows it: small letters, digits and -",
         ));
-        rows.extend([Row::Gap, next()]);
+        rows.extend([Row::Gap, self.onward()]);
         rows
     }
 
@@ -322,7 +329,7 @@ impl Desk {
                 "Type a city or a country to find it",
             ),
             Row::Gap,
-            next(),
+            self.onward(),
         ]
     }
 

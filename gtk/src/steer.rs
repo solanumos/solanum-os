@@ -501,6 +501,7 @@ impl View {
         match face.desk.page {
             Stage::Installing if face.desk.progress.stopping => None,
             Stage::Installing => Some("stop"),
+            _ if face.desk.reviewing => Some("back to the review"),
             Stage::Welcome if face.leaves() => Some("leave"),
             Stage::Welcome | Stage::Done | Stage::Stopped => None,
             _ => Some("go back"),

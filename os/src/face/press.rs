@@ -117,8 +117,9 @@ impl Face {
     fn leave(&mut self) {
         match self.desk.page {
             Page::Installing if !self.desk.progress.stopping => self.act(&Act::Stop),
-            Page::Welcome if self.place.leaves => self.left = true,
-            Page::Installing | Page::Welcome | Page::Done | Page::Stopped => {}
+            Page::Welcome if self.place.leaves && !self.desk.reviewing => self.left = true,
+            Page::Welcome if !self.desk.reviewing => {}
+            Page::Installing | Page::Done | Page::Stopped => {}
             _ => {
                 let then = self.desk.go_back();
                 self.arrive();
