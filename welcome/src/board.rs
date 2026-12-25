@@ -17,9 +17,9 @@ const ROWS: [(Key, u32, &str, Key); 3] = [
 ];
 const LAST: [Key; 7] = [
     ("Ctrl", 6),
-    ("Super", 6),
+    ("Super", 7),
     ("Alt", 6),
-    ("Space", 24),
+    ("Space", 23),
     ("Alt", 6),
     ("Menu", 6),
     ("Ctrl", 6),
