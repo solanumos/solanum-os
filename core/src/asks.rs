@@ -101,7 +101,7 @@ impl Desk {
             FIRMWARE => Button::row(
                 Act::Firmware,
                 "Restart into the firmware's settings",
-                "The computer restarts and opens its settings. Turn Secure Boot off there",
+                "The computer restarts and opens its settings",
             ),
             LEGACY => Button::row(Act::Restart, "Restart", "Then pick the stick's UEFI entry"),
             GONE => plug_in(),
