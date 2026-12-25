@@ -301,6 +301,10 @@ window.installer.roomy box.ends > button:not(.main) {
   padding: 15px 33px;
 }
 
+window.installer box.ends > button:last-child:not(.main) {
+  margin-right: 0;
+}
+
 window.installer box.ends > button:focus {
   outline: 2px solid var(--fg);
   outline-offset: 2px;
