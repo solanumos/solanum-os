@@ -13,6 +13,7 @@ const TITLE: &str = "Try a few keys";
 const LEAD: &str =
     "Super is the key with the Windows logo, left of Alt.\nEach one you press gets a mark.";
 const AGAIN: &str = "The menu opens this window again.";
+const CLOSES: &str = "%s closes the window in front, this one too.\nThe menu opens it again.";
 const ALL: &str = "That's all of them. The menu opens this window again.";
 
 struct Line {
@@ -89,7 +90,12 @@ impl Keys {
         list.add_css_class("chords");
         list.update_property(&[gtk::accessible::Property::Label(&t("Keys", &[]))]);
         lines.iter().for_each(|line| list.append(&line.root));
-        let end = caption(&t(AGAIN, &[]), "end");
+        let closes = lines.iter().find(|line| line.chord.runs(CLOSE));
+        let end = closes.map_or_else(
+            || t(AGAIN, &[]),
+            |line| t(CLOSES, &[&line.chord.keys.join("+")]),
+        );
+        let end = caption(&end, "end");
         sheet.add(&list);
         sheet.add(&end);
         let keys = Rc::new(Keys {
