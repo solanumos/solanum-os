@@ -105,6 +105,14 @@ fn beside(row: &Row, widget: &impl IsA<gtk::Widget>) {
     }
 }
 
+fn worded(row: Row) -> Row {
+    let end = parts(&row).and_then(|[_, line]| line.last_child());
+    if let Some(word) = end.and_then(|end| end.first_child()) {
+        word.set_css_classes(&["word"]);
+    }
+    row
+}
+
 fn marked(row: &Row) -> Mark {
     let mark = Mark::new(Status::NotRun);
     let sign = mark.widget();
@@ -260,7 +268,11 @@ impl Line {
                 instead(&row, &tile::erased(erased, name, about));
                 still(row, "tile")
             }
-            Item::Disk(button, _) | Item::Button(button) => press(button),
+            Item::Disk(button, _) => {
+                let (row, takes) = press(button);
+                (worded(row), takes)
+            }
+            Item::Button(button) => press(button),
             Item::Answer(button) => {
                 let (row, takes) = press(button);
                 own = Some(valued(&row, true));
@@ -301,7 +313,11 @@ impl Line {
             Item::Group(group) => self.group(group),
             Item::Disk(button, about) => {
                 let picked = button.chosen == Some(true);
-                self.row.clone().help(about).tag(&word(picked, "Picked"));
+                match picked {
+                    true => self.row.add_css_class("picked"),
+                    false => self.row.remove_css_class("picked"),
+                }
+                self.row.clone().help(about).beside(&word(picked, "Picked"));
             }
             Item::Answer(button) => self.value(&button.value),
             Item::Button(button) => {
