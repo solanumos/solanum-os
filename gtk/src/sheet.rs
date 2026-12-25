@@ -1,7 +1,6 @@
 use os_core::answers::Field;
 use os_core::desk::{Desk, Page, Wrong};
 use os_core::disks::size;
-use os_core::progress::Progress;
 use os_core::report::{Erased, Shown};
 use os_core::rows::{Act, Button, Entry, Row};
 use os_core::texts::ended;
@@ -236,6 +235,9 @@ impl Sorter<'_> {
         match self.desk.page {
             _ if status == Status::Running => self.sheet.says = Some((status, text)),
             Page::Done | Page::Stopped if self.sheet.lead.is_empty() => {
+                let group = group::failed(&self.desk.progress);
+                let group = group.filter(|_| self.desk.page == Page::Stopped);
+                let text = group.map_or(text, |group| t("It stopped at \"%s\"", &[&group]));
                 self.sheet.lead.push(ended(text));
             }
             Page::Disk if picked => {
@@ -308,13 +310,8 @@ impl Sorter<'_> {
             }
             Act::SaveKey => self.add(id, Item::Button(button)),
             Act::SaveLog | Act::ShowLog if self.desk.page == Page::Stopped => {
-                let there = self
-                    .sheet
-                    .body
-                    .iter()
-                    .any(|(id, _)| *id == Id::Act(Act::SaveLog));
-                if !there {
-                    self.heading(t("What happened", &[]), None);
+                if button.act == Act::ShowLog {
+                    self.heading(t("The log", &[]), None);
                 }
                 self.add(id, Item::Button(button));
             }
@@ -329,19 +326,9 @@ impl Sorter<'_> {
     }
 }
 
-fn step(progress: &Progress) -> String {
-    match progress.begun {
-        0 => String::new(),
-        at => t("Step %d of %d", &[&at, &progress.marks.len()]),
-    }
-}
-
 fn place(desk: &Desk, leaf: Leaf) -> String {
     let Some((at, all)) = desk.page.place() else {
-        return match desk.page {
-            Page::Stopped => step(&desk.progress),
-            _ => String::new(),
-        };
+        return String::new();
     };
     match desk.reviewing {
         true => t("Opened from the review", &[]),

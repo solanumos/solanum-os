@@ -64,6 +64,12 @@ pub fn all(progress: &Progress, builds: bool) -> Vec<Group> {
     GROUPS.iter().map(group).collect()
 }
 
+pub fn failed(progress: &Progress) -> Option<String> {
+    let mut groups = all(progress, false).into_iter();
+    let failed = groups.find(|group| group.status == Status::Fail)?;
+    Some(failed.title)
+}
+
 pub fn at(progress: &Progress) -> usize {
     let mut end = 0;
     let ends = GROUPS.iter().map(|(_, shares)| {

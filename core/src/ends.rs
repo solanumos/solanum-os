@@ -150,6 +150,7 @@ impl Desk {
         rows.push(Row::Gap);
         rows.extend(progress.left());
         rows.push(Row::Gap);
+        rows.push(show_log());
         if progress.packed {
             rows.push(Button::row(
                 Act::SaveLog,
@@ -157,7 +158,6 @@ impl Desk {
                 "A zip with no password in it, on another stick. Leave the installer's in",
             ));
         }
-        rows.push(show_log());
         rows.push(Button::row(
             Act::Again,
             "Go back to the review",
