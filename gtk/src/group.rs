@@ -79,14 +79,6 @@ pub fn at(progress: &Progress) -> usize {
     ends.take_while(|end| *end < progress.begun).count()
 }
 
-fn unfinished(step: &Mark, stopping: bool) -> bool {
-    match step.status {
-        Status::Running | Status::Fail => true,
-        Status::NotRun => stopping,
-        Status::Pass | Status::Warn => false,
-    }
-}
-
 pub fn done(progress: &Progress, builds: bool) -> f64 {
     let share = |(at, share): (usize, &u32)| match builds && at == DRIVER_AT {
         true => BUILDS,
@@ -96,7 +88,8 @@ pub fn done(progress: &Progress, builds: bool) -> f64 {
     let shares = || steps().enumerate().map(share);
     let last = progress.begun.saturating_sub(1);
     let step = progress.marks.get(last);
-    let (over, percent) = match step.is_some_and(|step| unfinished(step, progress.stopping)) {
+    let unfinished = |step: &Mark| matches!(step.status, Status::Running | Status::Fail);
+    let (over, percent) = match step.is_some_and(unfinished) {
         true => (last, progress.percent.unwrap_or(0).min(100)),
         false => (progress.begun, 0),
     };
