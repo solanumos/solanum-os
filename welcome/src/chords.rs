@@ -1,23 +1,27 @@
 use solanum_common::log;
 use solanum_common::sway::{self, Event, EventType, Fallible, Sway};
+use solanum_common::words::t;
 
 use crate::tools::aside;
 
 pub const CLOSE: &str = "kill";
 const FOCUSED: &str = "[con_id=__focused__]";
-const MATTER: [&str; 6] = [
-    "solanum-launcher apps",
-    "solanum-terminal",
-    CLOSE,
-    "solanum-software",
-    "solanum-launcher menu",
-    "solanum-keys",
+const BUTTON: &str = "XF86";
+const MATTER: [(&str, &str); 7] = [
+    ("solanum-launcher apps", "opens your apps"),
+    ("solanum-terminal", "takes typed commands"),
+    (CLOSE, "closes the one in front"),
+    ("solanum-software", "gets more apps"),
+    ("solanum-launcher menu", "leads to everything else"),
+    ("solanum-keys", "lists every key"),
+    ("solanum-launcher system", "locks and shuts down"),
 ];
 const SPOKEN: [(&str, &str); 2] = [("Return", "Enter"), ("Escape", "Esc")];
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Chord {
     pub name: String,
+    pub does: String,
     pub keys: Vec<String>,
     pub command: String,
 }
@@ -35,11 +39,14 @@ fn spoken(key: &str) -> String {
 
 pub fn matter() -> Vec<Chord> {
     let bindings = sway::bindings();
-    let found = MATTER.iter().filter_map(|command| {
-        let mut all = bindings.iter();
+    let found = MATTER.iter().filter_map(|(command, does)| {
+        let mut all = bindings
+            .iter()
+            .filter(|binding| !binding.chord.starts_with(BUTTON));
         let binding = all.find(|binding| bare(&binding.command) == *command)?;
         Some(Chord {
             name: binding.name.clone(),
+            does: t(does, &[]),
             keys: binding.chord.split('+').map(spoken).collect(),
             command: binding.command.clone(),
         })
@@ -48,6 +55,10 @@ pub fn matter() -> Vec<Chord> {
 }
 
 impl Chord {
+    pub fn said(&self) -> String {
+        [self.keys.join("+"), self.does.clone()].join(". ")
+    }
+
     pub fn runs(&self, command: &str) -> bool {
         bare(&self.command) == bare(command)
     }
