@@ -63,7 +63,7 @@ start() {
 
 desktops() {
   pgrep -x sway
-  ! pgrep -x solanum-session >/dev/null || return 0
+  ! pgrep -f '/usr/bin/solanum-session$' >/dev/null || return 0
   for each in $(loginctl list-sessions --no-legend 2>/dev/null | awk '{ print $1 }'); do
     loginctl show-session "$each" -p Leader -p Type -p Class 2>/dev/null | awk -F= '
       { is[$1] = $2 }
