@@ -1,5 +1,6 @@
 [Unit]
 Description=Keep NVIDIA's driver once a desktop has run with it
+After=display-manager.service
 ConditionPathExists=/run/solanum-driver/trial
 
 [Service]

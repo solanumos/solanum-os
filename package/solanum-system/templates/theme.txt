@@ -55,7 +55,7 @@ terminal-border: "0"
   top = 100%-68
   width = 100%
   align = "center"
-  text = "Up and Down to choose  ·  Enter to start  ·  E to edit  ·  C for a command line"
+  text = "Up and Down to choose  ·  Enter to start  ·  Esc to go back  ·  E to edit  ·  C for a command line"
   font = "IBM Plex Sans Regular 18"
   color = "{{ muted }}"
 }

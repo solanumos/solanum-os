@@ -26,6 +26,7 @@ again() {
 }
 echo "dracut: Generating $image" >&2
 if "$checked" "$@"; then
+  [ "$1" = "$(uname -r)" ] || rm -f /run/systemd/sleep.conf.d/50-solanum.conf
   [ ! -e "$refused" ] || { rm -f "$refused" && again; }
   exit 0
 fi

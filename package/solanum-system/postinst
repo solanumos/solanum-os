@@ -15,6 +15,11 @@ if [ "$1" = configure ]; then
   if [ ! -e "$opens" ] && grep -qs '^[[:space:]]*[^#[:space:]]' /etc/crypttab; then
     install -D -m 644 /usr/share/solanum/system/disk.conf "$opens"
   fi
+  disks=/etc/crypttab
+  ours='^solanum_crypt UUID=[0-9a-fA-F-]* none luks,discard\(,tpm2-device=auto\)\{0,1\}$'
+  if grep -qs "$ours" "$disks"; then
+    sed -i "s/$ours/&,tries=0/" "$disks" && sync "$disks" || true
+  fi
   hook=/etc/kernel/postinst.d/dracut
   diverted="$(dpkg-divert --listpackage "$hook")"
   if [ -z "$diverted" ] && [ -f "$hook" ] && [ ! -e "$hook.debian" ] && [ ! -L "$hook.debian" ] &&
@@ -37,4 +42,21 @@ if [ "$1" = configure ]; then
     echo "Boot images of new kernels go unchecked: $hook isn't Debian's own" >&2
   fi
   /usr/lib/solanum/boot-look || true
+  made=/var/lib/solanum/system/made
+  menu="menu $(cat /etc/default/grub.d/solanum-name.cfg /etc/default/grub.d/solanum-image.cfg \
+    /etc/default/grub.d/solanum-recovery.cfg /etc/default/grub.d/solanum-look.cfg \
+    /etc/grub.d/11_solanum_nouveau 2>/dev/null | sha256sum)"
+  image="image $(cat /etc/dracut.conf.d/solanum.conf /etc/modprobe.d/solanum-nvidia.conf \
+    /usr/lib/dracut/modules.d/99solanum/*.sh 2>/dev/null | sha256sum)"
+  if [ -n "$2" ] && ! grep -qsxF "$menu" "$made" && [ -f /boot/grub/grub.cfg ] && command -v update-grub >/dev/null; then
+    update-grub || {
+      menu=
+      echo "The boot menu is still the one from before. sudo update-grub makes it again" >&2
+    }
+  fi
+  if [ -n "$2" ] && ! grep -qsxF "$image" "$made"; then
+    dpkg-trigger --no-await update-initramfs || image=
+  fi
+  mkdir -p "${made%/*}"
+  printf '%s\n' "$menu" "$image" >"$made"
 fi
