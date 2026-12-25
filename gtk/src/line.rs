@@ -363,6 +363,10 @@ impl Line {
             }
             (Kind::Pick, Some(words)) => {
                 words.set_text(&entry.value);
+                match desk.typed_in(entry.field) {
+                    "" => words.add_css_class("none"),
+                    _ => words.remove_css_class("none"),
+                }
                 let all = format!("{}. {help}", entry.value);
                 self.row.update_property(&[Property::Description(&all)]);
             }

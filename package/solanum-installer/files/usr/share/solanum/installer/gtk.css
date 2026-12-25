@@ -245,6 +245,10 @@ window.installer box.list {
   box-shadow: inset 0 0 0 1px var(--soft);
 }
 
+window.installer box.list > label.none {
+  color: var(--soft);
+}
+
 window.installer row:hover box.list {
   box-shadow: inset 0 0 0 1px var(--ink);
 }
