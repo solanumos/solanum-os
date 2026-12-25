@@ -317,6 +317,11 @@ window.installer box.ends > button:focus {
   box-shadow: none;
 }
 
+window.installer row:not(:focus-within) text > selection {
+  background-color: transparent;
+  color: inherit;
+}
+
 window.installer box.hints {
   font-size: 10.5pt;
 }
