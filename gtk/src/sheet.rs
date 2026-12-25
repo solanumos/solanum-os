@@ -324,10 +324,6 @@ impl Sorter<'_> {
                 self.add(id, Item::Button(button));
             }
             Act::Open(_) | Act::ShowCode => {}
-            Act::Firmware => self.buttons.push(Button {
-                label: t("Restart into firmware", &[]),
-                ..button
-            }),
             Act::Install if first => {}
             _ => self.buttons.push(button),
         }

@@ -117,7 +117,7 @@ impl Block {
                 &[],
             ),
             Block::SecureBoot => t(
-                "Secure Boot lets only signed systems start, and SolanumOS isn't signed. Restart into the firmware's settings (often F2, F10 or Del) and turn it off. If Windows uses BitLocker, have its recovery key at hand first: Windows asks for it once Secure Boot is off",
+                "Secure Boot lets only signed systems start, and SolanumOS isn't signed. Restart into the computer's own settings (often F2, F10 or Del) and turn it off. If Windows uses BitLocker, have its recovery key at hand first: Windows asks for it once Secure Boot is off",
                 &[],
             ),
         }

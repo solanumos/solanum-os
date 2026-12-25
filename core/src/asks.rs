@@ -33,7 +33,7 @@ fn secure_boot() -> [Row; 7] {
         Row::Gap,
         step(
             "First",
-            "Restart into the firmware's settings with the button below",
+            "Restart into the computer's own settings with the button below",
         ),
         step(
             "Then",
@@ -101,7 +101,7 @@ impl Desk {
         rows.extend(first.map(|why| match why {
             FIRMWARE => Button::row(
                 Act::Firmware,
-                "Restart into the firmware's settings",
+                "Restart into its settings",
                 "The computer restarts and opens its settings",
             ),
             LEGACY => Button::row(Act::Restart, "Restart", "Then pick the stick's UEFI entry"),
