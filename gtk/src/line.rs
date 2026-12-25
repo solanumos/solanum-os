@@ -328,12 +328,19 @@ impl Line {
         if let Some(mark) = &self.mark {
             mark.set(group.status);
         }
+        let now = Some(&group.now).filter(|now| !now.is_empty());
+        match now.is_some() && group.wrong.is_empty() {
+            true => self.row.add_css_class("now"),
+            false => self.row.remove_css_class("now"),
+        }
+        let help: Vec<&str> = group.wrong.iter().chain(now).map(String::as_str).collect();
+        self.row.clone().help(&help.join("\n"));
         if group.wrong.is_empty() {
             let word = spoken(group.status);
+            let word = now.map_or(word.clone(), |now| format!("{word}. {now}"));
             self.row.update_property(&[Property::Description(&word)]);
             return;
         }
-        self.row.clone().help(&group.wrong.join("\n"));
         if let Some(word) = &self.own {
             let found = match group.status {
                 Status::Fail => Status::Fail,

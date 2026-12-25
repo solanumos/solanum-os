@@ -435,11 +435,11 @@ impl Press {
 
 impl Sorter<'_> {
     fn installing(&mut self) {
-        let progress = &self.desk.progress;
-        for (at, group) in group::all(progress).into_iter().enumerate() {
+        let (progress, builds) = (&self.desk.progress, self.desk.builds());
+        for (at, group) in group::all(progress, builds).into_iter().enumerate() {
             self.add(Id::Group(at), Item::Group(group));
         }
-        self.sheet.done = Some(group::done(progress));
+        self.sheet.done = Some(group::done(progress, builds));
         let rows = self.desk.rows();
         let steps = rows.len().saturating_sub(AFTER);
         rows.into_iter().skip(steps).for_each(|row| self.row(row));

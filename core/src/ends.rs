@@ -8,7 +8,7 @@ use crate::recovery;
 use crate::rows::{Act, Button, Entry, Kind, Row, heading, words};
 
 const ERASES_AT: usize = 1;
-const DRIVER_AT: usize = 9;
+pub const DRIVER_AT: usize = 9;
 
 impl Progress {
     fn percent_of(&self, at: usize) -> Option<Row> {

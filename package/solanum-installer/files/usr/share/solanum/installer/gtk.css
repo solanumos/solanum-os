@@ -196,7 +196,7 @@ window.installer row.group box.control > label.word {
   min-height: 16.5pt;
 }
 
-window.installer box.paged list.rows > row.group:not(.waits) label.help {
+window.installer box.paged list.rows > row.group:not(.waits):not(.now) label.help {
   color: var(--fg);
 }
 
