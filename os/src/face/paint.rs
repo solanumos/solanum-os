@@ -1,6 +1,6 @@
 use os_core::answers::Field;
 use os_core::desk::{Desk, Page};
-use os_core::rows::{Button, Entry, Kind, Row};
+use os_core::rows::{Act, Button, Entry, Kind, Row};
 use ratatui::text::{Line, Span};
 use solanum_common::status::Status;
 use solanum_common::words::t;
@@ -268,6 +268,15 @@ fn head(sheet: &Sheet, desk: &Desk) -> Line<'static> {
     )
 }
 
+fn answers_above(desk: &Desk, row: Option<&Row>) -> bool {
+    let last = match row {
+        Some(Row::Entry(entry)) => entry.field == Field::Typed,
+        Some(Row::Button(button)) => button.act == Act::Install,
+        _ => false,
+    };
+    desk.page == Page::Review && last
+}
+
 fn keys(desk: &Desk, row: Option<&Row>, leaves: bool, scrolls: bool) -> String {
     let does = match row {
         Some(Row::Entry(entry)) => match entry.kind {
@@ -285,7 +294,11 @@ fn keys(desk: &Desk, row: Option<&Row>, leaves: bool, scrolls: bool) -> String {
         Page::Done | Page::Stopped => None,
         _ => Some("Esc go back"),
     };
-    let all = [Some(does), Some("Up Down move"), scroll, leave].into_iter();
+    let moves = match answers_above(desk, row) {
+        true => "Up change an answer",
+        false => "Up Down move",
+    };
+    let all = [Some(does), Some(moves), scroll, leave].into_iter();
     let all: Vec<String> = all.flatten().map(|text| t(text, &[])).collect();
     all.join(" · ")
 }
