@@ -81,7 +81,7 @@ pub struct Sheet {
 fn own(desk: &Desk) -> Option<&'static str> {
     match desk.page {
         Page::You => Some(
-            "You log in with this account, and it looks after the computer: sudo asks for its password.",
+            "You log in with this account. Its password is also asked for before anything changes in the system.",
         ),
         Page::Review => Some("Choose a line to change it. Nothing has been erased yet."),
         Page::Installing if desk.builds() => Some(

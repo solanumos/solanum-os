@@ -270,7 +270,7 @@ impl Desk {
             self.hidden(
                 Field::Password,
                 "Disk password",
-                "At least 12 characters, with a capital letter and a sign: English letters, digits, signs and spaces",
+                "At least 12 characters, with a capital letter and a sign such as #. No accents or other alphabets",
             ),
             self.hidden(Field::Twice, "Again", "The same once more"),
             self.typing(),
@@ -292,7 +292,7 @@ impl Desk {
             self.text(
                 Field::User,
                 "User name",
-                "For logging in: small letters, digits, - and _",
+                "Small letters, digits, hyphens and underscores",
             ),
             Entry::switch(
                 Field::Same,
@@ -305,14 +305,14 @@ impl Desk {
             rows.push(self.hidden(
                 Field::Secret,
                 "Password",
-                "At least 12 characters, with a capital letter and a sign. For logging in and for sudo",
+                "At least 12 characters, with a capital letter and a sign such as #",
             ));
             rows.push(self.hidden(Field::Again, "Again", "The same once more"));
         }
         rows.push(self.text(
             Field::Host,
             "Computer's name",
-            "How the network shows it: small letters, digits and -",
+            "Its name on the network: small letters, digits and hyphens",
         ));
         rows.extend([Row::Gap, self.onward()]);
         rows
