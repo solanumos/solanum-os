@@ -3,6 +3,7 @@ use solanum_common::status::Status;
 use solanum_common::words::t;
 
 use crate::apply::{self, DISK, KEY, LOG};
+use crate::live::Block;
 use crate::plan;
 use crate::recovery;
 
@@ -168,6 +169,11 @@ impl Progress {
             self.key.clear();
         }
         self.end = Some(end);
+    }
+
+    pub fn stick_gone(&self) -> bool {
+        let gone = (Status::Fail, Block::Gone.words());
+        self.notes.contains(&gone)
     }
 
     pub fn failed(&self) -> Option<&Mark> {

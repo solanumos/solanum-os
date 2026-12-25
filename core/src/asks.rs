@@ -5,6 +5,7 @@ use crate::answers::Field;
 use crate::choices::label;
 use crate::desk::{Desk, Page};
 use crate::disks::{SMALLEST, size};
+use crate::ends::plug_in;
 use crate::report::{Report, Shown};
 use crate::rows::{Act, Button, Entry, Kind, Row, fact, heading, words};
 use crate::texts::other_letters;
@@ -103,7 +104,7 @@ impl Desk {
                 "The computer restarts and opens its settings. Turn Secure Boot off there",
             ),
             LEGACY => Button::row(Act::Restart, "Restart", "Then pick the stick's UEFI entry"),
-            GONE => Button::row(Act::Restart, "Restart", "Plug the stick in again first"),
+            GONE => plug_in(),
             _ => look_again(),
         }));
         if !rows.is_empty() {

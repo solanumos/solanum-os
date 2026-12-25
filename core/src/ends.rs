@@ -163,13 +163,20 @@ impl Desk {
             "Go back to the review",
             "Your answers are still there",
         ));
-        rows.push(restart());
+        rows.push(match progress.stick_gone() {
+            true => plug_in(),
+            false => restart(),
+        });
         rows
     }
 }
 
 fn show_log() -> Row {
     Button::row(Act::ShowLog, "Show the log", "What the programs said")
+}
+
+pub fn plug_in() -> Row {
+    Button::row(Act::Restart, "Restart", "Plug the stick in again first")
 }
 
 fn restart() -> Row {

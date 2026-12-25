@@ -355,9 +355,10 @@ fn weight(page: Page, act: &Act) -> usize {
     }
 }
 
-fn leaves(page: Page, act: &Act) -> bool {
-    match page {
+fn leaves(desk: &Desk, act: &Act) -> bool {
+    match desk.page {
         Page::Welcome => *act == Act::Leave,
+        Page::Stopped if desk.progress.stick_gone() => *act == Act::Again,
         Page::Stopped => *act == Act::Restart,
         Page::Installing => *act == Act::Stop,
         _ => false,
@@ -370,7 +371,7 @@ impl Foot {
         if !desk.returns() && page.place().is_some_and(|(at, _)| at > 1) {
             left.push(Press::Back);
         }
-        let leaving = buttons.iter().rposition(|one| leaves(page, &one.act));
+        let leaving = buttons.iter().rposition(|one| leaves(desk, &one.act));
         left.extend(leaving.map(|at| Press::Act(buttons.remove(at))));
         buttons.sort_by_key(|button| weight(page, &button.act));
         let main = buttons
