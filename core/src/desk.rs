@@ -470,6 +470,9 @@ impl Desk {
     pub fn begins_on(&self) -> Option<Field> {
         match self.page {
             Page::Review => Some(Field::Typed),
+            Page::You if self.wishes().name.is_empty() && self.wishes().user.is_empty() => {
+                Some(Field::Name)
+            }
             page => self.wrong(page).and_then(|wrong| wrong.field),
         }
     }
