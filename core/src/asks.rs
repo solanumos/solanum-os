@@ -211,7 +211,7 @@ impl Desk {
     fn unseen(&self) -> Option<Row> {
         let read = self.report.is_some() && !self.looking;
         let own = self.disks().iter().any(|disk| !disk.external);
-        let words = "This computer's own disk isn't here. If it has one, look for RAID or RST in the firmware's settings, set it to AHCI, and start the stick again";
+        let words = "This computer's own disk isn't here. If it has one, look for RAID or RST in the firmware's settings, set it to AHCI, and start the stick again. Windows on this computer may not start after that until you set it back";
         let missing = read && !own && self.wishes().disk.is_empty();
         missing.then(|| Row::Mark(Status::Warn, t(words, &[])))
     }
