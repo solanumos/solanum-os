@@ -76,11 +76,15 @@ pub struct Sheet {
     pub body: Vec<(Id, Item)>,
     pub says: Option<Said>,
     pub done: Option<f64>,
+    pub works: bool,
     pub foot: Foot,
 }
 
 fn own(desk: &Desk) -> Option<&'static str> {
     match desk.page {
+        Page::Installing if desk.progress.stopping => Some(
+            "What's running ends first. That can take some minutes. Leave the stick in, and the computer on.",
+        ),
         Page::You => Some(
             "You log in with this account. Its password is also asked for before anything changes in the system.",
         ),
@@ -233,6 +237,7 @@ impl Sorter<'_> {
         }
         let picked = !self.desk.wishes().disk.is_empty();
         match self.desk.page {
+            Page::Installing if self.desk.progress.stopping => {}
             _ if status == Status::Running => self.sheet.says = Some((status, text)),
             Page::Done | Page::Stopped if self.sheet.lead.is_empty() => {
                 let group = group::failed(&self.desk.progress);
@@ -425,7 +430,11 @@ impl Sorter<'_> {
         for (at, group) in group::all(progress, builds).into_iter().enumerate() {
             self.add(Id::Group(at), Item::Group(group));
         }
-        self.sheet.done = Some(group::done(progress, builds));
+        self.sheet.works = true;
+        match progress.stopping {
+            true => self.sheet.title = t("Stopping", &[]),
+            false => self.sheet.done = Some(group::done(progress, builds)),
+        }
         let rows = self.desk.rows();
         let steps = rows.len().saturating_sub(AFTER);
         rows.into_iter().skip(steps).for_each(|row| self.row(row));
