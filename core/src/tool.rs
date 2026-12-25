@@ -95,10 +95,9 @@ pub fn run(
     let ending = started.end();
     if !ending.ok() {
         match ending.code {
-            Some(DISMISSED | NOT_ALLOWED) => eprintln!(
-                "{}",
-                t("No administrator allowed it, so nothing changed", &[])
-            ),
+            Some(DISMISSED | NOT_ALLOWED) => {
+                eprintln!("{}", t("No password was given, so nothing changed", &[]))
+            }
             _ if !ending.errors.trim().is_empty() => eprintln!("{}", ending.errors.trim()),
             _ => {}
         }
