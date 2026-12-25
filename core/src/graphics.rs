@@ -141,7 +141,7 @@ impl Graphics {
     fn nouveau(&self) -> Value {
         let own = t("It comes with the kernel, and is slower in games", &[]);
         let offer = if self.version.is_some() { "back" } else { "" };
-        json!({"name": Driver::Nouveau.word(), "label": t("nouveau, the free driver", &[]),
+        json!({"name": Driver::Nouveau.word(), "label": t("nouveau, the open-source driver", &[]),
             "detail": older(&self.cards).unwrap_or(own),
             "marks": self.marks(Driver::Nouveau), "offer": offer})
     }

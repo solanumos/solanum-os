@@ -279,13 +279,13 @@ fn driver_words(driver: Driver, offered: bool, machine: &Machine) -> String {
             &[&version],
         ),
         (Driver::Nvidia, _) => t("NVIDIA's own, %s", &[&version]),
-        (Driver::Nouveau, _) if offered => t("nouveau, the free driver", &[]),
+        (Driver::Nouveau, _) if offered => t("nouveau, the open-source driver", &[]),
         (Driver::Nouveau, Some(card)) => t(
-            "nouveau, the free driver: NVIDIA's own is for the GTX 16 series and newer, and %s is older",
+            "nouveau, the open-source driver: NVIDIA's own is for the GTX 16 series and newer, and %s is older",
             &[&card.called()],
         ),
         (Driver::Nouveau, None) => t(
-            "nouveau, the free driver: this stick has none of NVIDIA's for its kernel",
+            "nouveau, the open-source driver: this stick has none of NVIDIA's for its kernel",
             &[],
         ),
     }

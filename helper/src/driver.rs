@@ -226,7 +226,10 @@ fn nouveau(places: &Places) -> Changed {
     settled(places, &images)?;
     say(
         Kind::Text,
-        &t("nouveau, the free driver, is ready. Restart to use it", &[]),
+        &t(
+            "nouveau, the open-source driver, is ready. Restart to use it",
+            &[],
+        ),
     );
     Ok(())
 }
