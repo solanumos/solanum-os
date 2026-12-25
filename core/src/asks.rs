@@ -314,7 +314,7 @@ impl Desk {
         rows.push(self.text(
             Field::Host,
             "Computer's name",
-            "Its name on the network: small letters, digits and hyphens",
+            "For the network: small letters, digits and hyphens",
         ));
         rows.extend([Row::Gap, self.onward()]);
         rows
