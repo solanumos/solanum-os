@@ -42,6 +42,19 @@ mod imp {
             };
             let top = ((height - high) / 2).min(height - EDGE - high);
             child.size_allocate(&gtk::Allocation::new(left, top, wide, high), -1);
+            let room = EDGE as f32..=(width - EDGE) as f32;
+            let whole = |cap: &gtk::Widget| {
+                cap.compute_bounds(widget).is_some_and(|cap| {
+                    let sides = [cap.x(), cap.x() + cap.width()];
+                    cap.y() >= 0.0 && sides.iter().all(|side| room.contains(side))
+                })
+            };
+            let each = |widget: &gtk::Widget| {
+                std::iter::successors(widget.first_child(), |child| child.next_sibling())
+            };
+            for row in each(&child) {
+                each(&row).for_each(|cap| cap.set_child_visible(whole(&cap)));
+            }
         }
     }
 }

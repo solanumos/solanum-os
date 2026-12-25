@@ -86,7 +86,7 @@ impl Window {
                 .accessible_role(gtk::AccessibleRole::Img)
                 .spacing(8)
                 .build(),
-            back: gtk::Button::with_label(&t("Back", &[])),
+            back: gtk::Button::with_label(&t("Go back", &[])),
             next: gtk::Button::new(),
             foot: gtk::Box::new(gtk::Orientation::Horizontal, 8),
             hints: Hints::new(),
@@ -398,7 +398,11 @@ impl Window {
         match focus.downcast_ref::<gtk::Button>() {
             Some(button) if own.is_empty() => {
                 let word = button.label().unwrap_or_default();
-                vec![("Enter", word.to_lowercase())]
+                let mut hints = vec![("Enter", word.to_lowercase())];
+                if *button == self.next {
+                    hints.extend(self.page().list().map(|word| ("Tab", word)));
+                }
+                hints
             }
             _ => own,
         }

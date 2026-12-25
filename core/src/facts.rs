@@ -1,3 +1,5 @@
+use std::time::{SystemTime, UNIX_EPOCH};
+
 use serde_json::json;
 
 use crate::commands::{self, Command};
@@ -66,7 +68,18 @@ fn answers(request: &Request) -> String {
     format!("{shown:#}\n")
 }
 
+fn clock(hands: &mut dyn Hands, log: &mut Log) {
+    let signed = commands::signed_at(&read_only(hands, log, &commands::signature()));
+    let now = SystemTime::now().duration_since(UNIX_EPOCH);
+    let now = now.map_or(0, |since| since.as_secs());
+    if let Some(signed) = signed.filter(|signed| now < *signed) {
+        log.line("the clock is behind the stick's signature, and apt would refuse that");
+        read_only(hands, log, &commands::set_clock(signed));
+    }
+}
+
 pub fn before(request: &Request, hands: &mut dyn Hands, log: &mut Log) {
+    clock(hands, log);
     let now = read_only(hands, log, &commands::time_now());
     log.line(&format!("the install begins at {}", now.trim()));
     log.file("answers.json", &answers(request));
