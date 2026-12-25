@@ -59,7 +59,9 @@ pub struct View {
 
 fn shape(place: Place, sheet: &Sheet) -> Shape {
     let named = |item: &Item| match item {
-        Item::Heading(text, _) | Item::Words(text) | Item::Mark(_, text) => Some(text.clone()),
+        Item::Heading(text, _) | Item::Words(text) | Item::Loud(text) | Item::Mark(_, text) => {
+            Some(text.clone())
+        }
         Item::Key(text) => Some(text.clone()),
         Item::Disk(button, _) | Item::Button(button) => Some(button.label.clone()),
         Item::Erased(erased, ..) => Some(erased.words.clone()),

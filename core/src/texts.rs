@@ -147,3 +147,10 @@ pub fn with_setting(text: &str, line: &str) -> String {
     }
     lines.join("\n") + "\n"
 }
+
+pub fn ended(text: String) -> String {
+    match text.ends_with(['.', '?', '!']) {
+        true => text,
+        false => format!("{text}."),
+    }
+}

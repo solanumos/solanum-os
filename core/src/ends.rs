@@ -6,6 +6,7 @@ use crate::desk::{Desk, Page};
 use crate::progress::{End, Progress};
 use crate::recovery;
 use crate::rows::{Act, Button, Entry, Kind, Row, heading, words};
+use crate::texts::ended;
 
 const ERASES_AT: usize = 1;
 pub const DRIVER_AT: usize = 9;
@@ -36,14 +37,15 @@ impl Progress {
     }
 
     fn left(&self) -> Vec<Row> {
-        let mut rows: Vec<Row> = self.words.iter().cloned().map(Row::Words).collect();
+        let said = self.words.iter().cloned().map(ended);
+        let mut rows: Vec<Row> = said.map(Row::Words).collect();
         let began = self
             .marks
             .get(ERASES_AT)
             .is_some_and(|mark| mark.status != Status::NotRun);
         if self.end == Some(End::Unheard) && began {
             rows.push(words(
-                "It had begun to erase the disk, so what was on it may be gone. You can install on it again",
+                "It had begun to erase the disk, so what was on it may be gone. You can install on it again.",
             ));
         }
         rows
@@ -135,12 +137,15 @@ impl Desk {
 
     fn stopped(&self) -> Vec<Row> {
         let progress = &self.progress;
-        let title = match (progress.failed(), progress.end) {
-            (Some(mark), _) => t("It stopped at this step: %s", &[&mark.title]),
-            (None, Some(End::Stopped)) => t("You stopped the install", &[]),
-            _ => t("The install didn't start", &[]),
+        let (status, title) = match (progress.failed(), progress.end) {
+            (Some(mark), _) => (
+                Status::Fail,
+                t("It stopped at this step: %s", &[&mark.title]),
+            ),
+            (None, Some(End::Stopped)) => (Status::Warn, t("You stopped the install", &[])),
+            _ => (Status::Fail, t("The install didn't start", &[])),
         };
-        let mut rows = vec![Row::Mark(Status::Fail, title)];
+        let mut rows = vec![Row::Mark(status, title)];
         rows.extend(progress.told());
         rows.push(Row::Gap);
         rows.extend(progress.left());

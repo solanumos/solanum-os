@@ -237,7 +237,7 @@ impl Line {
                 )
             }
             Item::Heading(text, None) | Item::Words(text) => still(Row::note(text, ""), "quiet"),
-            Item::Mark(_, text) => still(Row::note(text, ""), "said"),
+            Item::Loud(text) | Item::Mark(_, text) => still(Row::note(text, ""), "said"),
             Item::Refused(name, _) => still(Row::note(name, ""), "refused"),
             Item::Fact(label, _) => {
                 let row = Row::note(label, "");

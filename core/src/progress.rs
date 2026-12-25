@@ -102,7 +102,10 @@ impl Progress {
         let given = event.items.first().cloned().unwrap_or_default();
         match event.text.as_str() {
             KEY if recovery::valid(&given) => self.key = given,
-            DISK => self.disk = given,
+            DISK => {
+                self.disk = given;
+                self.words.clear();
+            }
             LOG => self.packed = true,
             _ => {}
         }

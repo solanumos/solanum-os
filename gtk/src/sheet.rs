@@ -4,6 +4,7 @@ use os_core::disks::size;
 use os_core::progress::Progress;
 use os_core::report::{Erased, Shown};
 use os_core::rows::{Act, Button, Entry, Row};
+use os_core::texts::ended;
 use solanum_common::status::Status;
 use solanum_common::words::t;
 
@@ -40,6 +41,7 @@ pub enum Id {
 pub enum Item {
     Heading(String, Option<Button>),
     Words(String),
+    Loud(String),
     Mark(Status, String),
     Disk(Button, String),
     Refused(String, String),
@@ -125,13 +127,6 @@ fn fact(label: &str, value: String) -> (Id, Item) {
     (Id::Fact(label.clone()), Item::Fact(label, value))
 }
 
-fn ended(text: String) -> String {
-    match text.ends_with(['.', '?', '!']) {
-        true => text,
-        false => format!("{text}."),
-    }
-}
-
 fn first_start(desk: &Desk) -> [(Id, Item); 3] {
     let user = &desk.wishes().user;
     [
@@ -204,6 +199,10 @@ impl Sorter<'_> {
     fn words(&mut self, text: String) {
         match self.desk.page {
             Page::Review => {}
+            Page::Stopped => {
+                let at = self.next(1);
+                self.add(Id::Words(at), Item::Loud(text));
+            }
             _ if !self.begun() => self.sheet.lead.push(ended(text)),
             Page::Disk => {}
             _ => {
@@ -512,7 +511,7 @@ impl Sheet {
         said.extend((!self.place.is_empty()).then(|| self.place.clone()));
         said.extend(self.lead.iter().cloned());
         said.extend(self.body.iter().filter_map(|(_, item)| match item {
-            Item::Mark(_, text) | Item::Words(text) => Some(text.clone()),
+            Item::Mark(_, text) | Item::Words(text) | Item::Loud(text) => Some(text.clone()),
             Item::Key(_) => Some(t("Your recovery key", &[])),
             Item::Answer(button) => Some(format!("{}: {}", button.label, button.value)),
             Item::Fact(label, value) => Some(format!("{label}: {value}")),
