@@ -101,7 +101,7 @@ impl Painter<'_> {
             let label = Span::raw(pad(&entry.label, labels - 1));
             let shown = flip(pad(&format!(" {value} "), long));
             self.add(sign(true), vec![label, shown]);
-            self.body.cursor = labels + wide(&value);
+            self.body.cursor = Some(labels + wide(&value));
             return;
         }
         let (start, shown) = match value.is_empty() {

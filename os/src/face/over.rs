@@ -160,14 +160,14 @@ impl Picker {
         let typed = vec![dim(find), Span::raw(self.typed.clone())];
         let mut body = Body {
             lines: vec![sheet.line("", typed), Line::default()],
-            cursor: end,
+            cursor: Some(end),
             ..Body::default()
         };
         if shown.is_empty() {
             let none = t("Nothing matches %s", &[&self.typed]);
             body.lines.push(sheet.line("", vec![Span::raw(none)]));
         } else {
-            (body.first, body.cursor) = (FIND + at - top, 0);
+            (body.first, body.cursor) = (FIND + at - top, None);
         }
         let items = shown.iter().enumerate().skip(top).take(room);
         let items = items.map(|(place, one)| item(&sheet, &one.label, place == at));

@@ -25,7 +25,7 @@ pub struct Body {
     pub lines: Vec<Line<'static>>,
     pub first: usize,
     pub last: usize,
-    pub cursor: usize,
+    pub cursor: Option<usize>,
 }
 
 impl Sheet {
@@ -122,9 +122,11 @@ impl Sheet {
         lines.extend(foot);
         lines.resize(self.rows, Line::default());
         let seen = (skipped..skipped + room).contains(&body.first);
+        let sign = self.left - GUTTER;
+        let column = body.cursor.map_or(sign, |cursor| self.left + cursor);
         let cursor = match seen {
-            true => (self.left + body.cursor, start + body.first - skipped),
-            false => (self.left, start),
+            true => (column, start + body.first - skipped),
+            false => (sign, start),
         };
         Drawn { lines, cursor }
     }
