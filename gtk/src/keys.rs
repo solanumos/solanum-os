@@ -23,6 +23,7 @@ pub enum Aid {
 pub struct Keys {
     pub root: gtk::Box,
     own: Hints,
+    end: Hints,
     aids: Vec<(Aid, gtk::Button)>,
 }
 
@@ -62,7 +63,7 @@ fn pairs<'a>(all: &'a [(&'static str, String)]) -> Vec<(&'a str, &'a str)> {
 
 impl Keys {
     pub fn new(view: Weak<View>) -> Keys {
-        let root = gtk::Box::new(gtk::Orientation::Horizontal, GAP);
+        let root = gtk::Box::new(gtk::Orientation::Horizontal, 0);
         root.add_css_class("hints");
         let own = Hints::new();
         own.widget().set_hexpand(true);
@@ -77,6 +78,7 @@ impl Keys {
             let button = gtk::Button::builder().child(&pair).focusable(false).build();
             button.add_css_class("aid");
             button.set_valign(gtk::Align::Center);
+            button.set_margin_start(GAP);
             let name = format!("{} {}", aid.key(), t(aid.word(), &[]));
             button.update_property(&[Property::Label(&name)]);
             let view = view.clone();
@@ -89,11 +91,20 @@ impl Keys {
             (aid, button)
         };
         let aids = Aid::ALL.map(aid).into();
-        Keys { root, own, aids }
+        let end = Hints::new();
+        root.append(end.widget());
+        Keys {
+            root,
+            own,
+            end,
+            aids,
+        }
     }
 
     pub fn tell(&self, own: &[(&'static str, String)], always: &[(&'static str, String)]) {
-        self.own.tell(&pairs(own), &pairs(always));
+        self.own.tell(&pairs(own), &[]);
+        self.end.tell(&[], &pairs(always));
+        self.end.widget().set_visible(!always.is_empty());
     }
 
     pub fn mark(&self, wants: Wants) {
