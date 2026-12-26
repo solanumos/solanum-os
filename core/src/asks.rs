@@ -398,7 +398,7 @@ impl Desk {
         if graphics.free_offered {
             rows.push(Entry::switch(
                 Field::Free,
-                "Use the open-source driver",
+                "Open-source driver",
                 self.wishes().free_driver,
                 "Slower, above all in games, but it comes ready-made. You can change it later in Settings",
             ));
