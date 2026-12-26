@@ -2,6 +2,7 @@ use solanum_common::look::gtk;
 use solanum_common::look::gtk::glib;
 
 const EDGE: i32 = 24;
+const ROOM: i32 = 16;
 
 mod imp {
     use solanum_common::look::gtk;
@@ -9,7 +10,7 @@ mod imp {
     use solanum_common::look::gtk::prelude::*;
     use solanum_common::look::gtk::subclass::prelude::*;
 
-    use super::EDGE;
+    use super::{EDGE, ROOM};
 
     #[derive(Default)]
     pub struct Crop;
@@ -52,24 +53,36 @@ mod imp {
             let each = |widget: &gtk::Widget| {
                 std::iter::successors(widget.first_child(), |child| child.next_sibling())
             };
-            let mut ends = Vec::new();
-            for row in each(&child) {
-                each(&row).for_each(|cap| cap.set_child_visible(whole(&cap)));
-                let end = each(&row).filter(|cap| cap.is_child_visible()).last();
-                ends.extend(end.and_then(|cap| Some((cap.compute_bounds(&row)?, cap))));
-            }
             let mirrored = widget.direction() == gtk::TextDirection::Rtl;
-            let edge = |(cap, _): &(gtk::graphene::Rect, gtk::Widget)| match mirrored {
-                true => -cap.x(),
-                false => cap.x() + cap.width(),
+            let ends = |place: &gtk::graphene::Rect| match mirrored {
+                true => -place.x(),
+                false => place.x() + place.width(),
             };
-            let furthest = ends.iter().map(edge).fold(f32::MIN, f32::max);
-            for end in &ends {
-                let (cap, more) = (&end.0, furthest - edge(end));
-                let left = if mirrored { cap.x() - more } else { cap.x() };
-                let (wide, high) = ((cap.width() + more) as i32, cap.height() as i32);
-                let place = gtk::Allocation::new(left as i32, cap.y() as i32, wide, high);
-                end.1.size_allocate(&place, -1);
+            let starts = |place: &gtk::graphene::Rect| ends(place) - place.width();
+            let mut rows = Vec::new();
+            for row in each(&child) {
+                let caps = each(&row).filter_map(|cap| Some((cap.compute_bounds(&row)?, cap)));
+                let caps: Vec<_> = caps.collect();
+                let last = caps.iter().rposition(|(_, cap)| whole(cap));
+                caps.iter()
+                    .for_each(|(_, cap)| cap.set_child_visible(whole(cap)));
+                rows.extend(last.map(|last| (caps, last)));
+            }
+            let furthest = rows.iter().map(|(caps, last)| ends(&caps[*last].0));
+            let furthest = furthest.fold(f32::MIN, f32::max);
+            for (caps, last) in &rows {
+                let cut = caps.get(last + 1).filter(|(place, cap)| {
+                    let name = cap.downcast_ref::<gtk::Label>();
+                    let name = name.map_or(0, |name| name.layout().pixel_size().0 + ROOM);
+                    furthest - starts(place) >= place.height().max(name as f32)
+                });
+                let (place, cap) = cut.unwrap_or(&caps[*last]);
+                let start = starts(place);
+                let left = if mirrored { -furthest } else { start };
+                let (wide, high) = ((furthest - start) as i32, place.height() as i32);
+                cap.set_child_visible(true);
+                let place = gtk::Allocation::new(left as i32, place.y() as i32, wide, high);
+                cap.size_allocate(&place, -1);
             }
         }
     }
