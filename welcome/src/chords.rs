@@ -7,11 +7,9 @@ use crate::tools::aside;
 pub const CLOSE: &str = "kill";
 const FOCUSED: &str = "[con_id=__focused__]";
 const BUTTON: &str = "XF86";
-const MATTER: [(&str, &str); 7] = [
+const MATTER: [(&str, &str); 5] = [
     ("solanum-launcher apps", "opens your apps"),
-    ("solanum-terminal", "takes typed commands"),
     (CLOSE, "closes the one in front"),
-    ("solanum-software", "gets more apps"),
     ("solanum-launcher menu", "leads to everything else"),
     ("solanum-keys", "lists every key"),
     ("solanum-launcher system", "locks and shuts down"),
