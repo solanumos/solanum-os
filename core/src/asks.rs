@@ -24,25 +24,31 @@ fn looking(text: &str) -> [Row; 2] {
     [Row::Gap, Row::Mark(Status::Running, t(text, &[]))]
 }
 
-fn secure_boot() -> [Row; 7] {
-    let why =
-        "Secure Boot lets only signed systems start, and SolanumOS isn't signed. Turn it off first";
+fn secure_boot() -> [Row; 8] {
+    let why = "Secure Boot only starts systems that Microsoft has signed, and SolanumOS isn't one of them. Turn it off first";
     let step = |label: &str, text: &str| fact(label, &t(text, &[]));
     [
         Row::Loud(t(why, &[])),
         Row::Gap,
         step(
             "First",
-            "Restart into the computer's own settings with the button below",
+            "Take a photo of this page. It's gone once the computer restarts",
         ),
         step(
             "Then",
-            "Find Secure Boot, often under Security or Boot, and turn it off",
+            "Restart into the computer's own settings with the button below",
         ),
-        step("Last", "Save, and start from this stick again"),
+        step(
+            "There",
+            "Find Secure Boot, often under Security or Boot, turn it off and save",
+        ),
+        step(
+            "Last",
+            "As the computer starts again, keep pressing F12, F9 or Esc until a list opens, and pick this stick",
+        ),
         Row::Gap,
         words(
-            "If Windows on this computer uses BitLocker, have its recovery key ready. Windows asks for it once Secure Boot is off.",
+            "Windows may ask for its BitLocker recovery key once Secure Boot is off. Look for yours before you restart: aka.ms/myrecoverykey shows it on your phone.",
         ),
     ]
 }
