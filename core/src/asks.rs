@@ -5,24 +5,52 @@ use crate::answers::Field;
 use crate::choices::label;
 use crate::desk::{Desk, Page};
 use crate::disks::{SMALLEST, size};
+use crate::ends::plug_in;
 use crate::report::{Report, Shown};
 use crate::rows::{Act, Button, Entry, Kind, Row, fact, heading, words};
 use crate::texts::other_letters;
 
 const FIRMWARE: &str = "secure-boot";
 const LEGACY: &str = "legacy";
+const GONE: &str = "gone";
+const SMALL: &str = "small";
 const HIDDEN: &str = "■ ■ ■ ■ ■ ■ ■ ■";
 
 fn stars(text: &str) -> &str {
     if text.is_empty() { "" } else { HIDDEN }
 }
 
-fn next() -> Row {
-    Button::row(Act::Next, "Next", "Go on to the next page")
-}
-
 fn looking(text: &str) -> [Row; 2] {
     [Row::Gap, Row::Mark(Status::Running, t(text, &[]))]
+}
+
+fn secure_boot() -> [Row; 8] {
+    let why = "Secure Boot only starts what Microsoft has signed, so turn it off first";
+    let step = |label: &str, text: &str| fact(label, &t(text, &[]));
+    [
+        Row::Loud(t(why, &[])),
+        Row::Gap,
+        step(
+            "First",
+            "Take a photo of this page. It's gone once the computer restarts",
+        ),
+        step(
+            "Then",
+            "Restart into the computer's own settings with the button below",
+        ),
+        step(
+            "There",
+            "Turn Secure Boot off, often under Security or Boot, and save",
+        ),
+        step(
+            "Last",
+            "Keep pressing F12, F9 or Esc as it starts, then pick this stick",
+        ),
+        Row::Gap,
+        words(
+            "Windows may then ask for its BitLocker key. Look for yours before you restart: aka.ms/myrecoverykey shows it on your phone.",
+        ),
+    ]
 }
 
 fn look_again() -> Row {
@@ -53,7 +81,10 @@ impl Desk {
     }
 
     fn pick_one(&self, field: Field, name: &str, help: &str) -> Row {
-        let value = label(self.choices(field), self.typed_in(field));
+        let value = match self.typed_in(field) {
+            "" => t("Choose one", &[]),
+            chosen => label(self.choices(field), chosen),
+        };
         Entry::row(field, Kind::Pick, name, &value, help)
     }
 
@@ -67,16 +98,20 @@ impl Desk {
         };
         let mut rows = Vec::new();
         for block in &report.blocks {
-            rows.push(Row::Mark(Status::Fail, block.words.clone()));
+            match block.why.as_str() {
+                FIRMWARE => rows.extend(secure_boot()),
+                _ => rows.push(Row::Mark(Status::Fail, block.words.clone())),
+            }
         }
         let first = report.blocks.first().map(|block| block.why.as_str());
         rows.extend(first.map(|why| match why {
             FIRMWARE => Button::row(
                 Act::Firmware,
-                "Restart into the firmware's settings",
-                "Secure Boot is turned off there",
+                "Restart into its settings",
+                "The computer restarts and opens its settings",
             ),
             LEGACY => Button::row(Act::Restart, "Restart", "Then pick the stick's UEFI entry"),
+            GONE => plug_in(),
             _ => look_again(),
         }));
         if !rows.is_empty() {
@@ -85,15 +120,56 @@ impl Desk {
         rows
     }
 
-    fn welcome(&self) -> Vec<Row> {
-        let mut rows = vec![
-            words("This puts SolanumOS, a desktop on Debian 13, on a disk of this computer."),
-            words(
-                "It needs no internet. Nothing is erased until you type the disk's name on the last page.",
+    fn onward(&self) -> Row {
+        let (label, help) = match self.returns() {
+            true => (
+                "Back to the review",
+                "The review has every answer once more",
             ),
-            Row::Gap,
-        ];
+            false => ("Next", "Go on to the next page"),
+        };
+        Button::row(Act::Next, label, help)
+    }
+
+    fn leaving() -> Row {
+        let help = "It leaves this computer as it is, and asks before it restarts";
+        Button::row(Act::Leave, "Leave", help)
+    }
+
+    fn stuck(&self) -> Option<&'static str> {
+        let blocks = &self.report.as_ref()?.blocks;
+        let first = blocks.first()?;
+        Some(match first.why.as_str() {
+            FIRMWARE => {
+                "It can't go on while Secure Boot is on. Nothing on this computer has changed."
+            }
+            LEGACY => "It can't go on like this. Nothing on this computer has changed.",
+            _ => "It can't go on like this.",
+        })
+    }
+
+    fn welcome(&self) -> Vec<Row> {
+        let stuck = self.stuck();
+        let mut rows = vec![words(
+            "This puts SolanumOS, a desktop on Debian 13, on a disk of this computer.",
+        )];
+        match stuck {
+            Some(stuck) => rows.push(words(stuck)),
+            None => rows.extend([
+                words(
+                    "Everything on that disk is erased: its system, programs, photos and documents. Copy what you want to keep to another drive first.",
+                ),
+                words(
+                    "Nothing is erased until you type the disk's name on the last page. It needs no internet. Leave the stick in until the end.",
+                ),
+            ]),
+        }
+        rows.push(Row::Gap);
         rows.extend(self.blocked());
+        if stuck.is_some() {
+            rows.push(Desk::leaving());
+            return rows;
+        }
         rows.push(self.pick_one(
             Field::Keyboard,
             "Keyboard",
@@ -105,9 +181,8 @@ impl Desk {
             "For the installed system. The installer speaks English",
         ));
         rows.push(Row::Gap);
-        rows.push(next());
-        let help = "It leaves this computer as it is, and asks before it restarts";
-        rows.push(Button::row(Act::Leave, "Leave", help));
+        rows.push(self.onward());
+        rows.push(Desk::leaving());
         if self.report.is_none() && self.unread.is_empty() {
             rows.extend(looking("Looking at this computer's disks"));
         }
@@ -148,6 +223,14 @@ impl Desk {
         }
     }
 
+    fn unseen(&self) -> Option<Row> {
+        let read = self.report.is_some() && !self.looking;
+        let own = self.disks().iter().any(|disk| !disk.external);
+        let words = "This computer's own disk isn't here. If it has one, look for RAID or RST in the firmware's settings, set it to AHCI, and start the stick again. Windows on this computer may not start after that until you set it back";
+        let missing = read && !own && self.wishes().disk.is_empty();
+        missing.then(|| Row::Mark(Status::Warn, t(words, &[])))
+    }
+
     fn disk(&self) -> Vec<Row> {
         let mut rows = vec![
             words(
@@ -161,21 +244,27 @@ impl Desk {
             .partition(|disk| disk.refusals.is_empty());
         rows.extend(fit.iter().map(|disk| self.disk_row(disk)));
         if fit.is_empty() && !self.looking {
-            let none =
-                "No disk here can take it. It needs %s or more, and nothing else may be using it";
+            let alone = |disk: &&Shown| disk.refusals.iter().all(|why| why.why == SMALL);
+            let none = match refused.iter().any(alone) {
+                true => {
+                    "No disk here can take it. It needs %s or more, and nothing else may be using it"
+                }
+                false if refused.is_empty() => "No disk here can take it",
+                false => "No disk here can take it. Each one below says why",
+            };
             rows.push(Row::Mark(Status::Fail, t(none, &[&size(SMALLEST)])));
         }
+        rows.extend(self.unseen());
         rows.extend(self.picked_words());
         rows.push(Row::Gap);
         if !refused.is_empty() {
             rows.push(heading("Can't be picked"));
             for disk in refused {
-                let why: Vec<&str> = disk.refusals.iter().map(|why| why.words.as_str()).collect();
-                rows.push(Row::Words(format!("{}: {}", disk.words, why.join(". "))));
+                rows.push(Row::Words(format!("{}: {}", disk.words, disk.why())));
             }
             rows.push(Row::Gap);
         }
-        rows.push(next());
+        rows.push(self.onward());
         rows.push(look_again());
         rows
     }
@@ -200,7 +289,7 @@ impl Desk {
             self.hidden(
                 Field::Password,
                 "Disk password",
-                "At least 12 characters, with a capital letter and a sign: English letters, digits, signs and spaces",
+                "At least 12 characters, with a capital letter and a sign such as #. No accents or other alphabets",
             ),
             self.hidden(Field::Twice, "Again", "The same once more"),
             self.typing(),
@@ -212,7 +301,7 @@ impl Desk {
                 "A second way to open the disk when its password is forgotten, shown once when the install ends",
             ),
             Row::Gap,
-            next(),
+            self.onward(),
         ]
     }
 
@@ -222,7 +311,7 @@ impl Desk {
             self.text(
                 Field::User,
                 "User name",
-                "For logging in: small letters, digits, - and _",
+                "Small letters, digits, hyphens and underscores",
             ),
             Entry::switch(
                 Field::Same,
@@ -235,16 +324,16 @@ impl Desk {
             rows.push(self.hidden(
                 Field::Secret,
                 "Password",
-                "At least 12 characters, with a capital letter and a sign. For logging in and for sudo",
+                "At least 12 characters, with a capital letter and a sign such as #",
             ));
             rows.push(self.hidden(Field::Again, "Again", "The same once more"));
         }
         rows.push(self.text(
             Field::Host,
             "Computer's name",
-            "How the network shows it: small letters, digits and -",
+            "For the network: small letters, digits and hyphens",
         ));
-        rows.extend([Row::Gap, next()]);
+        rows.extend([Row::Gap, self.onward()]);
         rows
     }
 
@@ -258,17 +347,19 @@ impl Desk {
                 "Type a city or a country to find it",
             ),
             Row::Gap,
-            next(),
+            self.onward(),
         ]
     }
 
     fn given(&self) -> Vec<Row> {
         let wishes = self.wishes();
-        let named = match wishes.name.trim() {
-            "" => String::new(),
-            name => format!("{name}, "),
+        let user = &wishes.user;
+        let you = match (wishes.name.trim(), self.same) {
+            ("", false) => t("Logs in as %s", &[user]),
+            ("", true) => t("Logs in as %s, with the disk password", &[user]),
+            (name, false) => t("%s, logs in as %s", &[&name, user]),
+            (name, true) => t("%s, logs in as %s, with the disk password", &[&name, user]),
         };
-        let you = t("%s%s on %s", &[&named, &wishes.user, &wishes.host]);
         let key = match wishes.key {
             true => t("Shown once when the install ends", &[]),
             false => t("None", &[]),
@@ -282,6 +373,7 @@ impl Desk {
             ("Disk", disk, Page::Disk),
             ("Recovery key", key, Page::Lock),
             ("You", you, Page::You),
+            ("Computer's name", wishes.host.clone(), Page::You),
             ("Time zone", label(&lists.zones, &wishes.zone), Page::Time),
             ("Keyboard", keyboard, Page::Welcome),
             (
@@ -306,9 +398,9 @@ impl Desk {
         if graphics.free_offered {
             rows.push(Entry::switch(
                 Field::Free,
-                "Use the free driver",
+                "Open-source driver",
                 self.wishes().free_driver,
-                "nouveau in place of NVIDIA's: slower, and part of the kernel",
+                "Slower, above all in games, but it comes ready-made. You can change it later in Settings",
             ));
         }
         rows
@@ -338,6 +430,10 @@ impl Desk {
             return rows;
         }
         let ask = t("Type %s to go on", &[&name]);
+        let shown = match name.contains('0') {
+            true => "The disk's name, as it's shown here. The 0 is a zero",
+            false => "The disk's name, as it's shown here",
+        };
         let off = self.wrong(Page::Review).map(|wrong| wrong.words);
         let long = match self.builds() {
             true => {
@@ -351,13 +447,7 @@ impl Desk {
         };
         rows.extend([
             Row::Gap,
-            Entry::row(
-                Field::Typed,
-                Kind::Text,
-                &ask,
-                &self.typed,
-                "The disk's name, as it's shown here",
-            ),
+            Entry::row(Field::Typed, Kind::Text, &ask, &self.typed, shown),
             Row::Button(install.off(off)),
         ]);
         rows.extend(looks);

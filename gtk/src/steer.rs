@@ -1,6 +1,7 @@
 use std::rc::Rc;
 use std::time::Duration;
 
+use os_core::answers::Field;
 use os_core::desk::Page as Stage;
 use solanum_common::look::gtk;
 use solanum_common::look::gtk::prelude::*;
@@ -467,11 +468,16 @@ impl View {
     }
 
     pub fn hint(&self) {
+        let named = || self.face.borrow().desk.wrong(Stage::Review).is_none();
         let own = self.on_line(|line| {
             let does = match line.takes {
+                Takes::Write(Field::Typed) if named() => {
+                    return Some(vec![hint("Down", "go to the button")]);
+                }
+                Takes::Write(Field::Typed) => hint("Enter", "check the name"),
                 Takes::Write(_) if line.editing() => hint("Enter", "go on"),
                 Takes::Write(_) => hint("Enter", "type"),
-                Takes::Flip => hint("Space", "flip"),
+                Takes::Flip => hint("Space", "on or off"),
                 Takes::Nothing => return Some(vec![hint("Up Down", "move")]),
                 Takes::Pick(_) | Takes::Press => hint("Enter", "choose"),
             };
@@ -501,6 +507,7 @@ impl View {
         match face.desk.page {
             Stage::Installing if face.desk.progress.stopping => None,
             Stage::Installing => Some("stop"),
+            _ if face.desk.reviewing => Some("back to the review"),
             Stage::Welcome if face.leaves() => Some("leave"),
             Stage::Welcome | Stage::Done | Stage::Stopped => None,
             _ => Some("go back"),

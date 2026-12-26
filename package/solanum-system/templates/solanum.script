@@ -28,18 +28,21 @@ hold[51] = 62;
 
 none = -1;
 disk = 0;
-either = 1;
-recovery = 2;
-pin = 3;
-password = 4;
-hint = 5;
+recovery = 1;
+pin = 2;
+password = 3;
+hint = 4;
+either = 5;
 checks = 6;
 wrong = 7;
 wrong_pin = 8;
 pin_failed = 9;
 caps_lock = 10;
-dots = 11;
-field = 12;
+both = 11;
+wrong_either = 12;
+wrong_key = 13;
+dots = 14;
+field = 15;
 
 burst = Sprite();
 heading = Sprite();
@@ -61,6 +64,7 @@ entry = "";
 missed_now = none;
 caps_now = none;
 keyboard_stays = 1;
+either_opens = "passphrase or recovery key";
 prompt_now = "";
 prompt_before = "";
 message_words = "";
@@ -130,9 +134,7 @@ fun known(prompt) {
     return pin;
   if (!has(prompt, "solanum"))
     return none;
-  if (has(prompt, "passphrase or recovery key"))
-    return either;
-  if (has(prompt, "recovery key"))
+  if (has(prompt, "recovery key") && !has(prompt, either_opens))
     return recovery;
   return disk;
 }
@@ -142,6 +144,10 @@ fun missed(prompt) {
     return none;
   if (prompt == prompt_before && has(prompt, "PIN"))
     return wrong_pin;
+  if (prompt == prompt_before && has(prompt, either_opens))
+    return wrong_either;
+  if (prompt == prompt_before && has(prompt, "recovery key"))
+    return wrong_key;
   if (prompt == prompt_before)
     return wrong;
   if (has(prompt_before, "PIN"))
@@ -165,6 +171,8 @@ fun tell() {
     at = checks;
   else if (missed_now >= 0)
     at = missed_now;
+  else if (count == 0 && has(prompt_now, either_opens))
+    at = either;
   else if (count == 0)
     at = hint;
   centre(told, row(at), 130);
@@ -193,6 +201,8 @@ fun fill() {
 
 fun show_question() {
   local.at = known(prompt_now);
+  if (at == disk && missed_now >= 0 && has(prompt_now, either_opens))
+    at = both;
   if (sheet && at >= 0)
     centre(heading, row(at), 30);
   else

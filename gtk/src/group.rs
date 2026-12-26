@@ -1,7 +1,11 @@
+use os_core::ends::DRIVER_AT;
 use os_core::progress::{Mark, Progress};
 use solanum_common::status::Status;
 use solanum_common::words::t;
 
+const DRIVER: &str =
+    "NVIDIA's driver is being built. This is the longest part: ten minutes or more";
+const BUILDS: u32 = 14;
 const GROUPS: [(&str, &[u32]); 5] = [
     ("Prepare the disk", &[1, 1, 1, 1]),
     ("Copy the system", &[14, 1, 1]),
@@ -15,6 +19,7 @@ pub struct Group {
     pub title: String,
     pub status: Status,
     pub wrong: Vec<String>,
+    pub now: String,
 }
 
 fn wrong(step: &Mark, group: &str) -> Option<String> {
@@ -37,23 +42,32 @@ fn status(steps: &[Mark], begun: usize) -> Status {
     }
 }
 
-pub fn all(progress: &Progress) -> Vec<Group> {
+pub fn all(progress: &Progress, builds: bool) -> Vec<Group> {
     let begun = progress.begun.max(1);
+    let driver = progress.running().filter(|at| builds && *at == DRIVER_AT);
     let mut from = 0;
     let group = |(title, shares): &(&str, &[u32])| {
         let own = progress.marks.iter().skip(from).take(shares.len());
         let own: Vec<Mark> = own.cloned().collect();
         let title = t(title, &[]);
         let wrong = own.iter().filter_map(|step| wrong(step, &title));
+        let now = driver.filter(|at| (from..from + shares.len()).contains(at));
         let group = Group {
             wrong: wrong.collect(),
             status: status(&own, begun.saturating_sub(from)),
+            now: now.map_or_else(String::new, |_| t(DRIVER, &[])),
             title,
         };
         from += shares.len();
         group
     };
     GROUPS.iter().map(group).collect()
+}
+
+pub fn failed(progress: &Progress) -> Option<String> {
+    let mut groups = all(progress, false).into_iter();
+    let failed = groups.find(|group| group.status == Status::Fail)?;
+    Some(failed.title)
 }
 
 pub fn at(progress: &Progress) -> usize {
@@ -65,19 +79,17 @@ pub fn at(progress: &Progress) -> usize {
     ends.take_while(|end| *end < progress.begun).count()
 }
 
-fn unfinished(step: &Mark, stopping: bool) -> bool {
-    match step.status {
-        Status::Running | Status::Fail => true,
-        Status::NotRun => stopping,
-        Status::Pass | Status::Warn => false,
-    }
-}
-
-pub fn done(progress: &Progress) -> f64 {
-    let shares = || GROUPS.iter().flat_map(|(_, shares)| *shares).copied();
+pub fn done(progress: &Progress, builds: bool) -> f64 {
+    let share = |(at, share): (usize, &u32)| match builds && at == DRIVER_AT {
+        true => BUILDS,
+        false => *share,
+    };
+    let steps = || GROUPS.iter().flat_map(|(_, shares)| *shares);
+    let shares = || steps().enumerate().map(share);
     let last = progress.begun.saturating_sub(1);
     let step = progress.marks.get(last);
-    let (over, percent) = match step.is_some_and(|step| unfinished(step, progress.stopping)) {
+    let unfinished = |step: &Mark| matches!(step.status, Status::Running | Status::Fail);
+    let (over, percent) = match step.is_some_and(unfinished) {
         true => (last, progress.percent.unwrap_or(0).min(100)),
         false => (progress.begun, 0),
     };

@@ -54,6 +54,7 @@ pub enum Row {
     Gap,
     Heading(String),
     Words(String),
+    Loud(String),
     Fact(String, String),
     Key(String),
     Mark(Status, String),

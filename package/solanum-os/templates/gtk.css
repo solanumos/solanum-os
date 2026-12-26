@@ -188,6 +188,14 @@
   background-color: var(--bg);
 }
 
+.chords label.does {
+  color: var(--fg-2);
+}
+
+.chords > row:focus label.does {
+  color: inherit;
+}
+
 .chords label.key {
   min-height: 20px;
 }

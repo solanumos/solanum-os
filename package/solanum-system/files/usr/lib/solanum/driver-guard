@@ -61,14 +61,25 @@ start() {
   fi
 }
 
+desktops() {
+  pgrep -x sway
+  ! pgrep -f '/usr/bin/solanum-session$' >/dev/null || return 0
+  for each in $(loginctl list-sessions --no-legend 2>/dev/null | awk '{ print $1 }'); do
+    loginctl show-session "$each" -p Leader -p Type -p Class 2>/dev/null | awk -F= '
+      { is[$1] = $2 }
+      END { if (is["Class"] == "user" && is["Type"] ~ /^(wayland|x11)$/) print is["Leader"] }'
+  done
+}
+
 longer() {
-  for each in $(pgrep -x "$2"); do
+  for each in $2; do
     [ "$(ps -o etimes= -p "$each" | tr -d ' ')" -ge "$1" ] && return 0
   done 2>/dev/null
   return 1
 }
 
 ended() {
+  ! longer 5 "$(pgrep -x 'sway|weston')" || : >"$now/screen"
   if [ -e "$now/desktop" ]; then
     listed good
   elif [ -e "$now/screen" ] && [ "$(cat "$notes/tried" 2>/dev/null)" = "first $try" ]; then
@@ -80,12 +91,13 @@ ended() {
 keep() {
   trap ended TERM
   while sleep 5; do
-    if longer 300 sway && listed good; then
+    desktop="$(desktops)"
+    if longer 300 "$desktop" && listed good; then
       rm -f "$now/trial"
       return
     fi
-    ! longer 60 sway || : >"$now/desktop"
-    ! longer 10 'sway|weston' || : >"$now/screen"
+    ! longer 60 "$desktop" || : >"$now/desktop"
+    ! longer 10 "$(pgrep -x 'sway|weston')" || : >"$now/screen"
   done
 }
 

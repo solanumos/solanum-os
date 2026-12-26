@@ -13,6 +13,7 @@ const TITLE: &str = "Try a few keys";
 const LEAD: &str =
     "Super is the key with the Windows logo, left of Alt.\nEach one you press gets a mark.";
 const AGAIN: &str = "The menu opens this window again.";
+const CLOSES: &str = "%s closes this window too. The menu opens it again.";
 const ALL: &str = "That's all of them. The menu opens this window again.";
 
 struct Line {
@@ -44,17 +45,18 @@ fn caps(keys: &[String]) -> gtk::Box {
 
 impl Line {
     fn new(chord: Chord) -> Line {
-        let name = caption(&chord.name, "name");
-        name.set_hexpand(true);
+        let does = caption(&chord.does, "does");
+        does.set_hexpand(true);
         let line = gtk::Box::new(gtk::Orientation::Horizontal, 8);
         line.append(&tick());
-        line.append(&name);
+        line.append(&caption(&chord.name, "name"));
+        line.append(&does);
         line.append(&caps(&chord.keys));
         let root = gtk::ListBoxRow::new();
         root.set_child(Some(&line));
         root.update_property(&[
             gtk::accessible::Property::Label(&chord.name),
-            gtk::accessible::Property::Description(&chord.keys.join("+")),
+            gtk::accessible::Property::Description(&chord.said()),
         ]);
         Line {
             chord,
@@ -68,7 +70,7 @@ impl Line {
             return;
         }
         self.root.add_css_class("done");
-        let said = [self.chord.keys.join("+"), t("Tried", &[])].join(". ");
+        let said = [self.chord.said(), t("Tried", &[])].join(". ");
         self.root
             .update_property(&[gtk::accessible::Property::Description(&said)]);
         let word = t("%s, tried", &[&self.chord.name]);
@@ -89,7 +91,12 @@ impl Keys {
         list.add_css_class("chords");
         list.update_property(&[gtk::accessible::Property::Label(&t("Keys", &[]))]);
         lines.iter().for_each(|line| list.append(&line.root));
-        let end = caption(&t(AGAIN, &[]), "end");
+        let closes = lines.iter().find(|line| line.chord.runs(CLOSE));
+        let end = closes.map_or_else(
+            || t(AGAIN, &[]),
+            |line| t(CLOSES, &[&line.chord.keys.join("+")]),
+        );
+        let end = caption(&end, "end");
         sheet.add(&list);
         sheet.add(&end);
         let keys = Rc::new(Keys {
@@ -154,5 +161,9 @@ impl Page for Keys {
             }
             None => Vec::new(),
         }
+    }
+
+    fn list(&self) -> Option<String> {
+        Some(t("keys", &[]))
     }
 }

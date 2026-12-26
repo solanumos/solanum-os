@@ -3,6 +3,7 @@ use solanum_common::status::Status;
 use solanum_common::words::t;
 
 use crate::apply::{self, DISK, KEY, LOG};
+use crate::live::Block;
 use crate::plan;
 use crate::recovery;
 
@@ -87,18 +88,25 @@ impl Progress {
 
     fn note(&mut self, status: Status, text: &str) {
         self.remember(text);
-        self.notes.push((status, text.to_string()));
         let blamed = self.blamed.take().and_then(|at| self.marks.get_mut(at));
+        let failed = blamed
+            .as_ref()
+            .is_some_and(|mark| mark.status == Status::Fail);
         if let Some(mark) = blamed {
             mark.why = text.to_string();
         }
+        let status = if failed { Status::Fail } else { status };
+        self.notes.push((status, text.to_string()));
     }
 
     fn result(&mut self, event: &Event) {
         let given = event.items.first().cloned().unwrap_or_default();
         match event.text.as_str() {
             KEY if recovery::valid(&given) => self.key = given,
-            DISK => self.disk = given,
+            DISK => {
+                self.disk = given;
+                self.words.clear();
+            }
             LOG => self.packed = true,
             _ => {}
         }
@@ -161,6 +169,11 @@ impl Progress {
             self.key.clear();
         }
         self.end = Some(end);
+    }
+
+    pub fn stick_gone(&self) -> bool {
+        let gone = (Status::Fail, Block::Gone.words());
+        self.notes.contains(&gone)
     }
 
     pub fn failed(&self) -> Option<&Mark> {

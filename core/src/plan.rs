@@ -46,7 +46,7 @@ const GRUB_NAME: &str = "GRUB_DISTRIBUTOR=Debian";
 const GRUB_ANSWERS: &str = "/run/solanum-grub.answers";
 const GRUB_FALLBACK: &str = "grub-efi-amd64 grub2/force_efi_extra_removable boolean true\n";
 const STARTS_NOTHING: &str = "#!/bin/sh\nexit 101\n";
-const NO_DRIVER: &str = "NVIDIA's driver didn't install, so the computer uses nouveau, the free driver. The install's log says why";
+const NO_DRIVER: &str = "NVIDIA's driver didn't install, so the computer uses nouveau, the open-source driver. The install's log says why";
 const NO_POINT: &str = "The first restore point wasn't taken. After the restart, solanum-restore setup takes it, or says why it can't";
 const NO_LOG: &str =
     "The install's log couldn't go into the new system, so it's gone after the restart";

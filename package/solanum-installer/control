@@ -1,7 +1,7 @@
 Package: solanum-installer
 Architecture: any
 Maintainer: Ahmadlolbit <ahmadyassin714@gmail.com>
-Depends: ${shlibs:Depends}, mount, fdisk, gdisk, parted, udev, lvm2, cryptsetup-bin, systemd-cryptsetup, btrfs-progs, dosfstools, e2fsprogs, squashfs-tools, efibootmgr, console-setup, kbd, pciutils, pkexec, libpam-systemd
+Depends: ${shlibs:Depends}, mount, fdisk, gdisk, parted, udev, lvm2, cryptsetup-bin, systemd-cryptsetup, btrfs-progs, dosfstools, e2fsprogs, squashfs-tools, efibootmgr, console-setup, kbd, pciutils, pkexec, gpgv, libpam-systemd
 Recommends: sway, orca, speech-dispatcher, fonts-ibm-plex
 Section: admin
 Priority: optional

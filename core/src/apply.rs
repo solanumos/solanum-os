@@ -16,6 +16,7 @@ use crate::hands::{Erase, Face, Hands};
 use crate::holds::Sits;
 use crate::keymap::{self, Keymap};
 use crate::layout::MAPPER;
+use crate::live::Block;
 use crate::log::{FOLDER, Log, PACKED};
 use crate::paint;
 use crate::plan::{Plan, Same, Step, Work};
@@ -143,6 +144,10 @@ pub fn apply(request: &Request, hands: &mut dyn Hands, face: &mut dyn Face, plac
     let (ready, log) = match begun {
         Ok(begun) => begun,
         Err(why) => {
+            let why = match hands.stick_gone() {
+                true => Block::Gone.words(),
+                false => why,
+            };
             face.say(&Event::new(Kind::Fail, &why));
             return REFUSED;
         }
@@ -471,6 +476,9 @@ impl Install<'_> {
             self.opens(Vec::new());
         }
         self.log.line(&format!("$ {command}"));
+        if let Some(words) = &command.tells {
+            self.told(Kind::Log, words);
+        }
         let answers = &self.request.answers;
         let input = command.input.map(|secret| secret.input(answers, &self.key));
         let (log, face, title) = (&mut self.log, &mut *self.face, &self.title);
@@ -608,7 +616,12 @@ impl Install<'_> {
             }
             Halt::Failed(why) => {
                 self.say(Kind::Fail, &step.title, &[&number]);
-                self.told(Kind::Note, &why);
+                if self.hands.stick_gone() {
+                    self.log.line(&why);
+                    self.told(Kind::Note, &Block::Gone.words());
+                } else {
+                    self.told(Kind::Note, &why);
+                }
                 (
                     FAILED,
                     "The install stopped at the step that failed, and nothing after it ran",
@@ -665,8 +678,7 @@ impl Install<'_> {
             let key = std::mem::take(&mut self.key);
             self.say(Kind::Result, KEY, &[&key]);
         }
-        let done =
-            "SolanumOS is installed. Restart, take the USB stick out, and type your disk password";
+        let done = "SolanumOS is installed. Restart, take the USB stick out once the screen goes dark, and type your disk password";
         self.told(Kind::Text, &t(done, &[]));
         self.still_open();
         DONE

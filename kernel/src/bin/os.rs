@@ -111,6 +111,10 @@ fn driver() {
             "NVIDIA's driver %s isn't built for Linux %s, so nouveau is used",
             "solanum-driver nvidia builds it, or says why it can't",
         ),
+        Some(Aside::Unnoted) => (
+            "The disk was full when NVIDIA's driver %s was to start on Linux %s, so nouveau is used",
+            "Make room on the disk, and restart",
+        ),
         _ => ("NVIDIA's driver %s is built for Linux %s", ""),
     };
     let status = if fix.is_empty() { "pass" } else { "warn" };
@@ -223,7 +227,7 @@ fn mend() -> Result<(), String> {
     match (ending.code, failed) {
         (Some(0), _) if ending.ok() => Ok(()),
         (Some(DISMISSED | NOT_ALLOWED), _) => {
-            Err(t("No administrator allowed it, so nothing changed", &[]))
+            Err(t("No password was given, so nothing changed", &[]))
         }
         (_, Some(event)) => Err(event.text),
         _ => Err(ending.to_string()),

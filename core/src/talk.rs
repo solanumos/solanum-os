@@ -9,6 +9,7 @@ use solanum_common::words::t;
 
 use crate::answers::Wishes;
 use crate::confirm::Confirm;
+use crate::live::{self, Block};
 use crate::report::{Report, read};
 use crate::sticks::Save;
 
@@ -84,7 +85,7 @@ impl Talk {
                 listen(&mut child, &mut tell);
                 let code = child.wait().ok().and_then(|status| status.code());
                 let said = said.and_then(|said| said.join().ok());
-                tell(Heard::Ended(code, said.unwrap_or_default()));
+                tell(Heard::Ended(code, blamed(said.unwrap_or_default())));
             })?;
         Ok(Talk { input })
     }
@@ -103,8 +104,15 @@ impl Talk {
     }
 }
 
+fn blamed(why: String) -> String {
+    match live::gone() {
+        true => Block::Gone.words(),
+        false => why,
+    }
+}
+
 fn cant(error: &dyn std::fmt::Display) -> String {
-    t("Can't start %s: %s", &[&PROGRAM, error])
+    blamed(t("Can't start %s: %s", &[&PROGRAM, error]))
 }
 
 fn last(text: &str) -> &str {
@@ -128,7 +136,8 @@ pub fn look(wishes: &Wishes) -> Result<Report, String> {
         "" => t("it gave no reason", &[]),
         why => why.to_string(),
     };
-    Err(t("This computer's disks can't be read: %s", &[&why]))
+    let words = "This computer's disks can't be read: %s";
+    Err(blamed(t(words, &[&why])))
 }
 
 fn told(output: &Output, otherwise: &str) -> Result<String, String> {

@@ -18,6 +18,7 @@ use crate::disks;
 use crate::hands::{Erase, Hands};
 use crate::holds::{Holds, mount_points};
 use crate::layout::{Ids, partition};
+use crate::live;
 use crate::log;
 use crate::report::{Seen, missing};
 use crate::stream;
@@ -179,6 +180,10 @@ impl Hands for Here {
 
     fn there(&mut self, device: &str) -> bool {
         Path::new(device).symlink_metadata().is_ok()
+    }
+
+    fn stick_gone(&mut self) -> bool {
+        live::gone()
     }
 
     fn run(

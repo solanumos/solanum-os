@@ -6,8 +6,8 @@ use solanum_common::words::t;
 use crate::crop::Crop;
 use crate::spread::grown;
 
-const QUARTER: i32 = 18;
-const HIGH: i32 = 64;
+const QUARTER: i32 = 16;
+const HIGH: i32 = 56;
 const GAP: i32 = 8;
 const LETTER: i32 = 4;
 const ROWS: [(Key, u32, &str, Key); 3] = [
@@ -17,9 +17,9 @@ const ROWS: [(Key, u32, &str, Key); 3] = [
 ];
 const LAST: [Key; 7] = [
     ("Ctrl", 6),
-    ("Super", 6),
+    ("Super", 7),
     ("Alt", 6),
-    ("Space", 24),
+    ("Space", 23),
     ("Alt", 6),
     ("Menu", 6),
     ("Ctrl", 6),

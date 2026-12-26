@@ -37,6 +37,10 @@ pub trait Page {
         Vec::new()
     }
 
+    fn list(&self) -> Option<String> {
+        None
+    }
+
     fn look_again(&self) {}
 }
 
@@ -105,6 +109,10 @@ impl Sheet {
 
     pub fn add(&self, widget: &impl IsA<gtk::Widget>) {
         self.root.append(widget);
+    }
+
+    pub fn title(&self, text: &str) {
+        put(&self.title, text);
     }
 
     pub fn lead(&self, text: &str) {

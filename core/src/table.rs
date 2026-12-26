@@ -6,6 +6,7 @@ use crate::disks::Device;
 
 const SECONDS: u64 = 10;
 const NO_TABLE: &str = "does not contain a recognized partition table";
+const GUARD: &str = "ee";
 const USUAL_SECTOR: u64 = 512;
 
 #[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
@@ -67,11 +68,22 @@ impl Table {
         if output.ok() {
             return Table::parse(&output.text()).map(Some);
         }
+        if output.timed_out {
+            return Err(t(
+                "it took too long to answer. Look at the disks again, or pick another one",
+                &[],
+            ));
+        }
         let errors = output.errors();
         if output.code == Some(1) && errors.contains(NO_TABLE) {
             return Ok(None);
         }
         Err(t("%s failed: %s", &[&"sfdisk", &errors.trim()]))
+    }
+
+    pub fn hollow(&self, disk: &Device) -> bool {
+        let guard = matches!(self.slots.as_slice(), [slot] if slot.kind == GUARD);
+        guard && disk.partitions().is_empty()
     }
 
     pub fn is_of(&self, disk: &Device) -> bool {

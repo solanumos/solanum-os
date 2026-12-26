@@ -1,9 +1,9 @@
 use os_core::answers::Field;
 use os_core::desk::{Desk, Page, Wrong};
 use os_core::disks::size;
-use os_core::progress::Progress;
 use os_core::report::{Erased, Shown};
 use os_core::rows::{Act, Button, Entry, Row};
+use os_core::texts::ended;
 use solanum_common::status::Status;
 use solanum_common::words::t;
 
@@ -40,6 +40,7 @@ pub enum Id {
 pub enum Item {
     Heading(String, Option<Button>),
     Words(String),
+    Loud(String),
     Mark(Status, String),
     Disk(Button, String),
     Refused(String, String),
@@ -75,13 +76,17 @@ pub struct Sheet {
     pub body: Vec<(Id, Item)>,
     pub says: Option<Said>,
     pub done: Option<f64>,
+    pub works: bool,
     pub foot: Foot,
 }
 
 fn own(desk: &Desk) -> Option<&'static str> {
     match desk.page {
+        Page::Installing if desk.progress.stopping => Some(
+            "What's running ends first. That can take some minutes. Leave the stick in, and the computer on.",
+        ),
         Page::You => Some(
-            "You log in with this account, and it looks after the computer: sudo asks for its password.",
+            "You log in with this account. Its password is also asked for before anything changes in the system.",
         ),
         Page::Review => Some("Choose a line to change it. Nothing has been erased yet."),
         Page::Installing if desk.builds() => Some(
@@ -115,8 +120,7 @@ fn about(disk: &Shown, all: &[Shown]) -> String {
 }
 
 fn refused(disk: &Shown) -> (Id, Item) {
-    let why: Vec<&str> = disk.refusals.iter().map(|why| why.words.as_str()).collect();
-    let about = format!("{} · {}. {}", size(disk.size), disk.name, why.join(". "));
+    let about = format!("{} · {}. {}", size(disk.size), disk.name, disk.why());
     let id = Id::Refused(disk.path.clone());
     (id, Item::Refused(disk.title.clone(), about))
 }
@@ -124,13 +128,6 @@ fn refused(disk: &Shown) -> (Id, Item) {
 fn fact(label: &str, value: String) -> (Id, Item) {
     let label = t(label, &[]);
     (Id::Fact(label.clone()), Item::Fact(label, value))
-}
-
-fn ended(text: String) -> String {
-    match text.ends_with(['.', '?', '!']) {
-        true => text,
-        false => format!("{text}."),
-    }
 }
 
 fn first_start(desk: &Desk) -> [(Id, Item); 3] {
@@ -184,6 +181,7 @@ impl Sorter<'_> {
             Row::Gap | Row::Bar(_) => {}
             Row::Heading(text) => self.heading(text, None),
             Row::Words(text) => self.words(text),
+            Row::Loud(text) => self.loud(text),
             Row::Fact(label, value) => self.fact(label, value),
             Row::Key(_) => self.key(),
             Row::Mark(status, text) => self.mark(status, text),
@@ -205,6 +203,7 @@ impl Sorter<'_> {
     fn words(&mut self, text: String) {
         match self.desk.page {
             Page::Review => {}
+            Page::Stopped => self.loud(text),
             _ if !self.begun() => self.sheet.lead.push(ended(text)),
             Page::Disk => {}
             _ => {
@@ -212,6 +211,11 @@ impl Sorter<'_> {
                 self.add(Id::Words(at), Item::Words(text));
             }
         }
+    }
+
+    fn loud(&mut self, text: String) {
+        let at = self.next(1);
+        self.add(Id::Words(at), Item::Loud(text));
     }
 
     fn fact(&mut self, label: String, value: String) {
@@ -236,8 +240,12 @@ impl Sorter<'_> {
         }
         let picked = !self.desk.wishes().disk.is_empty();
         match self.desk.page {
+            Page::Installing if self.desk.progress.stopping => {}
             _ if status == Status::Running => self.sheet.says = Some((status, text)),
             Page::Done | Page::Stopped if self.sheet.lead.is_empty() => {
+                let group = group::failed(&self.desk.progress);
+                let group = group.filter(|_| self.desk.page == Page::Stopped);
+                let text = group.map_or(text, |group| t("It stopped at \"%s\"", &[&group]));
                 self.sheet.lead.push(ended(text));
             }
             Page::Disk if picked => {
@@ -310,40 +318,21 @@ impl Sorter<'_> {
             }
             Act::SaveKey => self.add(id, Item::Button(button)),
             Act::SaveLog | Act::ShowLog if self.desk.page == Page::Stopped => {
-                let there = self
-                    .sheet
-                    .body
-                    .iter()
-                    .any(|(id, _)| *id == Id::Act(Act::SaveLog));
-                if !there {
-                    self.heading(t("What happened", &[]), None);
+                if button.act == Act::ShowLog {
+                    self.heading(t("The log", &[]), None);
                 }
                 self.add(id, Item::Button(button));
             }
             Act::Open(_) | Act::ShowCode => {}
-            Act::Firmware => self.buttons.push(Button {
-                label: t("Restart into firmware", &[]),
-                ..button
-            }),
             Act::Install if first => {}
             _ => self.buttons.push(button),
         }
     }
 }
 
-fn step(progress: &Progress) -> String {
-    match progress.begun {
-        0 => String::new(),
-        at => t("Step %d of %d", &[&at, &progress.marks.len()]),
-    }
-}
-
 fn place(desk: &Desk, leaf: Leaf) -> String {
     let Some((at, all)) = desk.page.place() else {
-        return match desk.page {
-            Page::Stopped => step(&desk.progress),
-            _ => String::new(),
-        };
+        return String::new();
     };
     match desk.reviewing {
         true => t("Opened from the review", &[]),
@@ -365,9 +354,10 @@ fn weight(page: Page, act: &Act) -> usize {
     }
 }
 
-fn leaves(page: Page, act: &Act) -> bool {
-    match page {
+fn leaves(desk: &Desk, act: &Act) -> bool {
+    match desk.page {
         Page::Welcome => *act == Act::Leave,
+        Page::Stopped if desk.progress.stick_gone() => *act == Act::Again,
         Page::Stopped => *act == Act::Restart,
         Page::Installing => *act == Act::Stop,
         _ => false,
@@ -375,12 +365,12 @@ fn leaves(page: Page, act: &Act) -> bool {
 }
 
 impl Foot {
-    fn of(page: Page, mut buttons: Vec<Button>) -> Foot {
-        let mut left = Vec::new();
-        if page.place().is_some_and(|(at, _)| at > 1) {
+    fn of(desk: &Desk, mut buttons: Vec<Button>) -> Foot {
+        let (page, mut left) = (desk.page, Vec::new());
+        if !desk.returns() && page.place().is_some_and(|(at, _)| at > 1) {
             left.push(Press::Back);
         }
-        let leaving = buttons.iter().rposition(|one| leaves(page, &one.act));
+        let leaving = buttons.iter().rposition(|one| leaves(desk, &one.act));
         left.extend(leaving.map(|at| Press::Act(buttons.remove(at))));
         buttons.sort_by_key(|button| weight(page, &button.act));
         let main = buttons
@@ -436,11 +426,15 @@ impl Press {
 
 impl Sorter<'_> {
     fn installing(&mut self) {
-        let progress = &self.desk.progress;
-        for (at, group) in group::all(progress).into_iter().enumerate() {
+        let (progress, builds) = (&self.desk.progress, self.desk.builds());
+        for (at, group) in group::all(progress, builds).into_iter().enumerate() {
             self.add(Id::Group(at), Item::Group(group));
         }
-        self.sheet.done = Some(group::done(progress));
+        self.sheet.works = true;
+        match progress.stopping {
+            true => self.sheet.title = t("Stopping", &[]),
+            false => self.sheet.done = Some(group::done(progress, builds)),
+        }
         let rows = self.desk.rows();
         let steps = rows.len().saturating_sub(AFTER);
         rows.into_iter().skip(steps).for_each(|row| self.row(row));
@@ -450,14 +444,15 @@ impl Sorter<'_> {
         let page = self.desk.page;
         let blocks = |(_, item): &(Id, Item)| matches!(item, Item::Mark(Status::Fail, _));
         if page == Page::Welcome && self.sheet.body.iter().any(blocks) {
+            let asks = |(_, item): &(Id, Item)| matches!(item, Item::Entry(..));
             self.buttons.retain(|button| button.act != Act::Next);
-            self.sheet.body.retain(blocks);
+            self.sheet.body.retain(|line| !asks(line));
         }
         if page == Page::Done && self.desk.progress.key().is_none() {
             self.sheet.body.extend(first_start(self.desk));
         }
         let mut sheet = self.sheet;
-        sheet.foot = Foot::of(page, self.buttons);
+        sheet.foot = Foot::of(self.desk, self.buttons);
         if page == Page::Done && !self.desk.key_is_safe() {
             sheet.foot.main = false;
         }
@@ -512,7 +507,7 @@ impl Sheet {
         said.extend((!self.place.is_empty()).then(|| self.place.clone()));
         said.extend(self.lead.iter().cloned());
         said.extend(self.body.iter().filter_map(|(_, item)| match item {
-            Item::Mark(_, text) | Item::Words(text) => Some(text.clone()),
+            Item::Mark(_, text) | Item::Words(text) | Item::Loud(text) => Some(text.clone()),
             Item::Key(_) => Some(t("Your recovery key", &[])),
             Item::Answer(button) => Some(format!("{}: {}", button.label, button.value)),
             Item::Fact(label, value) => Some(format!("{label}: {value}")),

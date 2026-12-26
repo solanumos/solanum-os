@@ -14,6 +14,7 @@ use crate::hands::{Hands, ran};
 use crate::recovery;
 
 pub const FOLDER: &str = "/run/solanum/stick";
+pub const KEEPS: &str = "One file is added. Nothing on the stick is erased.";
 const SHOWN: u32 = 0o644;
 const PRIVATE: u32 = 0o600;
 

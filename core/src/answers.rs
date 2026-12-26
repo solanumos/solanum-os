@@ -178,6 +178,9 @@ fn known(name: &str) -> bool {
 }
 
 pub fn lock_fault(password: &str, twice: &str) -> Option<Fault> {
+    if password.is_empty() {
+        return fault(Field::Password, &t("Type a disk password", &[]));
+    }
     if let Some(weakness) = weakness(password) {
         return fault(Field::Password, &weak(weakness, true));
     }
@@ -193,6 +196,9 @@ pub fn lock_fault(password: &str, twice: &str) -> Option<Fault> {
 }
 
 pub fn user_fault(user: &str) -> Option<Fault> {
+    if user.is_empty() {
+        return fault(Field::User, &t("Type a user name for logging in", &[]));
+    }
     if user.chars().count() > LONGEST_USER {
         let long = "The user name can be %d characters at most";
         return fault(Field::User, &t(long, &[&LONGEST_USER]));
@@ -242,7 +248,7 @@ fn secret_fault(secret: &str) -> Option<Fault> {
     fault(Field::Secret, &weak(weakness(secret)?, false))
 }
 
-pub fn you_fault(answers: &Answers, again: &str) -> Option<Fault> {
+fn login_fault(answers: &Answers, again: &str) -> Option<Fault> {
     if answers.secret.is_empty() {
         return fault(Field::Secret, &t("Type a password for logging in", &[]));
     }
@@ -253,13 +259,21 @@ pub fn you_fault(answers: &Answers, again: &str) -> Option<Fault> {
         let differ = "The two passwords differ: type the second again";
         return fault(Field::Again, &t(differ, &[]));
     }
+    None
+}
+
+pub fn you_fault(answers: &Answers, again: &str) -> Option<Fault> {
     let wishes = &answers.wishes;
-    user_fault(&wishes.user)
-        .or_else(|| name_fault(&wishes.name))
+    name_fault(&wishes.name)
+        .or_else(|| user_fault(&wishes.user))
+        .or_else(|| login_fault(answers, again))
         .or_else(|| host_fault(&wishes.host))
 }
 
 pub fn time_fault(zone: &str) -> Option<Fault> {
+    if zone.is_empty() {
+        return fault(Field::Zone, &t("Choose your time zone first", &[]));
+    }
     let there = fits(|shapes| &shapes.zone, zone) && Path::new(ZONES).join(zone).is_file();
     let none = t("There's no time zone %s", &[&zone]);
     (!there).then_some(Fault {

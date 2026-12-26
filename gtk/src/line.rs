@@ -105,6 +105,14 @@ fn beside(row: &Row, widget: &impl IsA<gtk::Widget>) {
     }
 }
 
+fn worded(row: Row) -> Row {
+    let end = parts(&row).and_then(|[_, line]| line.last_child());
+    if let Some(word) = end.and_then(|end| end.first_child()) {
+        word.set_css_classes(&["word"]);
+    }
+    row
+}
+
 fn marked(row: &Row) -> Mark {
     let mark = Mark::new(Status::NotRun);
     let sign = mark.widget();
@@ -237,7 +245,7 @@ impl Line {
                 )
             }
             Item::Heading(text, None) | Item::Words(text) => still(Row::note(text, ""), "quiet"),
-            Item::Mark(_, text) => still(Row::note(text, ""), "said"),
+            Item::Loud(text) | Item::Mark(_, text) => still(Row::note(text, ""), "said"),
             Item::Refused(name, _) => still(Row::note(name, ""), "refused"),
             Item::Fact(label, _) => {
                 let row = Row::note(label, "");
@@ -260,7 +268,11 @@ impl Line {
                 instead(&row, &tile::erased(erased, name, about));
                 still(row, "tile")
             }
-            Item::Disk(button, _) | Item::Button(button) => press(button),
+            Item::Disk(button, _) => {
+                let (row, takes) = press(button);
+                (worded(row), takes)
+            }
+            Item::Button(button) => press(button),
             Item::Answer(button) => {
                 let (row, takes) = press(button);
                 own = Some(valued(&row, true));
@@ -301,7 +313,11 @@ impl Line {
             Item::Group(group) => self.group(group),
             Item::Disk(button, about) => {
                 let picked = button.chosen == Some(true);
-                self.row.clone().help(about).tag(&word(picked, "Picked"));
+                match picked {
+                    true => self.row.add_css_class("picked"),
+                    false => self.row.remove_css_class("picked"),
+                }
+                self.row.clone().help(about).beside(&word(picked, "Picked"));
             }
             Item::Answer(button) => self.value(&button.value),
             Item::Button(button) => {
@@ -328,12 +344,19 @@ impl Line {
         if let Some(mark) = &self.mark {
             mark.set(group.status);
         }
+        let now = Some(&group.now).filter(|now| !now.is_empty());
+        match now.is_some() && group.wrong.is_empty() {
+            true => self.row.add_css_class("now"),
+            false => self.row.remove_css_class("now"),
+        }
+        let help: Vec<&str> = group.wrong.iter().chain(now).map(String::as_str).collect();
+        self.row.clone().help(&help.join("\n"));
         if group.wrong.is_empty() {
             let word = spoken(group.status);
+            let word = now.map_or(word.clone(), |now| format!("{word}. {now}"));
             self.row.update_property(&[Property::Description(&word)]);
             return;
         }
-        self.row.clone().help(&group.wrong.join("\n"));
         if let Some(word) = &self.own {
             let found = match group.status {
                 Status::Fail => Status::Fail,
@@ -363,6 +386,10 @@ impl Line {
             }
             (Kind::Pick, Some(words)) => {
                 words.set_text(&entry.value);
+                match desk.typed_in(entry.field) {
+                    "" => words.add_css_class("none"),
+                    _ => words.remove_css_class("none"),
+                }
                 let all = format!("{}. {help}", entry.value);
                 self.row.update_property(&[Property::Description(&all)]);
             }

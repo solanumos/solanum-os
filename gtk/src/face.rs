@@ -170,7 +170,7 @@ impl Face {
 
     fn pick_stick(&mut self, verb: &'static str, found: Vec<Stick>) {
         if found.is_empty() {
-            let words = "Put in a USB stick other than the installer's, then choose it again. A stick with no serial number isn't offered, since it can't be told from another";
+            let words = "Put in a USB stick other than the installer's, then choose it again. It has to be formatted, as FAT or exFAT for example, and one that holds an ISO doesn't count. A stick with no serial number isn't offered, since it can't be told from another";
             return self.say(Status::Warn, words);
         }
         self.desk.note = None;
@@ -253,6 +253,13 @@ impl Face {
     }
 
     pub fn open(&mut self, field: Field, typed: &str) {
+        if self.desk.choices(field).is_empty() {
+            return self.say(
+                Status::Running,
+                "The list is still being read. Try again in a moment",
+            );
+        }
+        self.desk.note = None;
         self.over = Some(Over::Pick(field, typed.to_string()));
     }
 
@@ -290,8 +297,9 @@ impl Face {
         self.waits = false;
         match page {
             Page::Installing if !self.desk.progress.stopping => self.act(&Act::Stop),
-            Page::Welcome if self.leaves() => self.ends = Some(0),
-            Page::Installing | Page::Welcome | Page::Done | Page::Stopped => {}
+            Page::Welcome if self.leaves() && !self.desk.reviewing => self.ends = Some(0),
+            Page::Welcome if !self.desk.reviewing => {}
+            Page::Installing | Page::Done | Page::Stopped => {}
             Page::Review if self.leaf == Leaf::Erase => self.first_leaf(),
             _ => {
                 let then = self.desk.go_back();
@@ -385,7 +393,11 @@ impl Face {
                 self.desk.ended(code, &errors);
             }
             Told::Sticks(verb, Ok(found)) => self.pick_stick(verb, found),
-            Told::Saved(saved) => self.desk.put_away(saved),
+            Told::Saved(saved) => {
+                let safe = saved.is_ok() && page == Page::Done && self.desk.back.is_empty();
+                self.desk.put_away(saved);
+                self.aim = self.aim.take().or(safe.then_some(Aim::Next));
+            }
             Told::Confirmed(told) => {
                 let then = self.desk.confirmed(told);
                 self.go(then);

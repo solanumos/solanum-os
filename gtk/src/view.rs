@@ -53,13 +53,16 @@ pub struct View {
     wrong: Cell<usize>,
     pub along: Cell<bool>,
     noted: RefCell<Option<(Status, String)>>,
+    titled: RefCell<String>,
     due: Cell<bool>,
     size: Cell<(i32, i32)>,
 }
 
 fn shape(place: Place, sheet: &Sheet) -> Shape {
     let named = |item: &Item| match item {
-        Item::Heading(text, _) | Item::Words(text) | Item::Mark(_, text) => Some(text.clone()),
+        Item::Heading(text, _) | Item::Words(text) | Item::Loud(text) | Item::Mark(_, text) => {
+            Some(text.clone())
+        }
         Item::Key(text) => Some(text.clone()),
         Item::Disk(button, _) | Item::Button(button) => Some(button.label.clone()),
         Item::Erased(erased, ..) => Some(erased.words.clone()),
@@ -143,6 +146,7 @@ impl View {
             wrong: Cell::new(0),
             along: Cell::new(false),
             noted: RefCell::default(),
+            titled: RefCell::default(),
             due: Cell::new(false),
             size: Cell::new((0, 0)),
         })
@@ -359,7 +363,8 @@ impl View {
     fn announce(&self, sheet: &Sheet, turned: bool) {
         let face = self.face.borrow();
         let mut said = Vec::new();
-        if turned {
+        let before = self.titled.replace(sheet.title.clone());
+        if turned || before != sheet.title {
             said.push(sheet.opening());
         }
         let note = face.desk.note.clone().or_else(|| sheet.says.clone());

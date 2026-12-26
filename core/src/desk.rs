@@ -16,6 +16,7 @@ use crate::rows::Act;
 use crate::texts;
 
 const HOST: &str = "solanum";
+pub(crate) const AGAIN: &str = "The keyboard changed, so type your passwords again";
 const KEYBOARD: &str = "/etc/default/keyboard";
 const ZONE: &str = "/etc/timezone";
 const LAST: usize = 8;
@@ -104,6 +105,7 @@ pub struct Desk {
     pub typed: String,
     pub back: String,
     pub looking: bool,
+    pub emptied: bool,
     looks: usize,
     loads: usize,
     pub unread: String,
@@ -204,7 +206,7 @@ pub fn wishes_here() -> Wishes {
     let layout = texts::layouts(&keyboard).first().copied().unwrap_or("us");
     let zone = text(ZONE);
     let zone = match zone.trim() {
-        "" | "Etc/UTC" => UTC,
+        "Etc/UTC" | UTC => "",
         zone => zone,
     };
     Wishes {
@@ -229,6 +231,7 @@ impl Desk {
             typed: String::new(),
             back: String::new(),
             looking: false,
+            emptied: false,
             looks: 0,
             loads: 0,
             unread: String::new(),
@@ -470,6 +473,9 @@ impl Desk {
     pub fn begins_on(&self) -> Option<Field> {
         match self.page {
             Page::Review => Some(Field::Typed),
+            Page::You if self.wishes().name.is_empty() && self.wishes().user.is_empty() => {
+                Some(Field::Name)
+            }
             page => self.wrong(page).and_then(|wrong| wrong.field),
         }
     }
@@ -484,6 +490,21 @@ impl Desk {
         Then::Look
     }
 
+    fn unasked(&self) -> Option<Page> {
+        let empty = [
+            (Page::Lock, self.answers.password.is_empty()),
+            (Page::You, self.secret().is_empty()),
+        ];
+        let mut empty = empty.into_iter().filter(|(_, empty)| *empty);
+        empty
+            .find(|(page, _)| *page != self.page)
+            .map(|(page, _)| page)
+    }
+
+    pub fn returns(&self) -> bool {
+        self.reviewing && self.unasked().is_none()
+    }
+
     fn next(&mut self) -> Then {
         if let Some(wrong) = self.wrong(self.page) {
             self.note = Some((Status::Warn, wrong.words));
@@ -491,7 +512,7 @@ impl Desk {
         }
         let at = self.page.place().map_or(0, |(at, _)| at);
         match (self.reviewing, Page::ASKED.get(at)) {
-            (true, _) => self.turn(Page::Review),
+            (true, _) => self.turn(self.unasked().unwrap_or(Page::Review)),
             (false, Some(page)) => self.turn(*page),
             (false, None) => Then::Stay,
         }
@@ -690,7 +711,10 @@ impl Desk {
                 return Then::Look;
             }
             Field::Same => self.same = on,
-            Field::Password => self.answers.password = value.to_string(),
+            Field::Password => {
+                self.emptied = false;
+                self.answers.password = value.to_string();
+            }
             Field::Twice => self.twice = value.to_string(),
             Field::Secret => self.answers.secret = value.to_string(),
             Field::Again => self.again = value.to_string(),
@@ -710,6 +734,10 @@ impl Desk {
             return Then::Stay;
         }
         self.answers.wishes.keyboard = id.to_string();
+        if !(self.answers.password.is_empty() && self.answers.secret.is_empty()) {
+            self.emptied = true;
+            self.note = Some((Status::Warn, t(AGAIN, &[])));
+        }
         self.forget();
         self.keymap = Layout::Loading;
         Then::Keyboard(id.to_string())

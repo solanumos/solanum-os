@@ -18,6 +18,8 @@ use crate::table::Table;
 
 pub const LONGEST: u64 = 1 << 16;
 
+const ALONE: [&str; 2] = ["stick", "system"];
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Seen {
     pub disks: Disks,
@@ -149,6 +151,10 @@ pub fn live(wishes: &Wishes, folders: &str) -> Result<Report, String> {
 
 fn table_refusal(disk: &Device, table: Result<Option<Table>, String>) -> Option<Refusal> {
     match table {
+        Ok(Some(table)) if table.hollow(disk) => {
+            let why = "its partition table is broken. Clear it in another system first, or pick another disk";
+            Some(Refusal::Unread(t(why, &[])))
+        }
         Ok(Some(table)) if !table.is_of(disk) => Some(Refusal::Changed),
         Ok(_) => None,
         Err(why) => Some(Refusal::Unread(why)),
@@ -266,20 +272,20 @@ fn driver_words(driver: Driver, offered: bool, machine: &Machine) -> String {
     let older = machine.cards.iter().find(|card| card.older());
     let version = machine.nvidia.as_deref().unwrap_or_default();
     match (driver, older) {
-        (Driver::InImage, _) => t("The one in the system already", &[]),
+        (Driver::InImage, _) => t("Comes with the system", &[]),
         (Driver::Nvidia, _) if version.is_empty() => t("NVIDIA's own", &[]),
         (Driver::Nvidia, _) if drivers::two_makers(&machine.cards) => t(
             "NVIDIA's own, %s. The desktop runs on the card the screen is on, and NVIDIA's sleeps while nothing uses it",
             &[&version],
         ),
         (Driver::Nvidia, _) => t("NVIDIA's own, %s", &[&version]),
-        (Driver::Nouveau, _) if offered => t("nouveau, the free driver", &[]),
+        (Driver::Nouveau, _) if offered => t("nouveau, the open-source driver", &[]),
         (Driver::Nouveau, Some(card)) => t(
-            "nouveau, the free driver: NVIDIA's own is for the GTX 16 series and newer, and %s is older",
+            "nouveau, the open-source driver: NVIDIA's own is for the GTX 16 series and newer, and %s is older",
             &[&card.called()],
         ),
         (Driver::Nouveau, None) => t(
-            "nouveau, the free driver: this stick has none of NVIDIA's for its kernel",
+            "nouveau, the open-source driver: this stick has none of NVIDIA's for its kernel",
             &[],
         ),
     }
@@ -352,6 +358,20 @@ pub fn report(wishes: &Wishes, seen: &Seen, ids: &Ids) -> Report {
         plan: taken
             .filter(|_| ready)
             .map(|disk| plan::whole(wishes, disk, &disks.holds, ids, &seen.machine)),
+    }
+}
+
+impl Shown {
+    pub fn why(&self) -> String {
+        let alone = |said: &&Said| ALONE.contains(&said.why.as_str());
+        let words = |said: &Said| said.words.clone();
+        match self.refusals.iter().find(alone) {
+            Some(said) => words(said),
+            None => {
+                let all: Vec<String> = self.refusals.iter().map(words).collect();
+                all.join(". ")
+            }
+        }
     }
 }
 

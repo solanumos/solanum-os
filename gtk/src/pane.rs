@@ -144,7 +144,7 @@ impl Pane {
             false => self.lead.remove_css_class("grave"),
         }
         self.logo.size(if large { LARGE } else { SMALL });
-        self.logo.moves(sheet.done.is_some());
+        self.logo.moves(sheet.works);
         self.whole.set_visible(sheet.done.is_some());
         if let Some(done) = sheet.done {
             self.bar.set_fraction(done);

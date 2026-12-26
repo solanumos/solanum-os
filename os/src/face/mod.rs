@@ -145,7 +145,7 @@ impl Face {
 
     fn pick_stick(&mut self, verb: &'static str, found: Vec<Stick>) {
         if found.is_empty() {
-            let words = "Put in a USB stick other than the installer's, then choose it again. A stick with no serial number isn't offered, since it can't be told from another";
+            let words = "Put in a USB stick other than the installer's, then choose it again. It has to be formatted, as FAT or exFAT for example, and one that holds an ISO doesn't count. A stick with no serial number isn't offered, since it can't be told from another";
             return self.say(Status::Warn, words);
         }
         self.desk.note = None;
@@ -194,7 +194,14 @@ impl Face {
                 self.arrive();
             }
             Told::Sticks(verb, Ok(found)) => self.pick_stick(verb, found),
-            Told::Saved(saved) => self.desk.put_away(saved),
+            Told::Saved(saved) => {
+                let (page, back) = (self.desk.page, &self.desk.back);
+                let safe = saved.is_ok() && page == Page::Done && back.is_empty();
+                self.desk.put_away(saved);
+                if safe {
+                    self.reach(&Act::Restart);
+                }
+            }
             Told::Confirmed(told) => {
                 let then = self.desk.confirmed(told);
                 self.go(then);

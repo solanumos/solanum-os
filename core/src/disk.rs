@@ -8,6 +8,7 @@ use solanum_common::run::Output;
 use solanum_common::words::t;
 
 use crate::answers;
+use crate::keymap;
 use crate::luks::{self, Command, Header, Proof, Refusal, Unproven};
 use crate::places::Places;
 use crate::recovery;
@@ -94,6 +95,7 @@ impl Disk<'_> {
     }
 
     pub fn settled(&mut self) -> Done<Header> {
+        self.runs.idle()?;
         let header = self.header()?;
         match header.settled {
             true => Ok(header),
@@ -278,6 +280,14 @@ impl Disk<'_> {
         Err(why)
     }
 
+    fn unreachable(&mut self, secret: &str) -> Option<char> {
+        let yours = keymap::yours(&self.places).ok()?;
+        let layout = keymap::chosen(self.runs, &yours).ok()?;
+        layout
+            .lacks(secret)
+            .filter(|_| yours.console && layout.starts_english())
+    }
+
     fn fresh_password(&mut self, old: &str) -> Done<String> {
         let rule = "It needs at least 12 characters, with a capital letter and a sign, in letters your keyboard has before the desktop starts";
         self.talks.say(Kind::Note, &t(rule, &[]));
@@ -286,7 +296,9 @@ impl Disk<'_> {
             let first = first.filter(|text| !text.is_empty()).ok_or(Stop::Left)?;
             let fault = match first == old {
                 true => Some(t("The new password is the one you have", &[])),
-                false => answers::lock_fault(&first, &first).map(|fault| fault.words),
+                false => answers::lock_fault(&first, &first)
+                    .map(|fault| fault.words)
+                    .or_else(|| self.unreachable(&first).map(keymap::untypable)),
             };
             if let Some(fault) = fault {
                 self.talks.say(Kind::Warn, &fault);

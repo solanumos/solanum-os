@@ -356,6 +356,12 @@ impl Disks {
             .english()
             .capture("lsblk", &LISTING)
             .map_err(|error| t("Can't start %s: %s", &[&"lsblk", &error]))?;
+        if output.timed_out {
+            return Err(t(
+                "A disk took too long to answer. Unplug the ones you don't need, and look again",
+                &[],
+            ));
+        }
         if !output.ok() {
             let errors = output.errors();
             return Err(t("%s failed: %s", &[&"lsblk", &errors.trim()]));
@@ -536,7 +542,7 @@ impl Refusal {
             Refusal::ReadOnly => t("It's read-only", &[]),
             Refusal::Small => t("It's under %s", &[&size(SMALLEST)]),
             Refusal::Nameless => t(
-                "It has no WWN and no serial, so the installer can't be sure it's the disk you picked",
+                "It has no WWN and no serial, so the installer can't be sure it's the disk you picked. In a virtual machine, give the disk a serial in its settings",
                 &[],
             ),
             Refusal::Twin(other) => t(

@@ -6,9 +6,10 @@ use crate::desk::{Desk, Page};
 use crate::progress::{End, Progress};
 use crate::recovery;
 use crate::rows::{Act, Button, Entry, Kind, Row, heading, words};
+use crate::texts::ended;
 
 const ERASES_AT: usize = 1;
-const DRIVER_AT: usize = 9;
+pub const DRIVER_AT: usize = 9;
 
 impl Progress {
     fn percent_of(&self, at: usize) -> Option<Row> {
@@ -27,21 +28,24 @@ impl Progress {
     }
 
     fn told(&self) -> Vec<Row> {
-        let notes = self.notes.iter();
+        let mut notes = self.notes.clone();
+        notes.sort_by_key(|(status, _)| *status != Status::Fail);
         notes
-            .map(|(status, text)| Row::Mark(*status, text.clone()))
+            .into_iter()
+            .map(|(status, text)| Row::Mark(status, text))
             .collect()
     }
 
     fn left(&self) -> Vec<Row> {
-        let mut rows: Vec<Row> = self.words.iter().cloned().map(Row::Words).collect();
+        let said = self.words.iter().cloned().map(ended);
+        let mut rows: Vec<Row> = said.map(Row::Words).collect();
         let began = self
             .marks
             .get(ERASES_AT)
             .is_some_and(|mark| mark.status != Status::NotRun);
         if self.end == Some(End::Unheard) && began {
             rows.push(words(
-                "It had begun to erase the disk, so what was on it may be gone. You can install on it again",
+                "It had begun to erase the disk, so what was on it may be gone. You can install on it again.",
             ));
         }
         rows
@@ -75,7 +79,7 @@ impl Desk {
         let mut rows = vec![Row::Gap, heading("Your recovery key")];
         rows.extend(recovery::lines(key).into_iter().map(Row::Key));
         rows.push(words(
-            "It opens the disk when the disk password is forgotten. This is the only time it's shown: keep it on paper or your phone, not on this computer.",
+            "Take a photo of this page, or write the key down: it's shown only now. It opens the disk when the disk password is forgotten.",
         ));
         rows.push(Button::row(
             Act::ShowCode,
@@ -85,14 +89,14 @@ impl Desk {
         rows.push(Button::row(
             Act::SaveKey,
             "Save it to a USB stick",
-            "A text file with the key, on another stick than the installer's",
+            "A text file with the key, on another stick. Leave the installer's in",
         ));
         rows.push(Entry::row(
             Field::Back,
             Kind::Text,
             "Its last eight letters",
             &self.back,
-            "Type them back from your copy, to be sure it's right",
+            "Type them from your photo or paper, to be sure they're right",
         ));
         let mark = match (self.typed_back(), self.back.is_empty()) {
             (true, _) => Some((Status::Pass, "They match")),
@@ -119,7 +123,7 @@ impl Desk {
         rows.extend(said.map(Row::Words));
         if self.built() {
             rows.push(words(
-                "If the screen stays black after the restart, hold the power button until the computer is off, and switch it on again. It then uses nouveau",
+                "If the screen stays black, hold the power button for ten seconds, then switch the computer on. It starts with the slower, open-source driver.",
             ));
         }
         rows.extend(progress.told());
@@ -133,36 +137,46 @@ impl Desk {
 
     fn stopped(&self) -> Vec<Row> {
         let progress = &self.progress;
-        let title = match (progress.failed(), progress.end) {
-            (Some(mark), _) => t("It stopped at this step: %s", &[&mark.title]),
-            (None, Some(End::Stopped)) => t("You stopped the install", &[]),
-            _ => t("The install didn't start", &[]),
+        let (status, title) = match (progress.failed(), progress.end) {
+            (Some(mark), _) => (
+                Status::Fail,
+                t("It stopped at this step: %s", &[&mark.title]),
+            ),
+            (None, Some(End::Stopped)) => (Status::Warn, t("You stopped the install", &[])),
+            _ => (Status::Fail, t("The install didn't start", &[])),
         };
-        let mut rows = vec![Row::Mark(Status::Fail, title)];
+        let mut rows = vec![Row::Mark(status, title)];
         rows.extend(progress.told());
         rows.push(Row::Gap);
         rows.extend(progress.left());
         rows.push(Row::Gap);
+        rows.push(show_log());
         if progress.packed {
             rows.push(Button::row(
                 Act::SaveLog,
                 "Save the log to a USB stick",
-                "A zip with no password in it, on another stick than the installer's",
+                "A zip with no password in it, on another stick. Leave the installer's in",
             ));
         }
-        rows.push(show_log());
         rows.push(Button::row(
             Act::Again,
             "Go back to the review",
             "Your answers are still there",
         ));
-        rows.push(restart());
+        rows.push(match progress.stick_gone() {
+            true => plug_in(),
+            false => restart(),
+        });
         rows
     }
 }
 
 fn show_log() -> Row {
     Button::row(Act::ShowLog, "Show the log", "What the programs said")
+}
+
+pub fn plug_in() -> Row {
+    Button::row(Act::Restart, "Restart", "Plug the stick in again first")
 }
 
 fn restart() -> Row {

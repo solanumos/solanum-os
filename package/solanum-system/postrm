@@ -24,7 +24,7 @@ if [ "$1" = remove ]; then
 fi
 if [ "$1" = purge ]; then
   rm -rf /boot/grub/themes/solanum
-  rm -f /var/lib/solanum/system/colours
+  rm -f /var/lib/solanum/system/colours /var/lib/solanum/system/made
   rmdir --ignore-fail-on-non-empty /var/lib/solanum/system 2>/dev/null || true
   if [ -f /boot/grub/grub.cfg ] && command -v update-grub >/dev/null; then
     update-grub || echo "GRUB's menu still names Solanum's theme, which is gone. Run update-grub again" >&2

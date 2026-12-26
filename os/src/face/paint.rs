@@ -1,6 +1,6 @@
 use os_core::answers::Field;
 use os_core::desk::{Desk, Page};
-use os_core::rows::{Button, Entry, Kind, Row};
+use os_core::rows::{Act, Button, Entry, Kind, Row};
 use ratatui::text::{Line, Span};
 use solanum_common::status::Status;
 use solanum_common::words::t;
@@ -55,6 +55,10 @@ impl Painter<'_> {
         self.body.lines.push(self.sheet.line(sign, words));
     }
 
+    fn begun(&self) -> bool {
+        !self.body.lines.is_empty()
+    }
+
     fn words(&mut self, text: &str, loud: bool) {
         for line in wrap(text, self.sheet.width) {
             let line = if loud { Span::raw(line) } else { dim(line) };
@@ -97,7 +101,7 @@ impl Painter<'_> {
             let label = Span::raw(pad(&entry.label, labels - 1));
             let shown = flip(pad(&format!(" {value} "), long));
             self.add(sign(true), vec![label, shown]);
-            self.body.cursor = labels + wide(&value);
+            self.body.cursor = Some(labels + wide(&value));
             return;
         }
         let (start, shown) = match value.is_empty() {
@@ -146,8 +150,12 @@ impl Painter<'_> {
             Row::Heading(text) => self.add("", vec![bold(cut(text, self.sheet.width))]),
             Row::Key(text) => self.add("", vec![bold(format!("  {text}"))]),
             Row::Words(text) => self.words(text, !page.asks()),
+            Row::Loud(text) => self.words(text, true),
             Row::Fact(label, value) => self.fact(label, value),
             Row::Mark(Status::Warn, text) if page == Page::Review => self.erased(text),
+            Row::Mark(Status::Fail, text) if page == Page::Stopped && self.begun() => {
+                self.words(text, true);
+            }
             Row::Mark(status, text) => {
                 let lines = marked(self.sheet, *status, &tied(text, self.disk));
                 self.body.lines.extend(lines);
@@ -261,23 +269,37 @@ fn head(sheet: &Sheet, desk: &Desk) -> Line<'static> {
     )
 }
 
+fn answers_above(desk: &Desk, row: Option<&Row>) -> bool {
+    let last = match row {
+        Some(Row::Entry(entry)) => entry.field == Field::Typed,
+        Some(Row::Button(button)) => button.act == Act::Install,
+        _ => false,
+    };
+    desk.page == Page::Review && last
+}
+
 fn keys(desk: &Desk, row: Option<&Row>, leaves: bool, scrolls: bool) -> String {
     let does = match row {
         Some(Row::Entry(entry)) => match entry.kind {
             Kind::Text | Kind::Secret => "Type · Ctrl+U clear",
             Kind::Pick => "Enter open the list",
-            Kind::Switch => "Space flip",
+            Kind::Switch => "Space on or off",
         },
         _ => "Enter choose",
     };
     let scroll = scrolls.then_some("PgUp PgDn scroll");
     let leave = match desk.page {
         Page::Installing => (!desk.progress.stopping).then_some("Esc stop"),
+        _ if desk.reviewing => Some("Esc back to the review"),
         Page::Welcome => leaves.then_some("Esc leave"),
         Page::Done | Page::Stopped => None,
         _ => Some("Esc go back"),
     };
-    let all = [Some(does), Some("Up Down move"), scroll, leave].into_iter();
+    let moves = match answers_above(desk, row) {
+        true => "Up change an answer",
+        false => "Up Down move",
+    };
+    let all = [Some(does), Some(moves), scroll, leave].into_iter();
     let all: Vec<String> = all.flatten().map(|text| t(text, &[])).collect();
     all.join(" · ")
 }
@@ -325,6 +347,9 @@ pub fn page(desk: &Desk, place: &mut Place, size: (usize, usize)) -> Drawn {
     let looks = looking(desk, &mut rows);
     let row = rows.iter().filter(|row| row.takes_keys()).nth(place.at);
     let mut foot = help(&sheet, desk, row, looks.as_deref());
+    if looks.is_none() && foot.last().is_some_and(|line| line.width() > 0) {
+        foot.push(Line::default());
+    }
     let room = sheet.room(foot.len() + 1);
     let body = match desk.page {
         Page::Installing => steps(&sheet, &rows, place.at, room),

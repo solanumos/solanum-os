@@ -23,18 +23,21 @@ pub enum Style {
 
 use Style::{Heading, Label, Loud, Quiet};
 
-pub const WORDS: [(Style, &str); 11] = [
+pub const WORDS: [(Style, &str); 14] = [
     (Heading, "Disk password"),
-    (Heading, "Password or recovery key"),
     (Heading, "Recovery key"),
     (Heading, "PIN"),
     (Heading, "Password"),
     (Quiet, "Type it, then press Enter"),
+    (Quiet, "Or the recovery key, then press Enter"),
     (Quiet, "Checking…"),
-    (Loud, "That doesn't open the disk"),
+    (Loud, "That isn't the disk password"),
     (Loud, "That isn't the PIN"),
     (Loud, "The PIN didn't open the disk"),
     (Label, "CAPS LOCK"),
+    (Heading, "Password or recovery key"),
+    (Loud, "That password or key isn't right"),
+    (Loud, "That isn't the recovery key"),
 ];
 
 #[derive(Clone, Copy)]

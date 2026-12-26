@@ -15,6 +15,7 @@ pub const NETWORK: &[Command] = &[
     &["solanum-popup", "network"],
     &[SETTINGS, "open", "network"],
 ];
+pub const MISSING: &[Command] = &[&[SETTINGS, "open", "hardware", "hardware.undriven"]];
 pub const THEMES: &[Command] = &[&[THEME]];
 
 pub fn here(program: &str) -> bool {
