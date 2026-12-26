@@ -79,7 +79,7 @@ impl Desk {
         let mut rows = vec![Row::Gap, heading("Your recovery key")];
         rows.extend(recovery::lines(key).into_iter().map(Row::Key));
         rows.push(words(
-            "It opens the disk when the disk password is forgotten. This is the only time it's shown: keep it on paper or your phone, not on this computer.",
+            "Take a photo of this page with your phone, or write the key down: this is the only time it's shown. It opens the disk when the disk password is forgotten.",
         ));
         rows.push(Button::row(
             Act::ShowCode,
@@ -96,7 +96,7 @@ impl Desk {
             Kind::Text,
             "Its last eight letters",
             &self.back,
-            "Type them back from your copy, to be sure it's right",
+            "Type them from your photo or paper, to be sure they're right",
         ));
         let mark = match (self.typed_back(), self.back.is_empty()) {
             (true, _) => Some((Status::Pass, "They match")),
