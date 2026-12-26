@@ -25,7 +25,7 @@ fn looking(text: &str) -> [Row; 2] {
 }
 
 fn secure_boot() -> [Row; 8] {
-    let why = "Secure Boot only starts systems that Microsoft has signed, and SolanumOS isn't one of them. Turn it off first";
+    let why = "Secure Boot only starts what Microsoft has signed, so turn it off first";
     let step = |label: &str, text: &str| fact(label, &t(text, &[]));
     [
         Row::Loud(t(why, &[])),
@@ -40,15 +40,15 @@ fn secure_boot() -> [Row; 8] {
         ),
         step(
             "There",
-            "Find Secure Boot, often under Security or Boot, turn it off and save",
+            "Turn Secure Boot off, often under Security or Boot, and save",
         ),
         step(
             "Last",
-            "As the computer starts again, keep pressing F12, F9 or Esc until a list opens, and pick this stick",
+            "Keep pressing F12, F9 or Esc as it starts, then pick this stick",
         ),
         Row::Gap,
         words(
-            "Windows may ask for its BitLocker recovery key once Secure Boot is off. Look for yours before you restart: aka.ms/myrecoverykey shows it on your phone.",
+            "Windows may then ask for its BitLocker key. Look for yours before you restart: aka.ms/myrecoverykey shows it on your phone.",
         ),
     ]
 }

@@ -117,7 +117,7 @@ impl Block {
                 &[],
             ),
             Block::SecureBoot => t(
-                "Secure Boot only starts systems that Microsoft has signed, and SolanumOS isn't one of them. Restart into the computer's own settings (often F2, F10 or Del) and turn it off. Windows may ask for its BitLocker recovery key after that: look for yours first, at aka.ms/myrecoverykey",
+                "Secure Boot only starts what Microsoft has signed, so turn it off first, in the computer's own settings (often F2, F10 or Del). Windows may then ask for its BitLocker key: look for yours before that, at aka.ms/myrecoverykey",
                 &[],
             ),
         }
