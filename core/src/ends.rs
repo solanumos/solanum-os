@@ -79,7 +79,7 @@ impl Desk {
         let mut rows = vec![Row::Gap, heading("Your recovery key")];
         rows.extend(recovery::lines(key).into_iter().map(Row::Key));
         rows.push(words(
-            "Take a photo of this page with your phone, or write the key down: this is the only time it's shown. It opens the disk when the disk password is forgotten.",
+            "Take a photo of this page, or write the key down: it's shown only now. It opens the disk when the disk password is forgotten.",
         ));
         rows.push(Button::row(
             Act::ShowCode,
@@ -123,7 +123,7 @@ impl Desk {
         rows.extend(said.map(Row::Words));
         if self.built() {
             rows.push(words(
-                "If the screen stays black, hold the power button until the computer is off, then switch it on again. It starts with the slower, open-source driver.",
+                "If the screen stays black, hold the power button for ten seconds, then switch the computer on. It starts with the slower, open-source driver.",
             ));
         }
         rows.extend(progress.told());
