@@ -150,13 +150,21 @@ impl Desk {
 
     fn welcome(&self) -> Vec<Row> {
         let stuck = self.stuck();
-        let mut rows = vec![
-            words("This puts SolanumOS, a desktop on Debian 13, on a disk of this computer."),
-            words(stuck.unwrap_or(
-                "It needs no internet. Leave the stick in until the end. Nothing is erased until you type the disk's name on the last page.",
-            )),
-            Row::Gap,
-        ];
+        let mut rows = vec![words(
+            "This puts SolanumOS, a desktop on Debian 13, on a disk of this computer.",
+        )];
+        match stuck {
+            Some(stuck) => rows.push(words(stuck)),
+            None => rows.extend([
+                words(
+                    "Everything on that disk is erased: its system, programs, photos and documents. Copy what you want to keep to another drive first.",
+                ),
+                words(
+                    "Nothing is erased until you type the disk's name on the last page. It needs no internet. Leave the stick in until the end.",
+                ),
+            ]),
+        }
+        rows.push(Row::Gap);
         rows.extend(self.blocked());
         if stuck.is_some() {
             rows.push(Desk::leaving());
