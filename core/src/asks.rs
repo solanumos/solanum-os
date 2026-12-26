@@ -430,6 +430,10 @@ impl Desk {
             return rows;
         }
         let ask = t("Type %s to go on", &[&name]);
+        let shown = match name.contains('0') {
+            true => "The disk's name, as it's shown here. The 0 is a zero",
+            false => "The disk's name, as it's shown here",
+        };
         let off = self.wrong(Page::Review).map(|wrong| wrong.words);
         let long = match self.builds() {
             true => {
@@ -443,13 +447,7 @@ impl Desk {
         };
         rows.extend([
             Row::Gap,
-            Entry::row(
-                Field::Typed,
-                Kind::Text,
-                &ask,
-                &self.typed,
-                "The disk's name, as it's shown here",
-            ),
+            Entry::row(Field::Typed, Kind::Text, &ask, &self.typed, shown),
             Row::Button(install.off(off)),
         ]);
         rows.extend(looks);
