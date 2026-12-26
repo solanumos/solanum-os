@@ -52,8 +52,24 @@ mod imp {
             let each = |widget: &gtk::Widget| {
                 std::iter::successors(widget.first_child(), |child| child.next_sibling())
             };
+            let mut ends = Vec::new();
             for row in each(&child) {
                 each(&row).for_each(|cap| cap.set_child_visible(whole(&cap)));
+                let end = each(&row).filter(|cap| cap.is_child_visible()).last();
+                ends.extend(end.and_then(|cap| Some((cap.compute_bounds(&row)?, cap))));
+            }
+            let mirrored = widget.direction() == gtk::TextDirection::Rtl;
+            let edge = |(cap, _): &(gtk::graphene::Rect, gtk::Widget)| match mirrored {
+                true => -cap.x(),
+                false => cap.x() + cap.width(),
+            };
+            let furthest = ends.iter().map(edge).fold(f32::MIN, f32::max);
+            for end in &ends {
+                let (cap, more) = (&end.0, furthest - edge(end));
+                let left = if mirrored { cap.x() - more } else { cap.x() };
+                let (wide, high) = ((cap.width() + more) as i32, cap.height() as i32);
+                let place = gtk::Allocation::new(left as i32, cap.y() as i32, wide, high);
+                end.1.size_allocate(&place, -1);
             }
         }
     }
