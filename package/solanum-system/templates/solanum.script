@@ -146,7 +146,7 @@ fun missed(prompt) {
     return wrong_pin;
   if (prompt == prompt_before && has(prompt, either_opens))
     return wrong_either;
-  if (prompt == prompt_before && known(prompt) == recovery)
+  if (prompt == prompt_before && has(prompt, "recovery key"))
     return wrong_key;
   if (prompt == prompt_before)
     return wrong;
