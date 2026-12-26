@@ -39,8 +39,10 @@ wrong_pin = 8;
 pin_failed = 9;
 caps_lock = 10;
 both = 11;
-dots = 12;
-field = 13;
+wrong_either = 12;
+wrong_key = 13;
+dots = 14;
+field = 15;
 
 burst = Sprite();
 heading = Sprite();
@@ -142,6 +144,10 @@ fun missed(prompt) {
     return none;
   if (prompt == prompt_before && has(prompt, "PIN"))
     return wrong_pin;
+  if (prompt == prompt_before && has(prompt, either_opens))
+    return wrong_either;
+  if (prompt == prompt_before && known(prompt) == recovery)
+    return wrong_key;
   if (prompt == prompt_before)
     return wrong;
   if (has(prompt_before, "PIN"))
