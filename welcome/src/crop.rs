@@ -42,6 +42,10 @@ mod imp {
                 _ => EDGE,
             };
             let top = ((height - high) / 2).min(height - EDGE - high);
+            let each = |widget: &gtk::Widget| {
+                std::iter::successors(widget.first_child(), |child| child.next_sibling())
+            };
+            each(&child).for_each(|row| row.queue_allocate());
             child.size_allocate(&gtk::Allocation::new(left, top, wide, high), -1);
             let room = EDGE as f32..=(width - EDGE) as f32;
             let whole = |cap: &gtk::Widget| {
@@ -49,9 +53,6 @@ mod imp {
                     let sides = [cap.x(), cap.x() + cap.width()];
                     cap.y() >= 0.0 && sides.iter().all(|side| room.contains(side))
                 })
-            };
-            let each = |widget: &gtk::Widget| {
-                std::iter::successors(widget.first_child(), |child| child.next_sibling())
             };
             let mirrored = widget.direction() == gtk::TextDirection::Rtl;
             let ends = |place: &gtk::graphene::Rect| match mirrored {
