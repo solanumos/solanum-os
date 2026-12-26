@@ -31,7 +31,7 @@ pub const WORDS: [(Style, &str); 12] = [
     (Quiet, "Type it, then press Enter"),
     (Quiet, "Or the recovery key, then press Enter"),
     (Quiet, "Checking…"),
-    (Loud, "That doesn't open the disk"),
+    (Loud, "That isn't the disk password"),
     (Loud, "That isn't the PIN"),
     (Loud, "The PIN didn't open the disk"),
     (Label, "CAPS LOCK"),
